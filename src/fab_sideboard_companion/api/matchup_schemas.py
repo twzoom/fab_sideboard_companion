@@ -225,6 +225,7 @@ class EditorLineOut(_Out):
     start: int
     min_now: int
     changed: bool
+    shared: str
 
 
 class EquipSlotOut(_Out):
@@ -339,3 +340,75 @@ class PickIn(BaseModel):
 
     plan: PlanIn
     hero: str
+
+
+# --- The all-matchups grid ---------------------------------------------------
+
+
+class GridColumnOut(_Out):
+    """One plan of the grid (``GridColumn``)."""
+
+    plan: PlanOut
+    label: str
+    deck_size: int
+
+
+class GridRowOut(_Out):
+    """One deck card of the grid (``GridRow``); ``now`` and ``shared`` run by column."""
+
+    card: CardOut
+    main: int
+    side: int
+    start: int
+    floor: int
+    most: int
+    now: list[int]
+    shared: list[int]
+
+
+class SharedSwapOut(_Out):
+    """A shared swap (``SharedSwapView``): where it is on, by plan."""
+
+    id: str
+    card: CardOut
+    change: int
+    heroes: list[str]
+    plans: list[PlanOut]
+
+
+class GridGroupOut(_Out):
+    """A class, talent or tag of the column heroes (``GridGroup``)."""
+
+    name: str
+    kind: str
+    plans: list[PlanOut]
+
+
+class GridOut(_Out):
+    """The grid (``GridView``); ``message`` replaces the rest."""
+
+    columns: list[GridColumnOut]
+    rows: list[GridRowOut]
+    swaps: list[SharedSwapOut]
+    groups: list[GridGroupOut]
+    message: str | None
+    deck_target: int
+
+    @field_validator("columns", "rows", "swaps", "groups", mode="before")
+    @classmethod
+    def _as_list(cls, value: object) -> object:
+        return list(value) if isinstance(value, tuple) else value
+
+
+class ShareIn(BaseModel):
+    """Share ``change`` copies of ``card`` (from the default) with ``plans``.
+
+    ``again`` instead names a shared swap: it is shared again with ``change``
+    in the plans it is on in, and ``plans`` is ignored.
+    """
+
+    card: str
+    pitch: int
+    change: int
+    plans: list[PlanIn]
+    again: str | None = Field(default=None, pattern=RULE_ID)

@@ -15,6 +15,7 @@ from fab_sideboard_companion.api.matchup_schemas import (
     CopiesIn,
     EquipmentIn,
     FlagIn,
+    GridOut,
     HeroesIn,
     MatchupOut,
     MatchupsOut,
@@ -23,6 +24,7 @@ from fab_sideboard_companion.api.matchup_schemas import (
     PickIn,
     PlanIn,
     PlanTurnOrderIn,
+    ShareIn,
 )
 from fab_sideboard_companion.api.routes import MAX_ID, decks_router, require_ready
 from fab_sideboard_companion.domain.cards import CardKey
@@ -196,3 +198,29 @@ def archive_heroes(deck_id: DeckId, body: HeroesIn) -> MatchupsOut:
     """Archive the suggested heroes' plans."""
     services.archive_suggested(deck_id, body.heroes)
     return matchups(deck_id)
+
+
+@matchups_router.get(
+    "/decks/{deck_id}/matchups/grid",
+    operation_id="matchup_grid",
+    response_model=GridOut,
+)
+def matchup_grid(deck_id: DeckId) -> GridOut:
+    """Return the grid of the hero plans against the deck's cards."""
+    view = services.matchup_grid(deck_id)
+    if view is None:
+        raise DeckUnreadableError
+    return GridOut.model_validate(view)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/shared-swaps", operation_id="share_swap", response_model=GridOut
+)
+def share_swap(deck_id: DeckId, body: ShareIn) -> GridOut:
+    """Use one card's swap in the chosen plans, or again in a shared swap's plans."""
+    if body.again is not None:
+        services.share_swap_again(deck_id, body.again, body.change)
+    else:
+        key = CardKey(body.card, Pitch(body.pitch))
+        services.share_swap(deck_id, key, body.change, [p.key() for p in body.plans])
+    return matchup_grid(deck_id)

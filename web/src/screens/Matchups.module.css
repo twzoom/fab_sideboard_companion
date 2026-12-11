@@ -223,3 +223,8 @@
   margin: 8px 0 0;
   white-space: pre-wrap;
 }
+
+.toggle {
+  flex: none;
+  padding: 8px 20px;
+}

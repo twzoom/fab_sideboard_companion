@@ -10,6 +10,7 @@ import { MatchupList } from "./MatchupList";
 import { MatchupPaper } from "./MatchupPaper";
 import classes from "./Matchups.module.css";
 import { type PlanRef, planRef } from "./usePlanEdits";
+import { ViewToggle } from "./ViewToggle";
 
 /**
  * The matchups tab: the plans and the heroes without one on the left, the open plan in the
@@ -39,6 +40,9 @@ export function Matchups() {
     <div className={classes.screen}>
       <div className={classes.banner}>
         <ImportBanner deckId={id} />
+      </div>
+      <div className={classes.toggle}>
+        <ViewToggle deckId={id} value="one" />
       </div>
       {list.error !== null && list.data === undefined ? (
         <Alert color="red" m="md" role="alert">

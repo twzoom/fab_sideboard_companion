@@ -2616,6 +2616,160 @@
           }
         }
       }
+    },
+    "/api/decks/{deck_id}/matchups/grid": {
+      "get": {
+        "summary": "Matchup Grid",
+        "description": "Return the grid of the hero plans against the deck's cards.",
+        "operationId": "matchup_grid",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GridOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/shared-swaps": {
+      "post": {
+        "summary": "Share Swap",
+        "description": "Use one card's swap in the chosen plans, or again in a shared swap's plans.",
+        "operationId": "share_swap",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GridOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3319,6 +3473,10 @@
           "changed": {
             "type": "boolean",
             "title": "Changed"
+          },
+          "shared": {
+            "type": "string",
+            "title": "Shared"
           }
         },
         "type": "object",
@@ -3329,7 +3487,8 @@
           "now",
           "start",
           "min_now",
-          "changed"
+          "changed",
+          "shared"
         ],
         "title": "EditorLineOut",
         "description": "One deck card of the editor (``EditorLine``)."
@@ -3661,6 +3820,168 @@
         ],
         "title": "FormatNeededOut",
         "description": "The answer that asks for the format of a new deck."
+      },
+      "GridColumnOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "deck_size": {
+            "type": "integer",
+            "title": "Deck Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "deck_size"
+        ],
+        "title": "GridColumnOut",
+        "description": "One plan of the grid (``GridColumn``)."
+      },
+      "GridGroupOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanOut"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "plans"
+        ],
+        "title": "GridGroupOut",
+        "description": "A class, talent or tag of the column heroes (``GridGroup``)."
+      },
+      "GridOut": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/GridColumnOut"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/GridRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "swaps": {
+            "items": {
+              "$ref": "#/components/schemas/SharedSwapOut"
+            },
+            "type": "array",
+            "title": "Swaps"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GridGroupOut"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "deck_target": {
+            "type": "integer",
+            "title": "Deck Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "columns",
+          "rows",
+          "swaps",
+          "groups",
+          "message",
+          "deck_target"
+        ],
+        "title": "GridOut",
+        "description": "The grid (``GridView``); ``message`` replaces the rest."
+      },
+      "GridRowOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "main": {
+            "type": "integer",
+            "title": "Main"
+          },
+          "side": {
+            "type": "integer",
+            "title": "Side"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "floor": {
+            "type": "integer",
+            "title": "Floor"
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          },
+          "now": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Now"
+          },
+          "shared": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Shared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "main",
+          "side",
+          "start",
+          "floor",
+          "most",
+          "now",
+          "shared"
+        ],
+        "title": "GridRowOut",
+        "description": "One deck card of the grid (``GridRow``); ``now`` and ``shared`` run by column."
       },
       "HeroOut": {
         "properties": {
@@ -4914,6 +5235,89 @@
         ],
         "title": "SavedOut",
         "description": "What saving an edit did."
+      },
+      "ShareIn": {
+        "properties": {
+          "card": {
+            "type": "string",
+            "title": "Card"
+          },
+          "pitch": {
+            "type": "integer",
+            "title": "Pitch"
+          },
+          "change": {
+            "type": "integer",
+            "title": "Change"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIn"
+            },
+            "type": "array",
+            "title": "Plans"
+          },
+          "again": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "pitch",
+          "change",
+          "plans"
+        ],
+        "title": "ShareIn",
+        "description": "Share ``change`` copies of ``card`` (from the default) with ``plans``.\n\n``again`` instead names a shared swap: it is shared again with ``change``\nin the plans it is on in, and ``plans`` is ignored."
+      },
+      "SharedSwapOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "change": {
+            "type": "integer",
+            "title": "Change"
+          },
+          "heroes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Heroes"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanOut"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "card",
+          "change",
+          "heroes",
+          "plans"
+        ],
+        "title": "SharedSwapOut",
+        "description": "A shared swap (``SharedSwapView``): where it is on, by plan."
       },
       "SlotRowOut": {
         "properties": {

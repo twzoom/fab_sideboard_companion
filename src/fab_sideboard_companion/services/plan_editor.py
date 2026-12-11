@@ -4,11 +4,14 @@
 ``archive_rows``), so this module never imports ``matchups``.
 """
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import matchup_assign, matchup_lifecycle, plan_edit
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import NoticeKind
+from fab_sideboard_companion.domain.rules import shared_swap_line
+from fab_sideboard_companion.engine.suggestions import read_shared_swaps
 from fab_sideboard_companion.services import core
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.views import deck_views, matchup_views
@@ -178,6 +181,13 @@ def editor_view(
         result.start.match_deck,
         result.tags.core,
     )
+    shared = {
+        line.key: rule.id
+        for rule in read_shared_swaps(inputs.rules, result.matchup)
+        if (line := shared_swap_line(rule)) is not None and line.key is not None
+    }
+    sideboard = tuple(replace(x, shared=shared.get(x.key, "")) for x in sideboard)
+    main = tuple(replace(x, shared=shared.get(x.key, "")) for x in main)
     target = plan_edit.EditTarget(
         session, cards, deck, result.matchup.key, core.today()
     )

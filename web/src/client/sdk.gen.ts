@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, PickHeroData, PickHeroErrors, PickHeroResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, PickHeroData, PickHeroErrors, PickHeroResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -424,6 +424,27 @@ export const pickHero = <ThrowOnError extends boolean = false>(options: Options<
  */
 export const archiveHeroes = <ThrowOnError extends boolean = false>(options: Options<ArchiveHeroesData, ThrowOnError>): RequestResult<ArchiveHeroesResponses, ArchiveHeroesErrors, ThrowOnError> => (options.client ?? client).post<ArchiveHeroesResponses, ArchiveHeroesErrors, ThrowOnError>({
     url: '/api/decks/{deck_id}/matchups/archive',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Matchup Grid
+ *
+ * Return the grid of the hero plans against the deck's cards.
+ */
+export const matchupGrid = <ThrowOnError extends boolean = false>(options: Options<MatchupGridData, ThrowOnError>): RequestResult<MatchupGridResponses, MatchupGridErrors, ThrowOnError> => (options.client ?? client).get<MatchupGridResponses, MatchupGridErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchups/grid', ...options });
+
+/**
+ * Share Swap
+ *
+ * Use one card's swap in the chosen plans, or again in a shared swap's plans.
+ */
+export const shareSwap = <ThrowOnError extends boolean = false>(options: Options<ShareSwapData, ThrowOnError>): RequestResult<ShareSwapResponses, ShareSwapErrors, ThrowOnError> => (options.client ?? client).post<ShareSwapResponses, ShareSwapErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/shared-swaps',
     ...options,
     headers: {
         'Content-Type': 'application/json',

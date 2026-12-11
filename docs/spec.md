@@ -511,6 +511,21 @@ rule listing their heroes, a *shared swap*: one card line, a condition of listed
   plan whose own tag line would still keep the card from the shared swap.
 * Deck cards only; a hero's own edit of the card later overrides just that swap.
 
+**The all-matchups grid**
+
+The Matchups tab has a second view, "All matchups" (a switch beside "One matchup"): the deck's cards down the side, one
+column per hero plan (variants are columns of their own; archived, class, talent, tag and heroless plans are none).
+A cell shows the plan's change from the default; names and heroes stay in view while scrolling.
+
+* A cell opens a stepper (− / count / +) that makes a direct edit of that plan. The keyboard: arrows, Home and End move,
+  `+` and `−` change the count, Escape closes the stepper.
+* "Use in more matchups" (grid cell stepper and the single-matchup editor, on a card with a change) picks matchups, or
+  every hero of a class, talent or tag the column heroes have, and shares the swap with them. The screens never use
+  the word rule.
+* A cell whose plan reads a shared swap is marked and names its heroes. Changing it asks "Here only" (a direct
+  edit) or "Everywhere" (the swap is shared again with the new count in the plans it is on in, archived ones too);
+  at the default count only "Here only" is offered. The answer holds while the stepper stays open.
+
 **How tag lines pick cards**
 
 * Every tag, inferred or role, has a ranked card list you can reorder. New cards join at the bottom, several at once in

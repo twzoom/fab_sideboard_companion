@@ -59,6 +59,7 @@ const line = (name: string, extra: Partial<EditorLineOut> = {}): EditorLineOut =
   start: 3,
   min_now: 0,
   changed: false,
+  shared: "",
   ...extra,
 });
 
@@ -605,4 +606,59 @@ test("an acknowledged stacking flag is withdrawn for its pair of rules", async (
     first: "a",
     second: "b",
   });
+});
+
+test("a swap other matchups share asks here only or everywhere", async () => {
+  const shared = page("Dorinthea", {
+    editor: {
+      sideboard: [],
+      main: [line("Red card", { now: 2, changed: true, shared: "swap-1" }), line("Blue card")],
+      equipment: [],
+    },
+  });
+  const { answers, seen, record } = api({ Dorinthea: shared });
+  open({
+    ...answers,
+    "/api/decks/1/matchup/copies": record("copies", () => shared),
+    "/api/decks/1/shared-swaps": record("share", () => ({})),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText(/shared with other matchups/)).toBeVisible();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(seen.filter((call) => call.path === "share")).toHaveLength(1));
+  expect(seen.find((call) => call.path === "share")?.body).toEqual({
+    card: "Red card",
+    pitch: 1,
+    change: -2,
+    plans: [],
+    again: "swap-1",
+  });
+  expect(seen.some((call) => call.path === "copies")).toBe(false);
+});
+
+test("a changed card offers to use the swap in more matchups", async () => {
+  const changed = page("Dorinthea", {
+    editor: {
+      sideboard: [],
+      main: [line("Red card", { now: 2, changed: true }), line("Blue card")],
+      equipment: [],
+    },
+  });
+  const { answers } = api({ Dorinthea: changed });
+  open({
+    ...answers,
+    "/api/decks/1/matchups/grid": {
+      columns: [{ plan: plan("Dorinthea"), label: "Dorinthea", deck_size: 60 }],
+      rows: [],
+      swaps: [],
+      groups: [],
+      message: null,
+      deck_target: 60,
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Use in more matchups" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByText("Take out 1 Red card")).toBeVisible();
+  expect(within(dialog).getByRole("checkbox", { name: "Dorinthea" })).toBeVisible();
 });

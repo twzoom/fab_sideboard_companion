@@ -29,5 +29,13 @@ def test_full_suite_requires_card_data() -> None:
     assert '[env("FAB_REQUIRE_CARD_DATA", "1")]\ntest-full' in JUSTFILE
 
 
+def test_web_recipes_run_commands_of_the_web_script() -> None:
+    script = (ROOT / "scripts" / "web.py").read_text(encoding="utf-8")
+    commands = re.findall(r"scripts/web\.py (\w+)", JUSTFILE)
+    assert len(commands) == 6
+    for command in commands:
+        assert f'"{command}"' in script, command
+
+
 def test_no_run_configurations_left() -> None:
     assert not (ROOT / ".idea" / "runConfigurations").exists()

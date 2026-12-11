@@ -10,6 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  # The web app: Biome, types, Vitest, and the API client is up to date (the job
+  # below compares web/openapi.json with the API).
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
   # No card data here: fabtcg.com answers GitHub runners with 403, so the
   # card data and legality lists (scripts/fetch_cards.py) can't be built in
   # CI. The real-data tests skip (tests/factories.no_card_data) and run only

@@ -8,3 +8,5 @@ tests/fixtures/fabrary/** -text
 data/ocr/** -text
 # Syrupy snapshots: always LF, so they compare the same on every OS.
 tests/**/__snapshots__/** text eol=lf
+# The web app: Biome wants LF on every OS.
+web/** text=auto eol=lf

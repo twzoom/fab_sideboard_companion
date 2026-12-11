@@ -253,6 +253,10 @@ data/cards/VERSION
 # mutmut
 /mutants/
 
+# The web app's packages and build (the API serves web/dist)
+node_modules/
+/web/dist/
+
 # Sample PDFs (scripts/render_sample_pdfs.py)
 /out/
 

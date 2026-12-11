@@ -11,6 +11,7 @@ from fab_sideboard_companion.services import startup
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
 BASE_URL = "http://127.0.0.1"
 
@@ -26,7 +27,11 @@ def _app_argv(app_argv: None) -> Iterator[None]:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    """Return a client of a new app, as a browser on this machine calls it."""
-    with TestClient(create_app(), base_url=BASE_URL) as found:
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    """Return a client of a new app, as a browser on this machine calls it.
+
+    The web app is not built there, whatever the checkout holds.
+    """
+    app = create_app(tmp_path / "no-web")
+    with TestClient(app, base_url=BASE_URL) as found:
         yield found

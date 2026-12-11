@@ -28,7 +28,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, Protocol, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, Self
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
@@ -70,6 +70,9 @@ POLL_MILLISECONDS = 100
 RESIZE_ATTEMPTS = 3
 LOADOUT_ROWS = ("hands", "head", "chest", "arms", "legs", "modular")
 """The pending groups in the loadout's button keys (``ui/screens/loadout.py``)."""
+WEB_APP = "html[data-busy]"
+"""Only the web app marks its page so."""
+STATUS_SCRIPT = "async () => (await fetch('/api/status')).json()"
 NO_IMPORT_BOX = "open the import box first"
 NO_FORMAT = (
     "the app asks for the new deck's format: give the step a 'format' field with "
@@ -99,8 +102,10 @@ SHOWN_MATCHES = 5
 CHOICE_LABEL = "xpath=self::input[@type='checkbox' or @type='radio']/ancestor::label[1]"
 BUSY_SCRIPT = """() => {
     const app = document.querySelector('[data-testid="stApp"]');
+    // The web app marks itself (web/src/frame/Busy.tsx).
+    if (!app) return document.documentElement.dataset.busy !== 'false';
     const busy = ['initial', 'running', 'rerunRequested', 'stopRequested'];
-    return !app || busy.includes(app.getAttribute('data-test-script-state'));
+    return busy.includes(app.getAttribute('data-test-script-state'));
 }"""
 FIELD_SCRIPT = """element => [
     element.tagName,
@@ -108,8 +113,9 @@ FIELD_SCRIPT = """element => [
     element.getAttribute('role') === 'combobox',
 ]"""
 HIDDEN_HEIGHT_SCRIPT = """() => {
-    const main = document.querySelector('[data-testid="stMain"]');
-    return main ? main.scrollHeight - main.clientHeight : 0;
+    const areas = document.querySelectorAll('[data-testid="stMain"], [data-scroll]');
+    const hidden = [...areas].map(area => area.scrollHeight - area.clientHeight);
+    return Math.max(0, ...hidden);
 }"""
 
 
@@ -580,6 +586,10 @@ class Driver(Protocol):
         """Return the text of the visible error alerts, "" without one."""
         ...
 
+    def web_status(self) -> dict[str, Any] | None:
+        """Return the web app's status; `None` on the Streamlit app."""
+        ...
+
     def current_url(self) -> str:
         """Return the page's URL, or that of a window it opened."""
         ...
@@ -759,6 +769,13 @@ class PlaywrightDriver:
             alerts = self._page.locator(ERROR_ALERT).filter(visible=True)
             return "\n".join(alerts.all_inner_texts())
 
+    def web_status(self) -> dict[str, Any] | None:
+        """Return the web app's status; `None` on the Streamlit app."""
+        with driver_errors():
+            if not self._page.locator(WEB_APP).count():
+                return None
+            return self._page.evaluate(STATUS_SCRIPT)
+
     def current_url(self) -> str:
         """Return the page's URL, or that of a window it opened."""
         return (self._popups[-1] if self._popups else self._page).url
@@ -791,7 +808,7 @@ class PlaywrightDriver:
     def screenshot(self, path: Path, target: Target | None) -> None:
         """Save the whole page: the viewport grows to the main area's height.
 
-        Streamlit scrolls an inner container, so a full-page screenshot alone
+        Both apps scroll inner containers, so a full-page screenshot alone
         would stop at the viewport.
         """
         with driver_errors("" if target is None else str(target)):
@@ -930,10 +947,37 @@ def _pick_loadout(driver: Driver, url: str, timeout: float) -> None:
         raise _alert_failure(driver, "the loadout pick was not saved")
 
 
+def _import_behind_the_app(step: ImportFixtureStep, status: dict[str, Any]) -> None:
+    """Create a deck in the web app's test database (``scripts/import_fixture.py``)."""
+    if status.get("database") != "test" or not status.get("path"):
+        raise DriverError(NOT_A_TEST_APP_REASON)
+    command = [sys.executable, str(SCRIPT_DIR / "import_fixture.py")]
+    command += ["--db", status["path"]]
+    for option, name in (("--text", step.text), ("--pdf", step.pdf)):
+        if name is not None:
+            command += [option, str(fixture_path(SCRIPT_DIR.parent, name))]
+    if step.format is not None:
+        command += ["--format", step.format]
+    done = subprocess.run(
+        command, check=False, capture_output=True, encoding="utf-8", errors="replace"
+    )
+    if done.returncode != 0:
+        raise DriverError(" ".join(done.stderr.split()))
+
+
 def _import_fixture(
     step: ImportFixtureStep, driver: Driver, url: str, timeout: float
 ) -> None:
-    """Create a deck from the step's fixtures, starting on the import box."""
+    """Create a deck from the step's fixtures.
+
+    In Streamlit through its import box, which must be open; behind the web
+    app, which then shows its deck list.
+    """
+    status = driver.web_status()
+    if status is not None:
+        _import_behind_the_app(step, status)
+        _load(driver, url, "/", timeout)
+        return
     box = Target("key", "import_box")
     run = Target("key", "import_run")
     if not driver.is_visible(run):

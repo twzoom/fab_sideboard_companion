@@ -34,21 +34,34 @@
 default_merge = "auto"
 
 [worktree]
-setup = [["uv", "run", "--no-project", "scripts/copy_card_data.py", "{root}", "{worktree}"]]
+setup = [
+    ["uv", "run", "--no-project", "scripts/copy_card_data.py", "{root}", "{worktree}"],
+    ["uv", "run", "--no-project", "scripts/web.py", "install"],
+]
 sync = ["--all-extras"]
 
 [test]
 env = { FAB_REQUIRE_CARD_DATA = "1" }
 
 [check]
+# The web app's gate: Biome, the type check, Vitest and the API client.
+[[check.commands]]
+name = "web"
+paths = ["web/"]
+command = ["npm", "--prefix", "web", "run", "check"]
+
 [check.tests]
+# The screenshot script looks for this banner; the app and the client agree on the API's document.
+"web/src/frame/DatabaseBanner.tsx" = ["tests/scripts/test_ui_screenshots.py"]
+"web/openapi.json" = ["tests/api/test_web_client.py"]
+"justfile" = ["tests/scripts/test_justfile.py"]
 # The icon art is data of `domain/icons.py`; its tests live with the app's.
 "src/fab_sideboard_companion/domain/icon_art/" = ["tests/ui/test_icons.py"]
 ".claude/settings.json" = ["tests/test_workflow_files.py"]
 # The façade guards read both UIs and the scripts as source.
 "src/fab_sideboard_companion/ui/" = ["tests/services/test_services_facade.py"]
 "scripts/" = ["tests/services/test_services_facade.py"]
-"src/fab_sideboard_companion/api/" = ["tests/services/test_services_facade.py"]
+"src/fab_sideboard_companion/api/" = ["tests/services/test_services_facade.py", "tests/api/test_web_client.py"]
 ".claude/workflow.md" = ["tests/test_workflow_files.py"]
 ".claude/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
 # The fixture plugin `tests/conftest.py` registers (no import names it): every test of the three folders that use it
@@ -59,6 +72,8 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
     "tests/api/test_main.py",
     "tests/api/test_routes.py",
     "tests/api/test_schemas.py",
+    "tests/api/test_web.py",
+    "tests/api/test_web_client.py",
     "tests/services/test_core.py",
     "tests/services/test_decks.py",
     "tests/services/test_drafts.py",
@@ -152,26 +167,11 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 [visible]
 paths = [
     "src/fab_sideboard_companion/services/",
-    "src/fab_sideboard_companion/ui/",
     "src/fab_sideboard_companion/pdf/",
     "src/fab_sideboard_companion/domain/icon_art/",
     "src/fab_sideboard_companion/domain/icons.py",
-    ".streamlit/",
+    "web/src/",
 ]
-app = [
-    "streamlit", "run", "{worktree}/src/fab_sideboard_companion/ui/app.py",
-    "--server.port", "{port}",
-    "--server.address", "127.0.0.1",
-    "--server.headless", "true",
-    "--browser.gatherUsageStats", "false",
-    "--", "--test-db",
-]
-review_app = [
-    "streamlit", "run", "{worktree}/src/fab_sideboard_companion/ui/app.py",
-    "--server.port", "{port}",
-    "--server.address", "127.0.0.1",
-    "--server.headless", "true",
-    "--browser.gatherUsageStats", "false",
-    "--", "--review-db",
-]
+app = ["python", "{worktree}/scripts/web.py", "run", "--port", "{port}", "--test-db"]
+review_app = ["python", "{worktree}/scripts/web.py", "run", "--port", "{port}", "--review-db"]
 screenshots = "scripts/ui_screenshots.py"

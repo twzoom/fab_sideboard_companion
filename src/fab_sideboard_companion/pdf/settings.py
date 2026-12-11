@@ -40,7 +40,10 @@ type _FontSize = Annotated[float, Field(ge=MIN_FONT_PT, le=MAX_FONT_PT)]
 
 
 class _Layout(BaseModel):
-    """The saved part of ``PdfSettings`` (its JSON form); that class checks ranges."""
+    """The saved part of ``PdfSettings`` (its JSON form); that class checks ranges.
+
+    A new field goes into ``_LegacyLayout`` too, or old layouts stop loading.
+    """
 
     model_config = MODEL_CONFIG
 

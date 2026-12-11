@@ -7,7 +7,7 @@ import pytest
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import TurnOrder
+from fab_sideboard_companion.domain.enums import PlanKind, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.domain.targets import name_target
@@ -15,6 +15,7 @@ from fab_sideboard_companion.services.views import matchup_views, rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
 from fab_sideboard_companion.ui import markup, state
+from fab_sideboard_companion.ui.screens import matchup as matchup_screen
 from tests.factories import FILLERS, SIDE_FILLERS
 from tests.ui.app_helpers import (
     BRAVO_NAME,
@@ -614,3 +615,9 @@ def test_matchup_without_a_hero_opens(clean_app: None, clean_db: CardDatabase) -
         *(s.value for s in app.subheader),
     ]
     assert any("Fatigue: slow" in text for text in texts), texts
+
+
+def test_impact_md_escapes_plan_names() -> None:
+    plan = PlanKey(CardKey(BRAVO_NAME), PlanKind.CUSTOM, "fast_one")
+    impact = services.DeleteImpact((), 0, (plan,))
+    assert "(on in: fast\\_one)" in matchup_screen.impact_md(impact)

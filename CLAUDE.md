@@ -24,7 +24,8 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
   `guard_worktree_cd` hook blocks `cd` into a worktree in the main session.
 - **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf -> `services` (the services
   and their view models, plain text, no Streamlit) -> the Streamlit UI; never the other way round (`test_layering.py`).
-  Every UI reaches the library only through `services`. The PDF renderer only reads resolved matchups.
+  A UI calls the library's actions and reads its data only through `services`; library types, constants and
+  errors may be imported directly. The PDF renderer only reads resolved matchups.
 - **Storage:** schema changes only via Alembic migrations (`store/migrations/`). Store intent, compute results: rules
   are the truth, resolved configurations are never persisted, nothing stored points at a deck version.
 - **Spelling:** American; quotes of card data and Fabrary text keep theirs (add the word to `_typos.toml`).

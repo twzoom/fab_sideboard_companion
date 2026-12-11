@@ -224,6 +224,11 @@ def _entry(entry: sv.EntryView) -> None:
             _side("With the rule", entry.after)
 
 
+def preview_head_md(title: str, caption: str, blocked: str) -> tuple[str, str, str]:
+    """Return the preview's plain heading, caption and blocked line, escaped."""
+    return label(title), label(caption), label(blocked)
+
+
 def _missing_head(deck_id: int, suggestion: MissingTag) -> bool:
     """Draw heading and heroes above the tag name box; ``False``: it is gone."""
     heading = services.suggestion_heading(deck_id, suggestion)
@@ -263,11 +268,12 @@ def _body(deck_id: int, opened: state.OpenSuggestion) -> None:
         return
     state.put(state.SUGGESTION_SHOWN, view.preview)
     state.put(state.SUGGESTION_NAME, tag_name)
+    title, caption, blocked = preview_head_md(view.title, view.caption, view.blocked)
     if not missing:
-        st.subheader(label(view.title))
-    st.caption(label(view.caption))
-    if view.blocked:
-        st.caption(label(view.blocked))
+        st.subheader(title)
+    st.caption(caption)
+    if blocked:
+        st.caption(blocked)
     for entry in view.entries:
         _entry(entry)
     apply_col, cancel_col, _ = st.columns([1, 1, 6])

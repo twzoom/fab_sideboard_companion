@@ -59,7 +59,12 @@ def announce() -> None:
     if quiet is not None:
         state.flash(Flash.FADING, toast_md(quiet))
     elif version is not None and services.pending_card_update() is None:
-        state.flash(Flash.FADING, plain(card_update_views.updated_message(version)))
+        state.flash(Flash.FADING, updated_md(version))
+
+
+def updated_md(version: str) -> str:
+    """Return the note of an update that left no summary, escaped."""
+    return plain(card_update_views.updated_message(version))
 
 
 def toast_md(lines: tuple[str, str, str]) -> str:

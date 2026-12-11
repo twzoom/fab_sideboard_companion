@@ -449,3 +449,7 @@ def test_toast_md_escapes_and_bolds_the_heading() -> None:
     assert card_update.toast_md(lines) == (
         "**Card data updated**  \nnow v\\_2&lt;\\*&gt;  \nNo deck newly flagged."
     )
+
+
+def test_updated_md_escapes_the_version() -> None:
+    assert card_update.updated_md("v_2<*>") == "The card data is now v\\_2&lt;\\*&gt;."

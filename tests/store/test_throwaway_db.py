@@ -232,7 +232,7 @@ def test_contents_are_checked_again_once_locked(
 
 
 def test_backups_count_as_the_databases_files(tmp_path: Path) -> None:
-    """An upgrade (after "Clear cache") can leave a backup next to the DB."""
+    """An upgrade can leave a backup next to the DB."""
     backup = f"{DB_NAME}.20261114T010203123456Z.bak"
     numbered = f"{DB_NAME}.20261114T010203123456Z-2.bak"
     dead = leftover(tmp_path, "upgraded", DB_NAME, backup, numbered, LOCK_NAME)

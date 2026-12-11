@@ -249,3 +249,13 @@ def test_flag_text_escapes_the_plain_view() -> None:
     assert suggestions.flag_text(row) == (
         "Rule suggestion: Every **a\\_b** matchup  \n:gray[Kano\\_1, \\*Iyslander\\*]"
     )
+
+
+def test_preview_head_md_escapes_tags_and_names() -> None:
+    assert suggestions.preview_head_md(
+        "New general rule: vs slow_*, +1 Sink", "1 matchup changes (fast_one)", ""
+    ) == (
+        "New general rule: vs slow\\_\\*, +1 Sink",
+        "1 matchup changes (fast\\_one)",
+        "",
+    )

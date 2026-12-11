@@ -93,7 +93,7 @@ def app_options() -> AppOptions:
 def test_db_choice() -> review_db.Choice | None:
     """Return the throwaway database of ``--test-db`` or ``--review-db``, or ``None``.
 
-    Made once per process (``store.throwaway_db`` and ``ui.review_db``: their
+    Made once per process (``store.throwaway_db`` and ``services.review_db``: their
     state survives Streamlit re-importing the app's modules). ``--review-db``
     is a copy of the owner's database or, with a note why, an empty test one.
 

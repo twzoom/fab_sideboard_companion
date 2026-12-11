@@ -50,13 +50,56 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 "scripts/" = ["tests/services/test_services_facade.py"]
 ".claude/workflow.md" = ["tests/test_workflow_files.py"]
 ".claude/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
-# The fixture plugin `tests/conftest.py` registers (no import names it): tests that use its fixtures.
+# The fixture plugin `tests/conftest.py` registers (no import names it): every test of the two folders that use it
+# (`app_argv` is autouse there).
 "tests/services/library_helpers.py" = [
     "tests/services/test_core.py",
     "tests/services/test_decks.py",
+    "tests/services/test_import_box.py",
+    "tests/services/test_importing.py",
+    "tests/services/test_matchups.py",
+    "tests/services/test_matchups_variants.py",
+    "tests/services/test_new_cards.py",
+    "tests/services/test_options.py",
+    "tests/services/test_pdf_export.py",
+    "tests/services/test_review_db.py",
+    "tests/services/test_review_flow.py",
     "tests/services/test_review_flow_pending.py",
+    "tests/services/test_rules.py",
+    "tests/services/test_services_facade.py",
+    "tests/services/test_tags.py",
+    "tests/services/views/test_card_update_views.py",
+    "tests/services/views/test_deck_views.py",
+    "tests/services/views/test_export_views.py",
+    "tests/services/views/test_matchup_views.py",
+    "tests/services/views/test_new_card_views.py",
+    "tests/services/views/test_nickname_views.py",
+    "tests/services/views/test_rule_views.py",
+    "tests/services/views/test_suggestion_views.py",
+    "tests/services/views/test_tag_views.py",
     "tests/ui/test_app.py",
+    "tests/ui/test_icons.py",
+    "tests/ui/test_markup.py",
+    "tests/ui/test_screens_card_update.py",
     "tests/ui/test_screens_change_review.py",
+    "tests/ui/test_screens_choice.py",
+    "tests/ui/test_screens_deck.py",
+    "tests/ui/test_screens_deck_edit.py",
+    "tests/ui/test_screens_importing.py",
+    "tests/ui/test_screens_loadout.py",
+    "tests/ui/test_screens_matchup.py",
+    "tests/ui/test_screens_matchups.py",
+    "tests/ui/test_screens_new_cards.py",
+    "tests/ui/test_screens_nicknames.py",
+    "tests/ui/test_screens_pdf_export.py",
+    "tests/ui/test_screens_review.py",
+    "tests/ui/test_screens_rules.py",
+    "tests/ui/test_screens_sidebar.py",
+    "tests/ui/test_screens_split_editor.py",
+    "tests/ui/test_screens_suggestions.py",
+    "tests/ui/test_screens_tags.py",
+    "tests/ui/test_screens_targets.py",
+    "tests/ui/test_screens_variants.py",
 ]
 # Tests that use these modules only through a helper module.
 "src/fab_sideboard_companion/domain/decklist.py" = ["tests/changes/test_review.py", "tests/store/test_plans.py"]

@@ -28,7 +28,7 @@ from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_NICKNAMES,
     NicknameError,
 )
-from fab_sideboard_companion.services.options import UsageError
+from fab_sideboard_companion.services.options import AppOptions, UsageError
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import throwaway_db
 from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, SINK
@@ -167,6 +167,12 @@ def test_unknown_argument_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "argv", ["app.py", "--nope"])
     with pytest.raises(UsageError, match="--nope"):
         services.app_options()
+
+
+def test_use_options_beats_the_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["api", "--port", "9000"])  # parse_args refuses it
+    services.core.use_options(AppOptions(test_db=True))
+    assert services.app_options() == AppOptions(test_db=True)
 
 
 def test_reimport_test_left_the_packages_as_they_were() -> None:

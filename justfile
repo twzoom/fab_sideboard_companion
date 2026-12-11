@@ -26,6 +26,10 @@ run:
 run-test-db:
     uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db
 
+# Run the API on this machine (--test-db, --review-db, --port N).
+run-api *args:
+    uv run --extra api python -m fab_sideboard_companion.api {{ args }}
+
 # Run the fast tests; pass pytest options (a path, -k, -x).
 test *args:
     uv run pytest {{ args }}

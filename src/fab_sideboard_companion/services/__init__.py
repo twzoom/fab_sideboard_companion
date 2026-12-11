@@ -1,8 +1,9 @@
 """The only door from a UI to the library: thin calls, one session each (no Streamlit).
 
-Plain re-exports of what the screens and ``ui`` modules read; nothing else. The
-view models they return live in ``services/views/``; the startup modules
-(``options``, ``review_db``) are read directly by the app's entry point.
+Plain re-exports of what the screens, ``ui`` and ``api`` modules read; nothing
+else. The view models they return live in ``services/views/``; the startup modules
+(``options``, ``review_db``) are read directly by the app's entry point, and
+``startup`` and ``drafts`` for their types.
 Tests patch a name where it is defined (``services.core.library``,
 ``services.core.today``, ...). A name the screens read here (``confirm_sync``,
 ``parse_items``, ...) can be patched here, which reaches only those reads,
@@ -115,6 +116,9 @@ from fab_sideboard_companion.services.core import (
 )
 from fab_sideboard_companion.services.core import (
     upgrade_notice as upgrade_notice,
+)
+from fab_sideboard_companion.services.core import (
+    use_options as use_options,
 )
 from fab_sideboard_companion.services.decks import (
     deck_view as deck_view,
@@ -361,6 +365,12 @@ from fab_sideboard_companion.services.rules import (
 )
 from fab_sideboard_companion.services.rules import (
     save_rule as save_rule,
+)
+from fab_sideboard_companion.services.startup import (
+    app_status as app_status,
+)
+from fab_sideboard_companion.services.startup import (
+    startup_problem as startup_problem,
 )
 from fab_sideboard_companion.services.suggestions import (
     apply_suggestion as apply_suggestion,

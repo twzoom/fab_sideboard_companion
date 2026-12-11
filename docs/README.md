@@ -243,6 +243,18 @@ database session each, re-exported by the package) and, in `services/views/`, th
 plain text, without Streamlit. The Streamlit screens add their own markup (escaping, bold, badges). A running app
 only reloads edits under `ui/`: restart it after changing `services/`.
 
+### Running the API
+
+```sh
+just run-api            # http://127.0.0.1:8000; add --test-db or --review-db, --port N
+```
+
+The web app's HTTP API (`src/fab_sideboard_companion/api/`: FastAPI routes and schemas over `services`) takes
+`--test-db` and `--review-db` like the Streamlit app, listens on this machine only and answers only requests for
+`127.0.0.1` or `localhost`. Its OpenAPI document is `/api/openapi.json`; `/api/status` names the database and
+reports a startup problem (database upgrade, card data) instead of stopping. Imports and edits in progress are
+kept in memory by id for 24 hours since their last use: a restart loses them.
+
 ## Credits
 
 The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under

@@ -5,6 +5,7 @@ import importlib
 import pytest
 
 SUBPACKAGES = [
+    "api",
     "cards",
     "changes",
     "domain",
@@ -12,6 +13,7 @@ SUBPACKAGES = [
     "formats",
     "importers",
     "pdf",
+    "services",
     "store",
     "store.migrations",
     "ui",

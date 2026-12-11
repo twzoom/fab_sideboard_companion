@@ -23,7 +23,8 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
   `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841; `py-check` and prek still fail on them. Its
   `guard_worktree_cd` hook blocks `cd` into a worktree in the main session.
 - **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf -> `services` (the services
-  and their view models, plain text, no Streamlit) -> the Streamlit UI; never the other way round (`test_layering.py`).
+  and their view models, plain text, no Streamlit) -> the Streamlit UI and the `api` (FastAPI, routes and schemas
+  only); never the other way round, and neither UI imports the other (`test_layering.py`).
   A UI calls the library's actions and reads its data only through `services`; library types, constants and
   errors may be imported directly. The PDF renderer only reads resolved matchups.
 - **Storage:** schema changes only via Alembic migrations (`store/migrations/`). Store intent, compute results: rules

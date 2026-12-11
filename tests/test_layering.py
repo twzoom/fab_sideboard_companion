@@ -17,7 +17,9 @@ ALLOWED: dict[str, frozenset[str]] = {
     "changes": LIBRARY | {"store"},
     "pdf": LIBRARY,
     "services": LIBRARY | {"store", "changes", "pdf"},
+    # The two front ends: neither imports the other.
     "ui": LIBRARY | {"store", "changes", "pdf", "services"},
+    "api": LIBRARY | {"store", "changes", "pdf", "services"},
 }
 
 

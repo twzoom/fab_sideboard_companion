@@ -58,6 +58,7 @@ def app_argv(monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace) 
     ``atexit`` handler is registered (``throwaway_state``).
     """
     monkeypatch.setattr(sys, "argv", ["app.py"])
+    monkeypatch.setattr(services.core._chosen, "options", None)
     fresh = SimpleNamespace(guard=threading.Lock(), choice=None)
     monkeypatch.setitem(vars(sys), review_db.STATE_NAME, fresh)  # no review choice
 

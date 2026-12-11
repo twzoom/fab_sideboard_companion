@@ -1,0 +1,38 @@
+"""The API's application: ``create_app``.
+
+Local and single user: it answers only requests for ``127.0.0.1`` or
+``localhost`` (``TrustedHostMiddleware``), so a web page whose name resolves
+to this machine can't read it (DNS rebinding); no CORS headers. The docs
+pages are off: they load scripts from a CDN.
+"""
+
+from fastapi import FastAPI, Request
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from fab_sideboard_companion.api.errors import add_error_handlers
+from fab_sideboard_companion.api.routes import decks_router, status_router
+from fab_sideboard_companion.services.drafts import DraftStore
+
+TITLE = "FaB Sideboard Companion"
+HOSTS = ["127.0.0.1", "localhost"]
+
+
+def create_app() -> FastAPI:
+    """Return the API with its routes, error handlers and an empty drafts store."""
+    app = FastAPI(
+        title=TITLE,
+        openapi_url="/api/openapi.json",
+        docs_url=None,
+        redoc_url=None,
+    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
+    add_error_handlers(app)
+    app.include_router(status_router)
+    app.include_router(decks_router)
+    app.state.drafts = DraftStore()
+    return app
+
+
+def drafts(request: Request) -> DraftStore:
+    """Return the app's drafts store (a dependency of the routes that keep drafts)."""
+    return request.app.state.drafts

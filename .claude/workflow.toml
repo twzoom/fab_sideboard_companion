@@ -45,16 +45,23 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
 # The icon art is data of `domain/icons.py`; its tests live with the app's.
 "src/fab_sideboard_companion/domain/icon_art/" = ["tests/ui/test_icons.py"]
 ".claude/settings.json" = ["tests/test_workflow_files.py"]
-# The façade guards read the UI and the scripts as source.
+# The façade guards read both UIs and the scripts as source.
 "src/fab_sideboard_companion/ui/" = ["tests/services/test_services_facade.py"]
 "scripts/" = ["tests/services/test_services_facade.py"]
+"src/fab_sideboard_companion/api/" = ["tests/services/test_services_facade.py"]
 ".claude/workflow.md" = ["tests/test_workflow_files.py"]
 ".claude/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
-# The fixture plugin `tests/conftest.py` registers (no import names it): every test of the two folders that use it
+# The fixture plugin `tests/conftest.py` registers (no import names it): every test of the three folders that use it
 # (`app_argv` is autouse there).
 "tests/services/library_helpers.py" = [
+    "tests/api/test_app.py",
+    "tests/api/test_errors.py",
+    "tests/api/test_main.py",
+    "tests/api/test_routes.py",
+    "tests/api/test_schemas.py",
     "tests/services/test_core.py",
     "tests/services/test_decks.py",
+    "tests/services/test_drafts.py",
     "tests/services/test_import_box.py",
     "tests/services/test_importing.py",
     "tests/services/test_matchups.py",
@@ -67,6 +74,7 @@ env = { FAB_REQUIRE_CARD_DATA = "1" }
     "tests/services/test_review_flow_pending.py",
     "tests/services/test_rules.py",
     "tests/services/test_services_facade.py",
+    "tests/services/test_startup.py",
     "tests/services/test_tags.py",
     "tests/services/views/test_card_update_views.py",
     "tests/services/views/test_deck_views.py",

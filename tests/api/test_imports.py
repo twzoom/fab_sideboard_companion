@@ -1,6 +1,7 @@
 """Tests of the import routes: the drop box check and the import of a new deck."""
 
 import base64
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion import services
@@ -204,3 +205,37 @@ def test_import_of_an_unreadable_name_is_refused(
     )
     assert found.status_code == 422
     assert "notes.docx" in found.json()["error"]["message"]
+
+
+def test_import_pdf_matchups_waiting(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+    matchup_pdf: Callable[..., ParsedExports],
+    matchup_block: Callable[..., FabraryMatchup],
+) -> None:
+    _patch_pdf(monkeypatch, matchup_pdf(matchup_block("Bravo", *SWAP)))
+    real = services.importing.confirm_sync
+
+    def held(*args: object, **kwargs: object) -> object:
+        return replace(real(*args, **kwargs), matchups=None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(services.importing, "confirm_sync", held)
+    found = client.post(
+        "/api/imports",
+        json={"entries": [_file("deck list.pdf", PDF_BYTES)], "format": "CC"},
+    )
+    assert found.json()["matchups"] == "waiting"
+    assert found.json()["matchups_created"] == 0
+
+
+def test_two_refusals_are_each_said_once(
+    client: TestClient, library: services.core.Library
+) -> None:
+    found = client.post(
+        "/api/imports",
+        json={"entries": [_file("a.docx", b"x"), _file("b.docx", b"x")]},
+    )
+    message = found.json()["error"]["message"]
+    assert message.count("a.docx") == 1
+    assert message.count("b.docx") == 1

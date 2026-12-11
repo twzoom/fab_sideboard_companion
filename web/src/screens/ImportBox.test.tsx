@@ -137,3 +137,20 @@ test("the matchups page of a deck not just imported has no banner", async () => 
   expect(await screen.findByText(/Matchups: not in the new app yet/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
 });
+
+test("a format question goes away when the box changes", async () => {
+  const asked: FormatNeededOut = {
+    error: { code: "format_needed", message: "Choose a format.", options: ["CC", "LL"] },
+  };
+  openApp("/decks", {
+    ...NO_DECKS,
+    "/api/imports/check": boxOf(["pdf", "Fang deck list.pdf"]),
+    "/api/imports": Response.json(asked, { status: 409 }),
+  });
+  await userEvent.upload(await screen.findByTestId("file-input"), pdf());
+  await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+  expect(await screen.findByText("Choose a format.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Remove Fang deck list.pdf" }));
+  expect(screen.queryByText("Choose a format.")).toBeNull();
+  expect(screen.queryByDisplayValue("Classic Constructed")).toBeNull();
+});

@@ -11,10 +11,11 @@ function plural(count: number, one: string, many: string) {
 
 function matchupText(done: ImportedOut) {
   if (done.matchups === "imported") {
+    if (done.matchups_created === 0) return "Deck imported. No matchups were imported.";
     return `Imported ${plural(done.matchups_created, "matchup", "matchups")}. Ready to export.`;
   }
   if (done.matchups === "waiting") {
-    return "Deck imported. Its matchups import once you pick the default loadout on the Deck tab.";
+    return "Deck imported. Its matchups are not imported yet; the Deck tab says what is needed.";
   }
   return "Deck imported. Without a registration PDF there are no matchups yet.";
 }

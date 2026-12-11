@@ -59,7 +59,7 @@ export function ImportBox({ first }: Props) {
   async function add(added: BoxEntryIn[]) {
     if (added.length === 0) return;
     const next = [...entries, ...added];
-    setFailure(null);
+    clearQuestion();
     try {
       const box = await check.mutateAsync({ body: { entries: next } });
       setEntries(box.items.map((item) => next[item.entry] as BoxEntryIn));
@@ -98,7 +98,14 @@ export function ImportBox({ first }: Props) {
     void addFiles(event.dataTransfer.files);
   }
 
+  function clearQuestion() {
+    setFailure(null);
+    setOptions([]);
+    setFormat(null);
+  }
+
   function remove(at: number) {
+    clearQuestion();
     const keep = (_: unknown, index: number) => index !== at;
     setEntries(entries.filter(keep));
     setItems(items.filter(keep).map((item, index) => ({ ...item, entry: index })));

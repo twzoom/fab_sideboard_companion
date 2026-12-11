@@ -307,7 +307,7 @@ def import_new_deck(
     """
     box = import_box.fill(payload)
     if box.problems:
-        raise ImportFailedError(" ".join(box.problems), box.problems)
+        raise ImportFailedError(box.problems[0], box.problems)
     if not box.items:
         msg = "Drop or paste a Fabrary export first."
         raise ImportFailedError(msg)

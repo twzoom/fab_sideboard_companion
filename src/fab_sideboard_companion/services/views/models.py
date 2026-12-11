@@ -361,7 +361,7 @@ class MatchupState(StrEnum):
     NONE_IN_EXPORT = "none_in_export"
     """No decklist registration pdf, or one without matchups."""
     WAITING = "waiting"
-    """They import later (a loadout pick or a card data update is needed first)."""
+    """Not imported yet; the deck page says what they wait for (e.g. a loadout pick)."""
     IMPORTED = "imported"
 
 

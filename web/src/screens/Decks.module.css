@@ -1,0 +1,18 @@
+.deck {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--mantine-color-dark-4);
+  border-radius: 10px;
+  background: linear-gradient(100deg, var(--hero-color) 0, var(--mantine-color-dark-6) 55%);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  font-size: 17px;
+  text-decoration: none;
+}

@@ -1,0 +1,662 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FaB Sideboard Companion",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/status": {
+      "get": {
+        "summary": "Status",
+        "description": "Return the database, the card data and any startup problem (always 200).",
+        "operationId": "status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks": {
+      "get": {
+        "summary": "Decks",
+        "description": "Return the saved decks, most recently modified first.",
+        "operationId": "decks",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeckSummaryOut"
+                  },
+                  "type": "array",
+                  "title": "Response Decks"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}": {
+      "get": {
+        "summary": "Deck",
+        "description": "Return one deck's page; a deck that can't be read has its ``problem``.",
+        "operationId": "deck",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CardOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "pitch"
+        ],
+        "title": "CardOut",
+        "description": "A card's identity: name and pitch (0 for a pitchless card)."
+      },
+      "DeckOut": {
+        "properties": {
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "fabrary_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fabrary Name"
+          },
+          "modified": {
+            "type": "string",
+            "title": "Modified"
+          },
+          "turn_order": {
+            "type": "string",
+            "title": "Turn Order"
+          },
+          "card_db_version": {
+            "type": "string",
+            "title": "Card Db Version"
+          },
+          "split_mode": {
+            "$ref": "#/components/schemas/PdfSplitMode"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricOut"
+            },
+            "type": "array",
+            "title": "Metrics"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FlagOut"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneOut"
+            },
+            "type": "array",
+            "title": "Zones"
+          },
+          "loadout_pick": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadoutPick"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "review_pending": {
+            "type": "boolean",
+            "title": "Review Pending"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck_id",
+          "name",
+          "hero",
+          "format",
+          "link",
+          "fabrary_name",
+          "modified",
+          "turn_order",
+          "card_db_version",
+          "split_mode",
+          "metrics",
+          "flags",
+          "zones",
+          "loadout_pick",
+          "problem",
+          "review_pending"
+        ],
+        "title": "DeckOut",
+        "description": "The deck page (``DeckView``); ``problem`` when its version can't be read."
+      },
+      "DeckSummaryOut": {
+        "properties": {
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "modified": {
+            "type": "string",
+            "title": "Modified"
+          },
+          "review_pending": {
+            "type": "boolean",
+            "title": "Review Pending"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck_id",
+          "name",
+          "hero",
+          "format",
+          "modified",
+          "review_pending"
+        ],
+        "title": "DeckSummaryOut",
+        "description": "One deck of the deck list (``DeckSummary``)."
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody",
+        "description": "What went wrong: a stable code and a message for people."
+      },
+      "ErrorOut": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorOut",
+        "description": "Every error answer of the API."
+      },
+      "FlagLevel": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warning",
+          "info"
+        ],
+        "title": "FlagLevel",
+        "description": "Severity of a flag: error blocks Ready, warning until acked, info never."
+      },
+      "FlagOut": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/FlagLevel"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "code",
+          "message",
+          "subject",
+          "fingerprint"
+        ],
+        "title": "FlagOut",
+        "description": "One finding on the deck (``Flag``)."
+      },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "CC",
+          "SAGE",
+          "LL"
+        ],
+        "title": "Format",
+        "description": "A constructed format a deck is built for (one per deck)."
+      },
+      "LoadoutPick": {
+        "type": "string",
+        "enum": [
+          "open",
+          "stale"
+        ],
+        "title": "LoadoutPick",
+        "description": "Why the main equipment, overflowing the slots, still needs a default pick."
+      },
+      "MetricOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "caption"
+        ],
+        "title": "MetricOut",
+        "description": "One deck count with its breakdown (``Metric``)."
+      },
+      "PdfSplitMode": {
+        "type": "string",
+        "enum": [
+          "infer",
+          "keep"
+        ],
+        "title": "PdfSplitMode",
+        "description": "How a deck's PDF re-sync treats the main/sideboard split (per deck)."
+      },
+      "Pitch": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "title": "Pitch",
+        "description": "Pitch value of a card; the member name is its color.\n\nWHITE (0) marks cards without pitch (most equipment and weapons, some deck\ncards), so card keys never carry ``None``. It is falsy: never test pitch\nwith ``if pitch:``, compare against ``Pitch.WHITE`` instead."
+      },
+      "ProblemCode": {
+        "type": "string",
+        "enum": [
+          "test_database",
+          "database",
+          "card_data",
+          "card_update"
+        ],
+        "title": "ProblemCode",
+        "description": "What kind of problem keeps the app from starting."
+      },
+      "ProblemOut": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "backup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "path"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "message",
+          "hint",
+          "backup"
+        ],
+        "title": "ProblemOut",
+        "description": "Why the decks can't be used (``StartupProblem``)."
+      },
+      "StatusOut": {
+        "properties": {
+          "database": {
+            "type": "string",
+            "title": "Database"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "path"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "backup": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "path"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backup"
+          },
+          "card_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Data"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "database",
+          "path",
+          "note",
+          "backup",
+          "card_data",
+          "problem"
+        ],
+        "title": "StatusOut",
+        "description": "The app's database, card data and startup problem (``AppStatus``)."
+      },
+      "ZoneLineOut": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "key",
+          "icon"
+        ],
+        "title": "ZoneLineOut",
+        "description": "One card of a zone (``ZoneLine``)."
+      },
+      "ZoneOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneLineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "total",
+          "lines"
+        ],
+        "title": "ZoneOut",
+        "description": "One zone of the decklist (``ZoneList``)."
+      }
+    }
+  }
+}

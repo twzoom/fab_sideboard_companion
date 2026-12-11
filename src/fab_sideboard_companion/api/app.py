@@ -3,22 +3,32 @@
 Local and single user: it answers only requests for ``127.0.0.1`` or
 ``localhost`` (``TrustedHostMiddleware``), so a web page whose name resolves
 to this machine can't read it (DNS rebinding); no CORS headers. The docs
-pages are off: they load scripts from a CDN.
+pages are off: they load scripts from a CDN. It also serves the built web
+app (``web``).
 """
+
+from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fab_sideboard_companion.api.errors import add_error_handlers
 from fab_sideboard_companion.api.routes import decks_router, status_router
+from fab_sideboard_companion.api.web import WEB_DIST, serve_web
 from fab_sideboard_companion.services.drafts import DraftStore
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 TITLE = "FaB Sideboard Companion"
 HOSTS = ["127.0.0.1", "localhost"]
 
 
-def create_app() -> FastAPI:
-    """Return the API with its routes, error handlers and an empty drafts store."""
+def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
+    """Return the API with its routes, error handlers and an empty drafts store.
+
+    ``web_dist`` is the folder of the built web app.
+    """
     app = FastAPI(
         title=TITLE,
         openapi_url="/api/openapi.json",
@@ -30,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(status_router)
     app.include_router(decks_router)
     app.state.drafts = DraftStore()
+    serve_web(app, web_dist)
     return app
 
 

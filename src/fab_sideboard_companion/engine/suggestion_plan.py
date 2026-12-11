@@ -13,7 +13,10 @@ their card the matchup brings in; ``SharedCardTag`` the cuts of ``cut_tag`` card
 and the ins of ``add_tag`` cards, in a matchup that has both. All of them leave
 the matchup's enabled rules without them: the covered deck-card lines are
 dropped (equipment swaps and tag lines stay), a rule left without lines is
-deleted. Disabled rules stay.
+deleted. Disabled rules stay. A shared swap the matchup reads
+(``engine.suggestions.read_shared_swaps``) of a covered card is switched off
+in it (``PlanRewrite.unshared``); apply then takes off the list a hero whose
+plans all have it off.
 
 **Shared rules.** A rule on in one matchup only is rewritten in place. A rule
 on in several (a hero's plans) keeps its id and content; each rewritten version
@@ -67,6 +70,7 @@ from fab_sideboard_companion.engine.suggestions import (
     hero_ins,
     hero_plan_swaps,
     plan_swaps,
+    read_shared_swaps,
     suggest_rules,
 )
 from fab_sideboard_companion.engine.tags import inferred_tags
@@ -102,6 +106,9 @@ class PlanRewrite:
     """The covered copies differ from the new rule's count."""
     blocked: bool = False
     """The new rule would still be skipped here: never rewritten."""
+    unshared: tuple[str, ...] = ()
+    """Shared swaps of the covered cards, switched off here (owner decision:
+    accepting absorbs them; ``changes.suggestion_apply`` unlists the hero)."""
 
 
 @dataclass(frozen=True)
@@ -270,7 +277,12 @@ def _rewrite(
 
     if blocked:
         return PlanRewrite(matchup.key, blocked=True)
-    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted))
+    unshared = tuple(
+        rule.id
+        for rule in read_shared_swaps(inputs.rules, matchup)
+        if (line := rule.lines[0]).key in (ins if line.side is Side.ADD else outs)
+    )
+    return PlanRewrite(matchup.key, tuple(changed), tuple(deleted), unshared=unshared)
 
 
 def _tag_name(suggestion: Suggestion, tag_name: str | None) -> str | None:
@@ -427,6 +439,7 @@ def matchup_with(
             changed.get(r.id, r) for r in rules if r.id not in rewrite.deleted
         )
         off |= {old for old, _ in rewrite.moved}
+        off |= set(rewrite.unshared)
         off -= {new for _, new in rewrite.moved if new is not None}
     matchup = matchup.replace(disabled_rule_ids=matchup.disabled_rule_ids | off)
     rules = (*rules, *(copy for _, copy in plan.copies))

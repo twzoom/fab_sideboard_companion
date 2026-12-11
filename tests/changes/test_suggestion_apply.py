@@ -14,7 +14,14 @@ from fab_sideboard_companion.changes.suggestion_apply import (
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule, RulePair
+from fab_sideboard_companion.domain.rules import (
+    GENERAL,
+    Condition,
+    HeroScope,
+    Line,
+    Rule,
+    RulePair,
+)
 from fab_sideboard_companion.engine.suggestion_plan import (
     deck_suggestions,
     plan_suggestion,
@@ -295,3 +302,70 @@ def test_target_matchup_in_the_preview(
     assert matchup is not None
     assert (NEW_ID in matchup.disabled_rule_ids) is keep
     assert (decks(session, db, deck_id)[target] == before[target]) is keep
+
+
+SHARED_ID = "00000000-0000-4000-8000-00000000eeee"
+
+
+def share_in(
+    session: Session, deck_id: int, heroes: tuple[CardKey, ...], count: int = 1
+) -> Rule:
+    """Bring ``count`` ``IN`` in against ``heroes`` by one shared swap instead."""
+    deck = repo.get_deck(session, deck_id)
+    for number, hero in enumerate(HEROES, 1):
+        if hero in heroes:
+            plans.save_rule(session, deck, hero_rule(number, hero, cut(CUT)))
+    shared = Rule(
+        id=SHARED_ID,
+        scope=GENERAL,
+        condition=Condition(heroes=frozenset(heroes)),
+        lines=(put(IN, count),),
+        priority=0,
+    )
+    plans.add_rule_last(session, deck, shared)
+    session.commit()
+    return shared
+
+
+def test_absorb_unlists_every_accepting_hero(
+    session: Session, db: CardDatabase, deck_id: int
+) -> None:
+    share_in(session, deck_id, (BRAVO, DORI))
+    before = decks(session, db, deck_id)
+    seen = shown(session, db, deck_id)
+    assert seen.plan.suggestion.heroes == HEROES
+    rewrite = seen.plan.rewrite_of(PlanKey(DORI))
+    assert rewrite is not None
+    assert rewrite.unshared == (SHARED_ID,)
+
+    apply_suggestion(session, deck_id, db, Decision(seen), today=TODAY)
+    session.commit()
+
+    deck = repo.get_deck(session, deck_id)
+    assert SHARED_ID not in {r.id for r in plans.list_rules(session, deck)}
+    assert decks(session, db, deck_id) == before
+
+
+def test_absorb_keeps_a_kept_hero_listed(
+    session: Session, db: CardDatabase, deck_id: int
+) -> None:
+    share_in(session, deck_id, (BRAVO,), 2)  # surplus: listed, starts on keep
+    before = decks(session, db, deck_id)
+    seen = shown(session, db, deck_id)
+    bravo = PlanKey(BRAVO)
+    (entry,) = [e for e in seen.entries if e.plan == bravo]
+    assert entry.default_keep
+
+    apply_suggestion(
+        session, deck_id, db, Decision(seen, frozenset({bravo})), today=TODAY
+    )
+    session.commit()
+
+    deck = repo.get_deck(session, deck_id)
+    rules = {r.id: r for r in plans.list_rules(session, deck)}
+    assert rules[SHARED_ID].condition == Condition(heroes=frozenset({BRAVO}))
+    stored = plans.get_matchup(session, deck, bravo)
+    assert stored is not None
+    assert SHARED_ID not in stored.disabled_rule_ids
+    assert NEW_ID in stored.disabled_rule_ids
+    assert decks(session, db, deck_id) == before

@@ -7,7 +7,12 @@ enabled rules of non-archived matchups are looked at. Per matchup (plan) and
 card the copies brought in and cut are netted over those lines: its ``ins``
 are the cards with more in than out, its ``outs`` the opposite (``plan_swaps``).
 Tag lines and equipment swaps (an added line that replaces a removed one, and
-that removed line) are no part of a pattern.
+that removed line) are no part of a pattern. A *shared swap*
+(``domain.rules.shared_swap_line``) counts like a hero line in every plan of a
+hero it lists where it is on, unless a hero rule of the plan names its card
+(resolution skips it there; owner decision: suggestions read and absorb listed
+heroes). Other general rules, also those listing heroes, are not read:
+absorbing takes a hero off the list, which would drop a rule's other lines.
 A hero with several plans counts once (owner decision): it brings a card
 in when any of its plans does, with the fewest copies of those that do; it has
 a tag swap only when ONE plan both cuts and adds.
@@ -40,6 +45,7 @@ from fab_sideboard_companion.domain.rules import (
     Line,
     Side,
     TagTarget,
+    shared_swap_line,
 )
 from fab_sideboard_companion.domain.tags import CORE
 from fab_sideboard_companion.domain.targets import parse_target
@@ -111,26 +117,56 @@ def _deck_lines(rule: Rule) -> list[Line]:
     ]
 
 
+def read_shared_swaps(rules: Iterable[Rule], matchup: Matchup) -> list[Rule]:
+    """Return the shared swaps read as ``matchup``'s swaps (see the module doc).
+
+    Those on in the matchup that list its hero, except when an enabled hero
+    rule of the matchup names the card.
+    """
+    rule_list = list(rules)
+    named = {
+        line.key
+        for rule in matchup.hero_rules(rule_list)
+        if matchup.is_enabled(rule)
+        for line in rule.lines
+        if line.key is not None
+    }
+    return [
+        rule
+        for rule in rule_list
+        if rule.condition is not None
+        and matchup.hero in rule.condition.heroes
+        and matchup.is_enabled(rule)
+        and (line := shared_swap_line(rule)) is not None
+        and line.key not in named
+    ]
+
+
 def plan_swaps(
     rules: Iterable[Rule], matchups: Iterable[Matchup]
 ) -> dict[PlanKey, Swaps]:
     """Per live (not archived) hero matchup: what its enabled hero rules net move.
 
-    Class and tag matchups (``domain.targets``) are no part of any pattern.
+    Shared swaps the matchup reads (``read_shared_swaps``) count too. Class and
+    tag matchups (``domain.targets``) are no part of any pattern.
     """
     rule_list = list(rules)
     found: dict[PlanKey, Swaps] = {}
     for matchup in matchups:
         if matchup.archived or parse_target(matchup.hero.name) is not None:
             continue
+        lines = [
+            line
+            for rule in matchup.hero_rules(rule_list)
+            if matchup.is_enabled(rule)
+            for line in _deck_lines(rule)
+        ]
+        lines += [rule.lines[0] for rule in read_shared_swaps(rule_list, matchup)]
         delta: Counter[CardKey] = Counter()
-        for rule in matchup.hero_rules(rule_list):
-            if not matchup.is_enabled(rule):
-                continue
-            for line in _deck_lines(rule):
-                sign = 1 if line.side is Side.ADD else -1
-                if line.key is not None:
-                    delta[line.key] += sign * line.count
+        for line in lines:
+            sign = 1 if line.side is Side.ADD else -1
+            if line.key is not None:
+                delta[line.key] += sign * line.count
         found[matchup.key] = Swaps(+delta, -delta)
     return found
 

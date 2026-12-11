@@ -174,6 +174,32 @@ export type FlagOut = {
 export type Format = 'CC' | 'SAGE' | 'LL';
 
 /**
+ * IconsOut
+ *
+ * The equipment and weapon icons (``domain/icons.py``): one filled path each.
+ */
+export type IconsOut = {
+    /**
+     * View Box
+     */
+    view_box: string;
+    /**
+     * Paths
+     */
+    paths: {
+        [key: string]: string;
+    };
+    /**
+     * Fallback
+     */
+    fallback: string;
+    /**
+     * Credit
+     */
+    credit: string;
+};
+
+/**
  * LoadoutPick
  *
  * Why the main equipment, overflowing the slots, still needs a default pick.
@@ -331,6 +357,22 @@ export type StatusResponses = {
 };
 
 export type StatusResponse = StatusResponses[keyof StatusResponses];
+
+export type IconsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/icons';
+};
+
+export type IconsResponses = {
+    /**
+     * Successful Response
+     */
+    200: IconsOut;
+};
+
+export type IconsResponse = IconsResponses[keyof IconsResponses];
 
 export type DecksData = {
     body?: never;

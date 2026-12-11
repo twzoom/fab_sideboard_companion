@@ -133,3 +133,12 @@ class StatusOut(_Out):
     backup: Path | None
     card_data: str | None
     problem: ProblemOut | None
+
+
+class IconsOut(_Out):
+    """The equipment and weapon icons (``domain/icons.py``): one filled path each."""
+
+    view_box: str
+    paths: dict[str, str]
+    fallback: str
+    credit: str

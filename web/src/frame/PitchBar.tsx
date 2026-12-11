@@ -2,7 +2,7 @@ import type { ZoneOut } from "../client/types.gen";
 import classes from "./Frame.module.css";
 
 /** By pitch: 0 is a pitchless card. */
-const PITCHES = [
+export const PITCH_COLORS = [
   { name: "pitchless", color: "#b8bdc7" },
   { name: "red", color: "#e0343c" },
   { name: "yellow", color: "#f3dd2f" },
@@ -13,7 +13,7 @@ const PITCHES = [
 export function PitchBar({ zones }: { zones: ZoneOut[] }) {
   const main = zones.find((zone) => zone.label === "Main");
   if (main === undefined) return null;
-  const parts = PITCHES.map(({ name, color }, pitch) => {
+  const parts = PITCH_COLORS.map(({ name, color }, pitch) => {
     const cards = main.lines.filter((line) => line.key.pitch === pitch);
     return { name, color, count: cards.reduce((sum, line) => sum + line.count, 0) };
   }).filter((part) => part.count > 0);

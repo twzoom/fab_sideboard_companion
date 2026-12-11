@@ -8,7 +8,8 @@ import { Banner } from "./Banner";
 import classes from "./Frame.module.css";
 import { LinkButton } from "./links";
 import { PitchBar } from "./PitchBar";
-import { DECK_TABS } from "./tabs";
+import { useScrollMemory } from "./scrollMemory";
+import { DECK_TABS, useDeckTab } from "./tabs";
 
 /** A deck's pages: its banner, its tabs and the open tab. */
 export function DeckFrame() {
@@ -20,6 +21,7 @@ export function DeckFrame() {
 
 function OpenDeck({ deckId }: { deckId: string }) {
   const { data: deck, error } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
+  const scroll = useScrollMemory(`${deckId}|${useDeckTab()}`, deck !== undefined);
   if (deck === undefined) {
     if (error === null) return null;
     return (
@@ -58,7 +60,7 @@ function OpenDeck({ deckId }: { deckId: string }) {
           {deck.problem}
         </Alert>
       )}
-      <main className={classes.content} data-scroll>
+      <main className={classes.content} data-scroll {...scroll}>
         <Outlet />
       </main>
     </>

@@ -3,7 +3,7 @@ import { render } from "@testing-library/react";
 import { App } from "../App";
 import { createQueryClient } from "../api";
 import { client } from "../client/client.gen";
-import type { DeckOut, DeckSummaryOut, ErrorOut, StatusOut } from "../client/types.gen";
+import type { DeckOut, DeckSummaryOut, ErrorOut, IconsOut, StatusOut } from "../client/types.gen";
 import { createAppRouter } from "../router";
 
 export const STATUS: StatusOut = {
@@ -13,6 +13,13 @@ export const STATUS: StatusOut = {
   backup: null,
   card_data: "vault-test",
   problem: null,
+};
+
+export const ICONS: IconsOut = {
+  view_box: "0 0 512 512",
+  paths: { head: "M0 0h10v10z", unknown: "M0 0h5v5z" },
+  fallback: "unknown",
+  credit: "credit",
 };
 
 export const FANG: DeckSummaryOut = {
@@ -63,6 +70,7 @@ export type Answers = Record<string, unknown>;
 
 export const ANSWERS: Answers = {
   "/api/status": STATUS,
+  "/api/icons": ICONS,
   "/api/decks": [FANG, IRA],
   "/api/decks/1": deckPage(FANG),
   "/api/decks/2": deckPage(IRA),

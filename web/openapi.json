@@ -24,6 +24,25 @@
         }
       }
     },
+    "/api/icons": {
+      "get": {
+        "summary": "Icon Art",
+        "description": "Return the icon art, which needs no database (always 200).",
+        "operationId": "icons",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IconsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks": {
       "get": {
         "summary": "Decks",
@@ -425,6 +444,38 @@
         ],
         "title": "Format",
         "description": "A constructed format a deck is built for (one per deck)."
+      },
+      "IconsOut": {
+        "properties": {
+          "view_box": {
+            "type": "string",
+            "title": "View Box"
+          },
+          "paths": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Paths"
+          },
+          "fallback": {
+            "type": "string",
+            "title": "Fallback"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "view_box",
+          "paths",
+          "fallback",
+          "credit"
+        ],
+        "title": "IconsOut",
+        "description": "The equipment and weapon icons (``domain/icons.py``): one filled path each."
       },
       "LoadoutPick": {
         "type": "string",

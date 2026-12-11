@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeckData, DeckErrors, DeckResponses, DecksData, DecksErrors, DecksResponses, StatusData, StatusResponses } from './types.gen';
+import type { DeckData, DeckErrors, DeckResponses, DecksData, DecksErrors, DecksResponses, IconsData, IconsResponses, StatusData, StatusResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -24,6 +24,13 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * Return the database, the card data and any startup problem (always 200).
  */
 export const status = <ThrowOnError extends boolean = false>(options?: Options<StatusData, ThrowOnError>): RequestResult<StatusResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StatusResponses, unknown, ThrowOnError>({ url: '/api/status', ...options });
+
+/**
+ * Icon Art
+ *
+ * Return the icon art, which needs no database (always 200).
+ */
+export const icons = <ThrowOnError extends boolean = false>(options?: Options<IconsData, ThrowOnError>): RequestResult<IconsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<IconsResponses, unknown, ThrowOnError>({ url: '/api/icons', ...options });
 
 /**
  * Decks

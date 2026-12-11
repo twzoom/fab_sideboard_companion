@@ -162,3 +162,13 @@ def test_decks_answer_503_with_the_problem(
                 "message": "The card data can't be loaded.",
             }
         }
+
+
+def test_icons_need_no_database(client: TestClient) -> None:
+    found = client.get("/api/icons")
+    assert found.status_code == 200
+    body = found.json()
+    assert body["view_box"] == "0 0 512 512"
+    assert body["fallback"] in body["paths"]
+    assert {"head", "sword", "hands"} <= set(body["paths"])
+    assert all(body["paths"].values())

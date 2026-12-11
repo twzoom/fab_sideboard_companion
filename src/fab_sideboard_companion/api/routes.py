@@ -1,4 +1,4 @@
-"""The API's routes: the app's status, the deck list and one deck.
+"""The API's routes: the app's status, its icons, the deck list and one deck.
 
 Plain ``def`` routes: FastAPI runs them in its thread pool. Each route's
 ``operation_id`` is its function's name (the generated client's method name).
@@ -10,7 +10,13 @@ from fastapi import APIRouter, Depends, Path
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.api.errors import ErrorOut, NotReadyError
-from fab_sideboard_companion.api.schemas import DeckOut, DeckSummaryOut, StatusOut
+from fab_sideboard_companion.api.schemas import (
+    DeckOut,
+    DeckSummaryOut,
+    IconsOut,
+    StatusOut,
+)
+from fab_sideboard_companion.domain import icons
 
 MAX_ID = 2**63 - 1
 """The largest id SQLite stores; a larger one overflows it."""
@@ -60,3 +66,14 @@ def decks() -> list[DeckSummaryOut]:
 def deck(deck_id: Annotated[int, Path(ge=1, le=MAX_ID)]) -> DeckOut:
     """Return one deck's page; a deck that can't be read has its ``problem``."""
     return DeckOut.model_validate(services.deck_view(deck_id))
+
+
+@status_router.get("/icons", operation_id="icons", response_model=IconsOut)
+def icon_art() -> IconsOut:
+    """Return the icon art, which needs no database (always 200)."""
+    return IconsOut(
+        view_box=icons.VIEW_BOX,
+        paths=icons.ICONS,
+        fallback=icons.UNKNOWN,
+        credit=icons.CREDIT,
+    )

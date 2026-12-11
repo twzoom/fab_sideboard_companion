@@ -1,5 +1,8 @@
 """Tests of the drafts store: ids, expiry since last use and capacity."""
 
+import threading
+import time
+
 import pytest
 
 from fab_sideboard_companion.services.drafts import DraftNotFoundError, DraftStore
@@ -84,3 +87,41 @@ def test_other_type_is_not_found(store: DraftStore) -> None:
     with pytest.raises(DraftNotFoundError, match="not a int"):
         store.get(draft_id, int)
     assert store.get(draft_id, str) == "text"
+
+
+def test_update_changes_the_draft_atomically(store: DraftStore) -> None:
+    draft_id = store.add(0)
+    assert store.update(draft_id, int, lambda n: n + 1) == 1
+    with pytest.raises(DraftNotFoundError):
+        store.update(draft_id, str, lambda s: s)
+    with pytest.raises(ZeroDivisionError):
+        store.update(draft_id, int, lambda n: n // 0)
+    assert store.get(draft_id, int) == 1
+
+
+def test_parallel_updates_all_land() -> None:
+    store = DraftStore()
+    draft_id = store.add(0)
+    barrier = threading.Barrier(8)
+
+    def slow_increment(n: int) -> int:
+        time.sleep(0.01)  # a read-modify-write that loses updates without the lock
+        return n + 1
+
+    def go() -> None:
+        barrier.wait()
+        store.update(draft_id, int, slow_increment)
+
+    threads = [threading.Thread(target=go) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert store.get(draft_id, int) == 8
+
+
+def test_update_can_drop_the_draft_in_the_same_step(store: DraftStore) -> None:
+    draft_id = store.add(1)
+    assert store.update(draft_id, int, lambda n: n - 1, drop_if=lambda n: n == 0) == 0
+    with pytest.raises(DraftNotFoundError):
+        store.get(draft_id, int)

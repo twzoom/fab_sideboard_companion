@@ -379,3 +379,31 @@ class NewDeckImport:
     unsided_copies: int | None
     """Copies main holds beyond the size all matchups agree on, if known."""
     warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class EditView:
+    """The Deck screen's card split and equipment, as one edit shows them.
+
+    ``rows`` are the deck cards with their sideboard copies; ``dirty`` says the
+    edit differs from the saved deck and ``can_save`` that Save is allowed
+    (also for a deck whose unreadable cards the save drops). ``locked`` is a
+    deck waiting for its matchup review: nothing edits, ``notice`` says why.
+    ``missing`` and ``problems`` are what blocks Save, ``left_out`` the cards
+    the save drops, all as finished plain text.
+    """
+
+    deck_id: int
+    hero: str
+    rows: tuple[SplitRow, ...]
+    main: int
+    side: int
+    count_line: str
+    equipment: EquipmentView
+    dirty: bool
+    can_save: bool
+    locked: bool
+    notice: str | None
+    missing: tuple[str, ...]
+    problems: tuple[str, ...]
+    left_out: tuple[str, ...]

@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.testclient import TestClient
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.api.app import create_app, drafts
+from fab_sideboard_companion.api.app import create_app
 from fab_sideboard_companion.api.errors import INTERNAL_MESSAGE
-from fab_sideboard_companion.api.routes import MAX_ID
+from fab_sideboard_companion.api.routes import MAX_ID, drafts
 from fab_sideboard_companion.services.drafts import DraftStore
 from tests.api.conftest import BASE_URL
 

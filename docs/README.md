@@ -273,6 +273,14 @@ content); `POST /api/imports` makes a new deck from them at once (files are base
 asks the format with a 409 `format_needed` only when the hero's format is open; `DELETE /api/decks/{id}` deletes a
 deck and `GET /api/decks/{id}/pdf` returns its PDF with the saved settings.
 
+The Deck screen's routes: `GET /api/decks/{id}/edit` returns the saved split and equipment, or an open draft
+(`?draft=`); `POST .../edit/moves`, `.../reset`, `.../items` and `.../leave-empty` each change the draft, make it on the
+first change and drop it when it is back to the saved deck, and answer with the whole edit; `POST .../edit/save` saves
+it like a sync (a matchup that would change leaves the deck's review pending) and `DELETE /api/edits?draft=` drops it.
+A draft that expired or belongs to another deck is a 404. Drafts live in memory (`services/deck_editing.py`,
+`DraftStore.update` keeps quick clicks apart). Tags (`GET .../tags`, `PUT .../tags/roles|core|order`) and the deck's name,
+turn order and split mode (`PUT .../name|turn-order|split-mode`, one field each) save at once.
+
 ## Credits
 
 The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under

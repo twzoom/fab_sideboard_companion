@@ -120,6 +120,33 @@ from fab_sideboard_companion.services.core import (
 from fab_sideboard_companion.services.core import (
     use_options as use_options,
 )
+from fab_sideboard_companion.services.deck_editing import (
+    EditDraft as EditDraft,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_is_clean as edit_is_clean,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_leave_empty as edit_leave_empty,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_move as edit_move,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_open as edit_open,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_reset_row as edit_reset_row,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_save as edit_save,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_toggle as edit_toggle,
+)
+from fab_sideboard_companion.services.deck_editing import (
+    edit_view as edit_view,
+)
 from fab_sideboard_companion.services.decks import (
     deck_view as deck_view,
 )

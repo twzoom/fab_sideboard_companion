@@ -12,7 +12,13 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from fab_sideboard_companion.domain.enums import FlagLevel, Format, PdfSplitMode, Pitch
+from fab_sideboard_companion.domain.enums import (
+    FlagLevel,
+    Format,
+    PdfSplitMode,
+    Pitch,
+    TurnOrder,
+)
 from fab_sideboard_companion.services.startup import ProblemCode
 from fab_sideboard_companion.services.views.models import LoadoutPick, MatchupState
 
@@ -21,6 +27,8 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.services.import_box import BoxState
+    from fab_sideboard_companion.services.views.models import EditView
+    from fab_sideboard_companion.services.views.tag_views import TagsView
 
 
 class _Out(BaseModel):
@@ -213,3 +221,234 @@ def box_out(state: BoxState) -> BoxOut:
         ],
         problems=list(state.problems),
     )
+
+
+class ItemChipOut(_Out):
+    """One item of a slot row (``ItemChip``)."""
+
+    key: CardOut
+    icon: str
+    worn: bool
+    number: int = Field(validation_alias="copy")
+    note: str
+    reason: str
+    left: int
+    waits: str
+
+
+class SlotRowOut(_Out):
+    """One slot row of the default loadout (``SlotRow``)."""
+
+    group: str
+    chips: list[ItemChipOut]
+    pending: bool
+    leave_empty: str
+    left_empty: bool
+
+
+class EquipmentOut(_Out):
+    """The default loadout section (``EquipmentView``); ``open_titles`` name its open groups."""
+
+    rows: list[SlotRowOut]
+    open_titles: list[str]
+
+
+class SplitRowOut(_Out):
+    """One deck card of the split (``SplitRow``)."""
+
+    key: CardOut
+    total: int
+    side: int
+    main: int
+    differs: bool
+
+
+class EditOut(_Out):
+    """The Deck screen's edit (``EditView``); ``draft`` is set while it differs."""
+
+    draft: str | None
+    deck_id: int
+    hero: str
+    rows: list[SplitRowOut]
+    main: int
+    side: int
+    count_line: str
+    equipment: EquipmentOut
+    dirty: bool
+    can_save: bool
+    locked: bool
+    notice: str | None
+    missing: list[str]
+    problems: list[str]
+    left_out: list[str]
+
+
+def edit_out(view: EditView, draft: str | None) -> EditOut:
+    """Return the edit view as sent."""
+    equipment = EquipmentOut(
+        rows=[SlotRowOut.model_validate(row) for row in view.equipment.rows],
+        open_titles=[group.title for group in view.equipment.open_groups],
+    )
+    return EditOut(
+        draft=draft,
+        deck_id=view.deck_id,
+        hero=view.hero,
+        rows=[SplitRowOut.model_validate(row) for row in view.rows],
+        main=view.main,
+        side=view.side,
+        count_line=view.count_line,
+        equipment=equipment,
+        dirty=view.dirty,
+        can_save=view.can_save,
+        locked=view.locked,
+        notice=view.notice,
+        missing=list(view.missing),
+        problems=list(view.problems),
+        left_out=list(view.left_out),
+    )
+
+
+class EditIn(BaseModel):
+    """An action on the open edit; ``draft`` is its id, ``None`` for the saved deck."""
+
+    draft: str | None = None
+
+
+class MoveIn(EditIn):
+    """Move one copy of a deck card."""
+
+    name: str
+    pitch: Pitch
+    to_sideboard: bool
+
+
+class RowIn(EditIn):
+    """Put one deck card's row back at the saved split."""
+
+    name: str
+    pitch: Pitch
+
+
+class ItemIn(EditIn):
+    """Click an item of a slot row (``copy`` numbers the Hands row's copies)."""
+
+    row: str
+    name: str
+    pitch: Pitch
+    number: int = 0
+
+
+class LeaveEmptyIn(EditIn):
+    """Answer a pending equipment group with nothing."""
+
+    subject: str
+
+
+class SavedOut(BaseModel):
+    """What saving an edit did."""
+
+    message: str
+    pending: bool
+    version_added: bool
+
+
+class CardTagRowOut(_Out):
+    """One card of the deck with its tags (``CardTagRow``)."""
+
+    key: CardOut
+    main: int
+    side: int
+    core: bool
+    roles: list[str]
+    inferred: list[str]
+
+
+class RankingOptionOut(_Out):
+    """One tag with cards to order (``RankingOption``); ``label`` is how it reads."""
+
+    tag: str
+    kind: str
+    cards: int
+    label: str
+
+
+class RankingRowOut(_Out):
+    """One ranked card (``RankingRow``)."""
+
+    position: int
+    key: CardOut
+    main: int | None
+    side: int
+    locked: bool
+
+
+class RankingOut(BaseModel):
+    """The cards of one tag, in order."""
+
+    tag: str
+    rows: list[RankingRowOut]
+
+
+class TagsOut(BaseModel):
+    """The deck's tags (``TagsView``): per card, the options and each tag's order."""
+
+    rows: list[CardTagRowOut]
+    role_options: list[str]
+    options: list[RankingOptionOut]
+    rankings: list[RankingOut]
+
+
+def tags_out(view: TagsView) -> TagsOut:
+    """Return the tags view as sent."""
+    return TagsOut(
+        rows=[CardTagRowOut.model_validate(row) for row in view.rows],
+        role_options=list(view.role_options),
+        options=[RankingOptionOut.model_validate(o) for o in view.options],
+        rankings=[
+            RankingOut(tag=tag, rows=[RankingRowOut.model_validate(r) for r in rows])
+            for tag, rows in sorted(view.rankings.items())
+        ],
+    )
+
+
+class CardRolesIn(BaseModel):
+    """Give a card exactly these role tags."""
+
+    name: str
+    pitch: Pitch
+    tags: list[str]
+
+
+class CardCoreIn(BaseModel):
+    """Lock or unlock a card (the ``core`` tag)."""
+
+    name: str
+    pitch: Pitch
+    locked: bool
+
+
+class RankIn(BaseModel):
+    """Move a card to ``index`` in the order of ``tag``."""
+
+    tag: str
+    name: str
+    pitch: Pitch
+    index: int
+
+
+class NameIn(BaseModel):
+    """The deck's own name."""
+
+    name: str
+
+
+class TurnOrderIn(BaseModel):
+    """The deck's default turn order."""
+
+    turn_order: TurnOrder
+
+
+class SplitModeIn(BaseModel):
+    """The deck's PDF split mode."""
+
+    split_mode: PdfSplitMode

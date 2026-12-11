@@ -461,6 +461,1089 @@
           }
         }
       }
+    },
+    "/api/decks/{deck_id}/edit": {
+      "get": {
+        "summary": "Deck Edit",
+        "description": "Return the edit: the saved deck, or the open draft (404 when it expired).",
+        "operationId": "deck_edit",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Draft"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/edit/moves": {
+      "post": {
+        "summary": "Move Copy",
+        "description": "Move one copy of a deck card between main and sideboard.",
+        "operationId": "move_copy",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/edit/reset": {
+      "post": {
+        "summary": "Reset Row",
+        "description": "Put one deck card's row back at the saved split.",
+        "operationId": "reset_row",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/edit/items": {
+      "post": {
+        "summary": "Toggle Item",
+        "description": "Click an item of a slot row: wear it, or take it off.",
+        "operationId": "toggle_item",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/edit/leave-empty": {
+      "post": {
+        "summary": "Leave Empty",
+        "description": "Answer a pending equipment group with nothing equipped.",
+        "operationId": "leave_empty",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveEmptyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/edit/save": {
+      "post": {
+        "summary": "Save Edit",
+        "description": "Save the draft like a sync; a refusal keeps the draft.",
+        "operationId": "save_edit",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/edits": {
+      "delete": {
+        "summary": "Cancel Edit",
+        "description": "Drop the draft; an unknown one is no error.",
+        "operationId": "cancel_edit",
+        "parameters": [
+          {
+            "name": "draft",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/tags": {
+      "get": {
+        "summary": "Deck Tags",
+        "description": "Return the deck's tags per card and the order of each tag's cards.",
+        "operationId": "deck_tags",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/tags/roles": {
+      "put": {
+        "summary": "Set Card Tags",
+        "description": "Give a card exactly these role tags.",
+        "operationId": "set_card_tags",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardRolesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/tags/core": {
+      "put": {
+        "summary": "Set Card Core",
+        "description": "Lock or unlock a card.",
+        "operationId": "set_card_core",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardCoreIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/tags/order": {
+      "put": {
+        "summary": "Move Ranked Card",
+        "description": "Move a card to a place in a tag's order.",
+        "operationId": "move_ranked_card",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/name": {
+      "put": {
+        "summary": "Rename Deck",
+        "description": "Give the deck its own name.",
+        "operationId": "rename_deck",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/turn-order": {
+      "put": {
+        "summary": "Set Turn Order",
+        "description": "Save the deck's default turn order.",
+        "operationId": "set_turn_order",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnOrderIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/split-mode": {
+      "put": {
+        "summary": "Set Split Mode",
+        "description": "Save the deck's PDF split mode.",
+        "operationId": "set_split_mode",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitModeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -573,6 +1656,29 @@
         "title": "BoxOut",
         "description": "What the box holds, and why anything was refused."
       },
+      "CardCoreIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "pitch",
+          "locked"
+        ],
+        "title": "CardCoreIn",
+        "description": "Lock or unlock a card (the ``core`` tag)."
+      },
       "CardOut": {
         "properties": {
           "name": {
@@ -590,6 +1696,76 @@
         ],
         "title": "CardOut",
         "description": "A card's identity: name and pitch (0 for a pitchless card)."
+      },
+      "CardRolesIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "pitch",
+          "tags"
+        ],
+        "title": "CardRolesIn",
+        "description": "Give a card exactly these role tags."
+      },
+      "CardTagRowOut": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "main": {
+            "type": "integer",
+            "title": "Main"
+          },
+          "side": {
+            "type": "integer",
+            "title": "Side"
+          },
+          "core": {
+            "type": "boolean",
+            "title": "Core"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles"
+          },
+          "inferred": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inferred"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "main",
+          "side",
+          "core",
+          "roles",
+          "inferred"
+        ],
+        "title": "CardTagRowOut",
+        "description": "One card of the deck with its tags (``CardTagRow``)."
       },
       "CheckIn": {
         "properties": {
@@ -768,6 +1944,158 @@
         ],
         "title": "DeckSummaryOut",
         "description": "One deck of the deck list (``DeckSummary``)."
+      },
+      "EditIn": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          }
+        },
+        "type": "object",
+        "title": "EditIn",
+        "description": "An action on the open edit; ``draft`` is its id, ``None`` for the saved deck."
+      },
+      "EditOut": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SplitRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "main": {
+            "type": "integer",
+            "title": "Main"
+          },
+          "side": {
+            "type": "integer",
+            "title": "Side"
+          },
+          "count_line": {
+            "type": "string",
+            "title": "Count Line"
+          },
+          "equipment": {
+            "$ref": "#/components/schemas/EquipmentOut"
+          },
+          "dirty": {
+            "type": "boolean",
+            "title": "Dirty"
+          },
+          "can_save": {
+            "type": "boolean",
+            "title": "Can Save"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left Out"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "deck_id",
+          "hero",
+          "rows",
+          "main",
+          "side",
+          "count_line",
+          "equipment",
+          "dirty",
+          "can_save",
+          "locked",
+          "notice",
+          "missing",
+          "problems",
+          "left_out"
+        ],
+        "title": "EditOut",
+        "description": "The Deck screen's edit (``EditView``); ``draft`` is set while it differs."
+      },
+      "EquipmentOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SlotRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "open_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Open Titles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "open_titles"
+        ],
+        "title": "EquipmentOut",
+        "description": "The default loadout section (``EquipmentView``); ``open_titles`` name its open groups."
       },
       "ErrorBody": {
         "properties": {
@@ -1011,6 +2339,118 @@
         "title": "ImportedOut",
         "description": "What importing a new deck did (``NewDeckImport``)."
       },
+      "ItemChipOut": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "worn": {
+            "type": "boolean",
+            "title": "Worn"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "left": {
+            "type": "integer",
+            "title": "Left"
+          },
+          "waits": {
+            "type": "string",
+            "title": "Waits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "icon",
+          "worn",
+          "number",
+          "note",
+          "reason",
+          "left",
+          "waits"
+        ],
+        "title": "ItemChipOut",
+        "description": "One item of a slot row (``ItemChip``)."
+      },
+      "ItemIn": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "row": {
+            "type": "string",
+            "title": "Row"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "name",
+          "pitch"
+        ],
+        "title": "ItemIn",
+        "description": "Click an item of a slot row (``copy`` numbers the Hands row's copies)."
+      },
+      "LeaveEmptyIn": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject"
+        ],
+        "title": "LeaveEmptyIn",
+        "description": "Answer a pending equipment group with nothing."
+      },
       "LoadoutPick": {
         "type": "string",
         "enum": [
@@ -1053,6 +2493,54 @@
         ],
         "title": "MetricOut",
         "description": "One deck count with its breakdown (``Metric``)."
+      },
+      "MoveIn": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          },
+          "to_sideboard": {
+            "type": "boolean",
+            "title": "To Sideboard"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "pitch",
+          "to_sideboard"
+        ],
+        "title": "MoveIn",
+        "description": "Move one copy of a deck card."
+      },
+      "NameIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "NameIn",
+        "description": "The deck's own name."
       },
       "PdfSplitMode": {
         "type": "string",
@@ -1126,6 +2614,261 @@
         ],
         "title": "ProblemOut",
         "description": "Why the decks can't be used (``StartupProblem``)."
+      },
+      "RankIn": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "name",
+          "pitch",
+          "index"
+        ],
+        "title": "RankIn",
+        "description": "Move a card to ``index`` in the order of ``tag``."
+      },
+      "RankingOptionOut": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "cards": {
+            "type": "integer",
+            "title": "Cards"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "kind",
+          "cards",
+          "label"
+        ],
+        "title": "RankingOptionOut",
+        "description": "One tag with cards to order (``RankingOption``); ``label`` is how it reads."
+      },
+      "RankingOut": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RankingRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "rows"
+        ],
+        "title": "RankingOut",
+        "description": "The cards of one tag, in order."
+      },
+      "RankingRowOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "main": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Main"
+          },
+          "side": {
+            "type": "integer",
+            "title": "Side"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "key",
+          "main",
+          "side",
+          "locked"
+        ],
+        "title": "RankingRowOut",
+        "description": "One ranked card (``RankingRow``)."
+      },
+      "RowIn": {
+        "properties": {
+          "draft": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "pitch": {
+            "$ref": "#/components/schemas/Pitch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "pitch"
+        ],
+        "title": "RowIn",
+        "description": "Put one deck card's row back at the saved split."
+      },
+      "SavedOut": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "pending": {
+            "type": "boolean",
+            "title": "Pending"
+          },
+          "version_added": {
+            "type": "boolean",
+            "title": "Version Added"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "pending",
+          "version_added"
+        ],
+        "title": "SavedOut",
+        "description": "What saving an edit did."
+      },
+      "SlotRowOut": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "chips": {
+            "items": {
+              "$ref": "#/components/schemas/ItemChipOut"
+            },
+            "type": "array",
+            "title": "Chips"
+          },
+          "pending": {
+            "type": "boolean",
+            "title": "Pending"
+          },
+          "leave_empty": {
+            "type": "string",
+            "title": "Leave Empty"
+          },
+          "left_empty": {
+            "type": "boolean",
+            "title": "Left Empty"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "chips",
+          "pending",
+          "leave_empty",
+          "left_empty"
+        ],
+        "title": "SlotRowOut",
+        "description": "One slot row of the default loadout (``SlotRow``)."
+      },
+      "SplitModeIn": {
+        "properties": {
+          "split_mode": {
+            "$ref": "#/components/schemas/PdfSplitMode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "split_mode"
+        ],
+        "title": "SplitModeIn",
+        "description": "The deck's PDF split mode."
+      },
+      "SplitRowOut": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "side": {
+            "type": "integer",
+            "title": "Side"
+          },
+          "main": {
+            "type": "integer",
+            "title": "Main"
+          },
+          "differs": {
+            "type": "boolean",
+            "title": "Differs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "total",
+          "side",
+          "main",
+          "differs"
+        ],
+        "title": "SplitRowOut",
+        "description": "One deck card of the split (``SplitRow``)."
       },
       "StatusOut": {
         "properties": {
@@ -1201,6 +2944,70 @@
         ],
         "title": "StatusOut",
         "description": "The app's database, card data and startup problem (``AppStatus``)."
+      },
+      "TagsOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CardTagRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "role_options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Role Options"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/RankingOptionOut"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "rankings": {
+            "items": {
+              "$ref": "#/components/schemas/RankingOut"
+            },
+            "type": "array",
+            "title": "Rankings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "role_options",
+          "options",
+          "rankings"
+        ],
+        "title": "TagsOut",
+        "description": "The deck's tags (``TagsView``): per card, the options and each tag's order."
+      },
+      "TurnOrder": {
+        "type": "string",
+        "enum": [
+          "first",
+          "second",
+          "no_preference"
+        ],
+        "title": "TurnOrder",
+        "description": "Whether to go first or second in a matchup, or either."
+      },
+      "TurnOrderIn": {
+        "properties": {
+          "turn_order": {
+            "$ref": "#/components/schemas/TurnOrder"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turn_order"
+        ],
+        "title": "TurnOrderIn",
+        "description": "The deck's default turn order."
       },
       "ZoneLineOut": {
         "properties": {

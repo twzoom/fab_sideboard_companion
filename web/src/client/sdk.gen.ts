@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckImportData, CheckImportErrors, CheckImportResponses, DeckData, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, StatusData, StatusResponses } from './types.gen';
+import type { CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -87,3 +87,178 @@ export const importDeck = <ThrowOnError extends boolean = false>(options: Option
  * Return the deck's matchups as a PDF with the saved settings.
  */
 export const deckPdf = <ThrowOnError extends boolean = false>(options: Options<DeckPdfData, ThrowOnError>): RequestResult<DeckPdfResponses, DeckPdfErrors, ThrowOnError> => (options.client ?? client).get<DeckPdfResponses, DeckPdfErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/pdf', ...options });
+
+/**
+ * Deck Edit
+ *
+ * Return the edit: the saved deck, or the open draft (404 when it expired).
+ */
+export const deckEdit = <ThrowOnError extends boolean = false>(options: Options<DeckEditData, ThrowOnError>): RequestResult<DeckEditResponses, DeckEditErrors, ThrowOnError> => (options.client ?? client).get<DeckEditResponses, DeckEditErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/edit', ...options });
+
+/**
+ * Move Copy
+ *
+ * Move one copy of a deck card between main and sideboard.
+ */
+export const moveCopy = <ThrowOnError extends boolean = false>(options: Options<MoveCopyData, ThrowOnError>): RequestResult<MoveCopyResponses, MoveCopyErrors, ThrowOnError> => (options.client ?? client).post<MoveCopyResponses, MoveCopyErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/edit/moves',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Reset Row
+ *
+ * Put one deck card's row back at the saved split.
+ */
+export const resetRow = <ThrowOnError extends boolean = false>(options: Options<ResetRowData, ThrowOnError>): RequestResult<ResetRowResponses, ResetRowErrors, ThrowOnError> => (options.client ?? client).post<ResetRowResponses, ResetRowErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/edit/reset',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Toggle Item
+ *
+ * Click an item of a slot row: wear it, or take it off.
+ */
+export const toggleItem = <ThrowOnError extends boolean = false>(options: Options<ToggleItemData, ThrowOnError>): RequestResult<ToggleItemResponses, ToggleItemErrors, ThrowOnError> => (options.client ?? client).post<ToggleItemResponses, ToggleItemErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/edit/items',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Leave Empty
+ *
+ * Answer a pending equipment group with nothing equipped.
+ */
+export const leaveEmpty = <ThrowOnError extends boolean = false>(options: Options<LeaveEmptyData, ThrowOnError>): RequestResult<LeaveEmptyResponses, LeaveEmptyErrors, ThrowOnError> => (options.client ?? client).post<LeaveEmptyResponses, LeaveEmptyErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/edit/leave-empty',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Save Edit
+ *
+ * Save the draft like a sync; a refusal keeps the draft.
+ */
+export const saveEdit = <ThrowOnError extends boolean = false>(options: Options<SaveEditData, ThrowOnError>): RequestResult<SaveEditResponses, SaveEditErrors, ThrowOnError> => (options.client ?? client).post<SaveEditResponses, SaveEditErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/edit/save',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Cancel Edit
+ *
+ * Drop the draft; an unknown one is no error.
+ */
+export const cancelEdit = <ThrowOnError extends boolean = false>(options: Options<CancelEditData, ThrowOnError>): RequestResult<CancelEditResponses, CancelEditErrors, ThrowOnError> => (options.client ?? client).delete<CancelEditResponses, CancelEditErrors, ThrowOnError>({ url: '/api/edits', ...options });
+
+/**
+ * Deck Tags
+ *
+ * Return the deck's tags per card and the order of each tag's cards.
+ */
+export const deckTags = <ThrowOnError extends boolean = false>(options: Options<DeckTagsData, ThrowOnError>): RequestResult<DeckTagsResponses, DeckTagsErrors, ThrowOnError> => (options.client ?? client).get<DeckTagsResponses, DeckTagsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/tags', ...options });
+
+/**
+ * Set Card Tags
+ *
+ * Give a card exactly these role tags.
+ */
+export const setCardTags = <ThrowOnError extends boolean = false>(options: Options<SetCardTagsData, ThrowOnError>): RequestResult<SetCardTagsResponses, SetCardTagsErrors, ThrowOnError> => (options.client ?? client).put<SetCardTagsResponses, SetCardTagsErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/tags/roles',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Card Core
+ *
+ * Lock or unlock a card.
+ */
+export const setCardCore = <ThrowOnError extends boolean = false>(options: Options<SetCardCoreData, ThrowOnError>): RequestResult<SetCardCoreResponses, SetCardCoreErrors, ThrowOnError> => (options.client ?? client).put<SetCardCoreResponses, SetCardCoreErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/tags/core',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Move Ranked Card
+ *
+ * Move a card to a place in a tag's order.
+ */
+export const moveRankedCard = <ThrowOnError extends boolean = false>(options: Options<MoveRankedCardData, ThrowOnError>): RequestResult<MoveRankedCardResponses, MoveRankedCardErrors, ThrowOnError> => (options.client ?? client).put<MoveRankedCardResponses, MoveRankedCardErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/tags/order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Rename Deck
+ *
+ * Give the deck its own name.
+ */
+export const renameDeck = <ThrowOnError extends boolean = false>(options: Options<RenameDeckData, ThrowOnError>): RequestResult<RenameDeckResponses, RenameDeckErrors, ThrowOnError> => (options.client ?? client).put<RenameDeckResponses, RenameDeckErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/name',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Turn Order
+ *
+ * Save the deck's default turn order.
+ */
+export const setTurnOrder = <ThrowOnError extends boolean = false>(options: Options<SetTurnOrderData, ThrowOnError>): RequestResult<SetTurnOrderResponses, SetTurnOrderErrors, ThrowOnError> => (options.client ?? client).put<SetTurnOrderResponses, SetTurnOrderErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/turn-order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Split Mode
+ *
+ * Save the deck's PDF split mode.
+ */
+export const setSplitMode = <ThrowOnError extends boolean = false>(options: Options<SetSplitModeData, ThrowOnError>): RequestResult<SetSplitModeResponses, SetSplitModeErrors, ThrowOnError> => (options.client ?? client).put<SetSplitModeResponses, SetSplitModeErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/split-mode',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});

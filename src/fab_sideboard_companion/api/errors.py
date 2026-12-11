@@ -11,10 +11,15 @@ from typing import TYPE_CHECKING
 from fastapi import status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
-from fab_sideboard_companion.changes.sync_stage import FormatNeededError, SyncError
+from fab_sideboard_companion.changes.review import ReviewPendingError
+from fab_sideboard_companion.changes.sync_stage import (
+    FormatNeededError,
+    StaleSyncError,
+    SyncError,
+)
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.services import PdfUnavailableError
@@ -116,6 +121,31 @@ async def _import_failed(_request: Request, error: Exception) -> JSONResponse:
     )
 
 
+async def _review_pending(_request: Request, error: Exception) -> JSONResponse:
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "review_pending", str(error)
+    )
+
+
+async def _deck_changed(_request: Request, error: Exception) -> JSONResponse:
+    message = f"The deck changed since this edit began: reload it. {error}"
+    return error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "deck_changed", message
+    )
+
+
+async def _refused(_request: Request, error: Exception) -> JSONResponse:
+    """Answer a service that refused its input (a blank name, a missing card...).
+
+    A pydantic error is a bug of ours (a schema that can't hold what a service
+    returned), never the caller's input: it stays an internal error.
+    """
+    if isinstance(error, ValidationError):
+        return await _internal(_request, error)
+    _LOGGER.warning("A call was refused: %s", error)
+    return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "refused", str(error))
+
+
 async def _pdf_not_ready(_request: Request, error: Exception) -> JSONResponse:
     return error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT, "nothing_to_print", str(error)
@@ -162,6 +192,10 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotReadyError, _not_ready)
     app.add_exception_handler(FormatNeededError, _format_needed)
     app.add_exception_handler(SyncError, _import_failed)
+    app.add_exception_handler(ReviewPendingError, _review_pending)
+    app.add_exception_handler(StaleSyncError, _deck_changed)
+    app.add_exception_handler(ValueError, _refused)
+    app.add_exception_handler(IndexError, _refused)
     app.add_exception_handler(ImportFailedError, _import_failed)
     app.add_exception_handler(PdfNotReadyError, _pdf_not_ready)
     app.add_exception_handler(PdfUnavailableError, _pdf_unavailable)

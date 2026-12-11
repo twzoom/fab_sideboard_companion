@@ -4,10 +4,10 @@ Plain ``def`` routes: FastAPI runs them in its thread pool. Each route's
 ``operation_id`` is its function's name (the generated client's method name).
 """
 
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Path, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.api.errors import (
@@ -18,20 +18,46 @@ from fab_sideboard_companion.api.errors import (
 )
 from fab_sideboard_companion.api.schemas import (
     BoxOut,
+    CardCoreIn,
+    CardRolesIn,
     CheckIn,
     DeckOut,
     DeckSummaryOut,
+    EditIn,
+    EditOut,
     IconsOut,
     ImportedOut,
     ImportIn,
+    ItemIn,
+    LeaveEmptyIn,
+    MoveIn,
+    NameIn,
+    RankIn,
+    RowIn,
+    SavedOut,
+    SplitModeIn,
     StatusOut,
+    TagsOut,
+    TurnOrderIn,
     box_out,
+    edit_out,
     entry_payload,
+    tags_out,
 )
 from fab_sideboard_companion.domain import icons
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.services.drafts import DraftNotFoundError, DraftStore
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MAX_ID = 2**63 - 1
 """The largest id SQLite stores; a larger one overflows it."""
+
+
+def drafts(request: Request) -> DraftStore:
+    """Return the app's drafts store (a dependency of the routes that keep drafts)."""
+    return request.app.state.drafts
 
 
 def require_ready() -> None:
@@ -144,3 +170,212 @@ def deck_pdf(deck_id: Annotated[int, Path(ge=1, le=MAX_ID)]) -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": disposition},
     )
+
+
+# --- The Deck screen: the card split and equipment edit ---------------------------
+
+DeckId = Annotated[int, Path(ge=1, le=MAX_ID)]
+Drafts = Annotated[DraftStore, Depends(drafts)]
+
+
+def _of_deck(deck_id: int, draft: services.EditDraft) -> services.EditDraft:
+    """Return ``draft`` if it is an edit of this deck."""
+    before = draft.staged.before
+    if before is None or before.deck_id != deck_id:
+        msg = "That edit belongs to another deck."
+        raise DraftNotFoundError(msg)
+    return draft
+
+
+def _shown(
+    deck_id: int, draft_id: str | None, draft: services.EditDraft | None
+) -> EditOut:
+    return edit_out(services.edit_view(deck_id, draft), draft_id)
+
+
+def _act(
+    store: DraftStore,
+    deck_id: int,
+    draft_id: str | None,
+    change: Callable[[services.EditDraft | None], services.EditDraft],
+) -> EditOut:
+    """Apply ``change`` to the open edit (the saved deck without a draft).
+
+    The first change makes the draft; one that leaves the deck as saved drops it.
+    An unknown or expired draft is a 404, and so is one of another deck.
+    """
+
+    def update(draft: services.EditDraft) -> services.EditDraft:
+        return change(_of_deck(deck_id, draft))
+
+    if draft_id is None:
+        made = change(None)
+        if services.edit_is_clean(made):
+            return _shown(deck_id, None, None)
+        return _shown(deck_id, store.add(made), made)
+    made = store.update(
+        draft_id, services.EditDraft, update, drop_if=services.edit_is_clean
+    )
+    if services.edit_is_clean(made):
+        return _shown(deck_id, None, None)
+    return _shown(deck_id, draft_id, made)
+
+
+@decks_router.get(
+    "/decks/{deck_id}/edit", operation_id="deck_edit", response_model=EditOut
+)
+def deck_edit(
+    deck_id: DeckId, store: Drafts, draft: Annotated[str | None, Query()] = None
+) -> EditOut:
+    """Return the edit: the saved deck, or the open draft (404 when it expired)."""
+    if draft is None:
+        return _shown(deck_id, None, None)
+    found = _of_deck(deck_id, store.get(draft, services.EditDraft))
+    return _shown(deck_id, draft, found)
+
+
+@decks_router.post(
+    "/decks/{deck_id}/edit/moves", operation_id="move_copy", response_model=EditOut
+)
+def move_copy(deck_id: DeckId, body: MoveIn, store: Drafts) -> EditOut:
+    """Move one copy of a deck card between main and sideboard."""
+    key = CardKey(body.name, body.pitch)
+    return _act(
+        store,
+        deck_id,
+        body.draft,
+        lambda d: services.edit_move(deck_id, d, key, to_sideboard=body.to_sideboard),
+    )
+
+
+@decks_router.post(
+    "/decks/{deck_id}/edit/reset", operation_id="reset_row", response_model=EditOut
+)
+def reset_row(deck_id: DeckId, body: RowIn, store: Drafts) -> EditOut:
+    """Put one deck card's row back at the saved split."""
+    key = CardKey(body.name, body.pitch)
+    return _act(
+        store, deck_id, body.draft, lambda d: services.edit_reset_row(deck_id, d, key)
+    )
+
+
+@decks_router.post(
+    "/decks/{deck_id}/edit/items", operation_id="toggle_item", response_model=EditOut
+)
+def toggle_item(deck_id: DeckId, body: ItemIn, store: Drafts) -> EditOut:
+    """Click an item of a slot row: wear it, or take it off."""
+    key = CardKey(body.name, body.pitch)
+    return _act(
+        store,
+        deck_id,
+        body.draft,
+        lambda d: services.edit_toggle(deck_id, d, body.row, key, body.number),
+    )
+
+
+@decks_router.post(
+    "/decks/{deck_id}/edit/leave-empty",
+    operation_id="leave_empty",
+    response_model=EditOut,
+)
+def leave_empty(deck_id: DeckId, body: LeaveEmptyIn, store: Drafts) -> EditOut:
+    """Answer a pending equipment group with nothing equipped."""
+    return _act(
+        store,
+        deck_id,
+        body.draft,
+        lambda d: services.edit_leave_empty(deck_id, d, body.subject),
+    )
+
+
+@decks_router.post(
+    "/decks/{deck_id}/edit/save", operation_id="save_edit", response_model=SavedOut
+)
+def save_edit(deck_id: DeckId, body: EditIn, store: Drafts) -> SavedOut:
+    """Save the draft like a sync; a refusal keeps the draft."""
+    # No draft: the saved deck itself, which saves when it drops unreadable cards.
+    draft = (
+        services.edit_open(deck_id)
+        if body.draft is None
+        else _of_deck(deck_id, store.get(body.draft, services.EditDraft))
+    )
+    done, message = services.edit_save(draft)
+    if body.draft is not None:
+        store.remove(body.draft)
+    return SavedOut(
+        message=message, pending=done.pending, version_added=done.version_added
+    )
+
+
+@decks_router.delete("/edits", operation_id="cancel_edit", status_code=204)
+def cancel_edit(store: Drafts, draft: Annotated[str, Query()]) -> Response:
+    """Drop the draft; an unknown one is no error."""
+    store.remove(draft)
+    return Response(status_code=204)
+
+
+# --- The Deck screen: tags and settings (saved at once) ---------------------------
+
+
+@decks_router.get(
+    "/decks/{deck_id}/tags", operation_id="deck_tags", response_model=TagsOut
+)
+def deck_tags(deck_id: DeckId) -> TagsOut:
+    """Return the deck's tags per card and the order of each tag's cards."""
+    found = services.tags_view(deck_id)
+    if found is None:
+        msg = "The deck's last version can't be read."
+        raise ValueError(msg)
+    return tags_out(found)
+
+
+@decks_router.put(
+    "/decks/{deck_id}/tags/roles", operation_id="set_card_tags", status_code=204
+)
+def set_card_tags(deck_id: DeckId, body: CardRolesIn) -> Response:
+    """Give a card exactly these role tags."""
+    services.set_role_tags(deck_id, CardKey(body.name, body.pitch), body.tags)
+    return Response(status_code=204)
+
+
+@decks_router.put(
+    "/decks/{deck_id}/tags/core", operation_id="set_card_core", status_code=204
+)
+def set_card_core(deck_id: DeckId, body: CardCoreIn) -> Response:
+    """Lock or unlock a card."""
+    services.set_core(deck_id, CardKey(body.name, body.pitch), locked=body.locked)
+    return Response(status_code=204)
+
+
+@decks_router.put(
+    "/decks/{deck_id}/tags/order", operation_id="move_ranked_card", status_code=204
+)
+def move_ranked_card(deck_id: DeckId, body: RankIn) -> Response:
+    """Move a card to a place in a tag's order."""
+    services.move_ranked(deck_id, body.tag, CardKey(body.name, body.pitch), body.index)
+    return Response(status_code=204)
+
+
+@decks_router.put("/decks/{deck_id}/name", operation_id="rename_deck", status_code=204)
+def rename_deck(deck_id: DeckId, body: NameIn) -> Response:
+    """Give the deck its own name."""
+    services.rename_deck(deck_id, body.name)
+    return Response(status_code=204)
+
+
+@decks_router.put(
+    "/decks/{deck_id}/turn-order", operation_id="set_turn_order", status_code=204
+)
+def set_turn_order(deck_id: DeckId, body: TurnOrderIn) -> Response:
+    """Save the deck's default turn order."""
+    services.set_turn_order_default(deck_id, body.turn_order)
+    return Response(status_code=204)
+
+
+@decks_router.put(
+    "/decks/{deck_id}/split-mode", operation_id="set_split_mode", status_code=204
+)
+def set_split_mode(deck_id: DeckId, body: SplitModeIn) -> Response:
+    """Save the deck's PDF split mode."""
+    services.set_pdf_split_mode(deck_id, body.split_mode)
+    return Response(status_code=204)

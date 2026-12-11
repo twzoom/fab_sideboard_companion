@@ -9,11 +9,14 @@ app (``web``).
 
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fab_sideboard_companion.api.errors import add_error_handlers
-from fab_sideboard_companion.api.routes import decks_router, status_router
+from fab_sideboard_companion.api.routes import (
+    decks_router,
+    status_router,
+)
 from fab_sideboard_companion.api.web import WEB_DIST, serve_web
 from fab_sideboard_companion.services.drafts import DraftStore
 
@@ -42,8 +45,3 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
     app.state.drafts = DraftStore()
     serve_web(app, web_dist)
     return app
-
-
-def drafts(request: Request) -> DraftStore:
-    """Return the app's drafts store (a dependency of the routes that keep drafts)."""
-    return request.app.state.drafts

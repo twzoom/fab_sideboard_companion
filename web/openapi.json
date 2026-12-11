@@ -1544,10 +1544,1134 @@
           }
         }
       }
+    },
+    "/api/decks/{deck_id}/matchups": {
+      "get": {
+        "summary": "Matchups",
+        "description": "Return the Matchups tab: the plans, the heroes without one, the archive offer.",
+        "operationId": "matchups",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Matchups",
+        "description": "Create an empty matchup per hero (one that has one already is skipped).",
+        "operationId": "create_matchups",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeroesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup": {
+      "get": {
+        "summary": "Matchup",
+        "description": "Return one plan's page, with what the editor lists and what prints.",
+        "operationId": "matchup",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "hero",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hero"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlanKind",
+              "default": "plain"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/copies": {
+      "put": {
+        "summary": "Set Plan Copies",
+        "description": "Play ``count`` copies of a deck card in the plan.",
+        "operationId": "set_plan_copies",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopiesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/equipment": {
+      "put": {
+        "summary": "Set Plan Equipment",
+        "description": "Wear another item of the deck in place of a worn one.",
+        "operationId": "set_plan_equipment",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EquipmentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/note": {
+      "put": {
+        "summary": "Set Plan Note",
+        "description": "Save the plan's note exactly as typed.",
+        "operationId": "set_plan_note",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/turn-order": {
+      "put": {
+        "summary": "Set Plan Turn Order",
+        "description": "Save the plan's turn order (``null``: the tag or the deck default).",
+        "operationId": "set_plan_turn_order",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanTurnOrderIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/acknowledge": {
+      "post": {
+        "summary": "Acknowledge Flag",
+        "description": "Acknowledge a warning of the plan.",
+        "operationId": "acknowledge_flag",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/withdraw": {
+      "post": {
+        "summary": "Withdraw Flag",
+        "description": "Withdraw the acknowledgment of a warning of the plan.",
+        "operationId": "withdraw_flag",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/acknowledge-pair": {
+      "post": {
+        "summary": "Acknowledge Pair",
+        "description": "Acknowledge the stacking of two rules, for the whole deck.",
+        "operationId": "acknowledge_pair",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/withdraw-pair": {
+      "post": {
+        "summary": "Withdraw Pair",
+        "description": "Withdraw the acknowledgment of a stacking pair.",
+        "operationId": "withdraw_pair",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/hero": {
+      "post": {
+        "summary": "Pick Hero",
+        "description": "Move a matchup without a hero to the plain plan of a hero; answer its page.",
+        "operationId": "pick_hero",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchups/archive": {
+      "post": {
+        "summary": "Archive Heroes",
+        "description": "Archive the suggested heroes' plans.",
+        "operationId": "archive_heroes",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeroesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ArchiveSuggestionOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "plans": {
+            "type": "integer",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "label",
+          "reason",
+          "plans"
+        ],
+        "title": "ArchiveSuggestionOut",
+        "description": "A hero whose live matchups are illegal now (``ArchiveSuggestionRow``)."
+      },
+      "ArchivedRowOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "reason"
+        ],
+        "title": "ArchivedRowOut",
+        "description": "One archived plan (``ArchivedRow``)."
+      },
       "BoxEntryIn": {
         "properties": {
           "name": {
@@ -1679,6 +2803,24 @@
         "title": "CardCoreIn",
         "description": "Lock or unlock a card (the ``core`` tag)."
       },
+      "CardCountOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "count"
+        ],
+        "title": "CardCountOut",
+        "description": "Copies of one card."
+      },
       "CardOut": {
         "properties": {
           "name": {
@@ -1783,6 +2925,83 @@
         ],
         "title": "CheckIn",
         "description": "The entries a drop box holds so far, oldest first."
+      },
+      "CopiesIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "card": {
+            "type": "string",
+            "title": "Card"
+          },
+          "pitch": {
+            "type": "integer",
+            "title": "Pitch"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "card",
+          "pitch",
+          "count"
+        ],
+        "title": "CopiesIn",
+        "description": "Play ``count`` copies of ``card`` in ``plan``."
+      },
+      "Counted": {
+        "items": {
+          "$ref": "#/components/schemas/CardCountOut"
+        },
+        "type": "array"
+      },
+      "CoveredHeroOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "label",
+          "by"
+        ],
+        "title": "CoveredHeroOut",
+        "description": "A hero a class or tag matchup covers (``CoveredHero``)."
+      },
+      "CoveredLineOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "own": {
+            "type": "boolean",
+            "title": "Own"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "own"
+        ],
+        "title": "CoveredLineOut",
+        "description": "A hero a target page lists (``CoveredLine``)."
       },
       "DeckOut": {
         "properties": {
@@ -2072,6 +3291,136 @@
         "title": "EditOut",
         "description": "The Deck screen's edit (``EditView``); ``draft`` is set while it differs."
       },
+      "EditorLineOut": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "main": {
+            "type": "integer",
+            "title": "Main"
+          },
+          "side": {
+            "type": "integer",
+            "title": "Side"
+          },
+          "now": {
+            "type": "integer",
+            "title": "Now"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "min_now": {
+            "type": "integer",
+            "title": "Min Now"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "main",
+          "side",
+          "now",
+          "start",
+          "min_now",
+          "changed"
+        ],
+        "title": "EditorLineOut",
+        "description": "One deck card of the editor (``EditorLine``)."
+      },
+      "EditorOut": {
+        "properties": {
+          "sideboard": {
+            "items": {
+              "$ref": "#/components/schemas/EditorLineOut"
+            },
+            "type": "array",
+            "title": "Sideboard"
+          },
+          "main": {
+            "items": {
+              "$ref": "#/components/schemas/EditorLineOut"
+            },
+            "type": "array",
+            "title": "Main"
+          },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/EquipSlotOut"
+            },
+            "type": "array",
+            "title": "Equipment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sideboard",
+          "main",
+          "equipment"
+        ],
+        "title": "EditorOut",
+        "description": "What the editor lists (``PlanEditorView``)."
+      },
+      "EquipSlotOut": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "worn": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "icon",
+          "worn",
+          "options"
+        ],
+        "title": "EquipSlotOut",
+        "description": "One worn item and what can replace it (``EquipSlot``)."
+      },
+      "EquipmentIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "worn": {
+            "type": "string",
+            "title": "Worn"
+          },
+          "replacement": {
+            "type": "string",
+            "title": "Replacement"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "worn",
+          "replacement"
+        ],
+        "title": "EquipmentIn",
+        "description": "Wear ``replacement`` in place of ``worn`` in ``plan`` (both pitchless)."
+      },
       "EquipmentOut": {
         "properties": {
           "rows": {
@@ -2129,6 +3478,25 @@
         "title": "ErrorOut",
         "description": "Every error answer of the API."
       },
+      "FlagIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Fingerprint"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "fingerprint"
+        ],
+        "title": "FlagIn",
+        "description": "A warning of ``plan`` by its fingerprint."
+      },
       "FlagLevel": {
         "type": "string",
         "enum": [
@@ -2171,6 +3539,78 @@
         ],
         "title": "FlagOut",
         "description": "One finding on the deck (``Flag``)."
+      },
+      "FlagViewOut": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/FlagLevel"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint"
+          },
+          "pair": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RulePairOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "kind",
+          "message",
+          "fingerprint",
+          "pair"
+        ],
+        "title": "FlagViewOut",
+        "description": "One flag of the matchup page (``FlagView``); ``pair`` for stacking flags."
+      },
+      "FlagsOut": {
+        "properties": {
+          "open": {
+            "items": {
+              "$ref": "#/components/schemas/FlagViewOut"
+            },
+            "type": "array",
+            "title": "Open"
+          },
+          "infos": {
+            "items": {
+              "$ref": "#/components/schemas/FlagViewOut"
+            },
+            "type": "array",
+            "title": "Infos"
+          },
+          "acknowledged": {
+            "items": {
+              "$ref": "#/components/schemas/FlagViewOut"
+            },
+            "type": "array",
+            "title": "Acknowledged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "open",
+          "infos",
+          "acknowledged"
+        ],
+        "title": "FlagsOut",
+        "description": "Open flags, infos and the acknowledged warnings (``FlagsView``)."
       },
       "Format": {
         "type": "string",
@@ -2221,6 +3661,42 @@
         ],
         "title": "FormatNeededOut",
         "description": "The answer that asks for the format of a new deck."
+      },
+      "HeroOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "label"
+        ],
+        "title": "HeroOut",
+        "description": "A hero without a matchup: ``hero`` is the full name, ``label`` what is shown."
+      },
+      "HeroesIn": {
+        "properties": {
+          "heroes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heroes"
+        ],
+        "title": "HeroesIn",
+        "description": "Full names of heroes."
       },
       "IconsOut": {
         "properties": {
@@ -2451,6 +3927,41 @@
         "title": "LeaveEmptyIn",
         "description": "Answer a pending equipment group with nothing."
       },
+      "LoadoutLineOut": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "icon",
+          "key",
+          "note"
+        ],
+        "title": "LoadoutLineOut",
+        "description": "One line of the loadout (``LoadoutLine``); ``key`` is ``None`` for an empty slot."
+      },
       "LoadoutPick": {
         "type": "string",
         "enum": [
@@ -2459,6 +3970,301 @@
         ],
         "title": "LoadoutPick",
         "description": "Why the main equipment, overflowing the slots, still needs a default pick."
+      },
+      "LoadoutRowOut": {
+        "properties": {
+          "line": {
+            "$ref": "#/components/schemas/LoadoutLineOut"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          },
+          "replaced": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "changed",
+          "replaced"
+        ],
+        "title": "LoadoutRowOut",
+        "description": "One loadout line, with what it held at the start when it changed."
+      },
+      "MatchupOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchupStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "archived_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived Reason"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "turn_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deck_turn_default": {
+            "$ref": "#/components/schemas/TurnOrder"
+          },
+          "tag_turn_order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "fat_deck": {
+            "type": "boolean",
+            "title": "Fat Deck"
+          },
+          "fat_deck_option": {
+            "type": "boolean",
+            "title": "Fat Deck Option"
+          },
+          "fabrary_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fabrary Name"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlagsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanOut"
+            },
+            "type": "array",
+            "title": "Plans"
+          },
+          "preference": {
+            "type": "string",
+            "title": "Preference"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetPageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "editor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heroes_to_pick": {
+            "items": {
+              "$ref": "#/components/schemas/HeroOut"
+            },
+            "type": "array",
+            "title": "Heroes To Pick"
+          },
+          "deck_target": {
+            "type": "integer",
+            "title": "Deck Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "plan",
+          "label",
+          "full_name",
+          "status",
+          "archived_reason",
+          "reasons",
+          "turn_order",
+          "deck_turn_default",
+          "tag_turn_order",
+          "note",
+          "fat_deck",
+          "fat_deck_option",
+          "fabrary_name",
+          "result",
+          "flags",
+          "message",
+          "plans",
+          "preference",
+          "target",
+          "editor",
+          "heroes_to_pick",
+          "deck_target"
+        ],
+        "title": "MatchupOut",
+        "description": "The matchup page (``MatchupPageView``); ``message`` replaces the rest."
+      },
+      "MatchupRowOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MatchupStatus"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "turn_order": {
+            "type": "string",
+            "title": "Turn Order"
+          },
+          "deck_size": {
+            "type": "integer",
+            "title": "Deck Size"
+          },
+          "changes": {
+            "type": "string",
+            "title": "Changes"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "preferred": {
+            "type": "string",
+            "title": "Preferred"
+          },
+          "marker": {
+            "type": "string",
+            "title": "Marker"
+          },
+          "covers": {
+            "type": "string",
+            "title": "Covers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "status",
+          "reasons",
+          "turn_order",
+          "deck_size",
+          "changes",
+          "note",
+          "preferred",
+          "marker",
+          "covers"
+        ],
+        "title": "MatchupRowOut",
+        "description": "One row of the matchup list (``MatchupRowView``)."
       },
       "MatchupState": {
         "type": "string",
@@ -2469,6 +4275,114 @@
         ],
         "title": "MatchupState",
         "description": "What happened to the export's matchups."
+      },
+      "MatchupStatus": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "needs_attention",
+          "archived"
+        ],
+        "title": "MatchupStatus",
+        "description": "The computed status of a matchup."
+      },
+      "MatchupsOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MatchupRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "not_started": {
+            "items": {
+              "$ref": "#/components/schemas/HeroOut"
+            },
+            "type": "array",
+            "title": "Not Started"
+          },
+          "unreleased": {
+            "items": {
+              "$ref": "#/components/schemas/UnreleasedOut"
+            },
+            "type": "array",
+            "title": "Unreleased"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "suggested": {
+            "items": {
+              "$ref": "#/components/schemas/HeroOut"
+            },
+            "type": "array",
+            "title": "Suggested"
+          },
+          "archived": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedRowOut"
+            },
+            "type": "array",
+            "title": "Archived"
+          },
+          "archive_notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Archive Notices"
+          },
+          "restore_notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Restore Notices"
+          },
+          "covered": {
+            "items": {
+              "$ref": "#/components/schemas/CoveredHeroOut"
+            },
+            "type": "array",
+            "title": "Covered"
+          },
+          "archive_suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/ArchiveSuggestionOut"
+            },
+            "type": "array",
+            "title": "Archive Suggestions"
+          },
+          "deck_target": {
+            "type": "integer",
+            "title": "Deck Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "not_started",
+          "unreleased",
+          "message",
+          "suggested",
+          "archived",
+          "archive_notices",
+          "restore_notices",
+          "covered",
+          "archive_suggestions",
+          "deck_target"
+        ],
+        "title": "MatchupsOut",
+        "description": "The Matchups tab (``MatchupsTabView``)."
       },
       "MetricOut": {
         "properties": {
@@ -2542,6 +4456,49 @@
         "title": "NameIn",
         "description": "The deck's own name."
       },
+      "NoteIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "text"
+        ],
+        "title": "NoteIn",
+        "description": "Save ``text`` as the plan's note, exactly as typed."
+      },
+      "PairIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "first": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "First"
+          },
+          "second": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Second"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "first",
+          "second"
+        ],
+        "title": "PairIn",
+        "description": "The two rules of a stacking flag; ``plan`` is the page to answer with."
+      },
       "PdfSplitMode": {
         "type": "string",
         "enum": [
@@ -2550,6 +4507,24 @@
         ],
         "title": "PdfSplitMode",
         "description": "How a deck's PDF re-sync treats the main/sideboard split (per deck)."
+      },
+      "PickIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "hero"
+        ],
+        "title": "PickIn",
+        "description": "The hero a matchup without a hero moves to."
       },
       "Pitch": {
         "type": "integer",
@@ -2562,6 +4537,87 @@
         ],
         "title": "Pitch",
         "description": "Pitch value of a card; the member name is its color.\n\nWHITE (0) marks cards without pitch (most equipment and weapons, some deck\ncards), so card keys never carry ``None``. It is falsy: never test pitch\nwith ``if pitch:``, compare against ``Pitch.WHITE`` instead."
+      },
+      "PlanIn": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlanKind",
+            "default": "plain"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero"
+        ],
+        "title": "PlanIn",
+        "description": "A plan sent by the caller: validated like ``PlanKey``."
+      },
+      "PlanKind": {
+        "type": "string",
+        "enum": [
+          "plain",
+          "first",
+          "second",
+          "custom"
+        ],
+        "title": "PlanKind",
+        "description": "Which plan against a hero a matchup is, in list order."
+      },
+      "PlanOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlanKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "kind",
+          "name"
+        ],
+        "title": "PlanOut",
+        "description": "A plan (``PlanKey``): the opponent's full name, the kind, a custom name."
+      },
+      "PlanTurnOrderIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnOrder"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "order"
+        ],
+        "title": "PlanTurnOrderIn",
+        "description": "Save the plan's turn order; ``None`` leaves it to the tag or the deck default."
       },
       "ProblemCode": {
         "type": "string",
@@ -2734,6 +4790,49 @@
         "title": "RankingRowOut",
         "description": "One ranked card (``RankingRow``)."
       },
+      "ResultOut": {
+        "properties": {
+          "outs": {
+            "$ref": "#/components/schemas/Counted"
+          },
+          "ins": {
+            "$ref": "#/components/schemas/Counted"
+          },
+          "loadout": {
+            "items": {
+              "$ref": "#/components/schemas/LoadoutRowOut"
+            },
+            "type": "array",
+            "title": "Loadout"
+          },
+          "match_deck_count": {
+            "type": "integer",
+            "title": "Match Deck Count"
+          },
+          "turn_order": {
+            "type": "string",
+            "title": "Turn Order"
+          },
+          "full_deck": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneOut"
+            },
+            "type": "array",
+            "title": "Full Deck"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outs",
+          "ins",
+          "loadout",
+          "match_deck_count",
+          "turn_order",
+          "full_deck"
+        ],
+        "title": "ResultOut",
+        "description": "A resolved matchup (``ResultView``)."
+      },
       "RowIn": {
         "properties": {
           "draft": {
@@ -2762,6 +4861,25 @@
         ],
         "title": "RowIn",
         "description": "Put one deck card's row back at the saved split."
+      },
+      "RulePairOut": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "title": "First"
+          },
+          "second": {
+            "type": "string",
+            "title": "Second"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "title": "RulePairOut",
+        "description": "The two rules of a stacking flag (``RulePair``)."
       },
       "SavedOut": {
         "properties": {
@@ -2986,6 +5104,28 @@
         "title": "TagsOut",
         "description": "The deck's tags (``TagsView``): per card, the options and each tag's order."
       },
+      "TargetPageOut": {
+        "properties": {
+          "marker": {
+            "type": "string",
+            "title": "Marker"
+          },
+          "heroes": {
+            "items": {
+              "$ref": "#/components/schemas/CoveredLineOut"
+            },
+            "type": "array",
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "marker",
+          "heroes"
+        ],
+        "title": "TargetPageOut",
+        "description": "What the page of a class, talent or tag matchup shows (``TargetPage``)."
+      },
       "TurnOrder": {
         "type": "string",
         "enum": [
@@ -3008,6 +5148,38 @@
         ],
         "title": "TurnOrderIn",
         "description": "The deck's default turn order."
+      },
+      "UnreleasedOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "release_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "label",
+          "release_date"
+        ],
+        "title": "UnreleasedOut",
+        "description": "A hero not released yet (``UnreleasedHero``)."
       },
       "ZoneLineOut": {
         "properties": {

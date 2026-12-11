@@ -19,6 +19,11 @@ from fab_sideboard_companion.services import core
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.importing import deck_format
 from fab_sideboard_companion.services.pdf_export import _hero_namer
+from fab_sideboard_companion.services.plan_editor import (
+    archive_rows,
+    editor_view,
+    heroes_to_pick,
+)
 from fab_sideboard_companion.services.rules import _deck_rule
 from fab_sideboard_companion.services.views import matchup_views
 from fab_sideboard_companion.services.views.models import format_title
@@ -428,6 +433,8 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         archive_notices, restore_notices = _notices(
             session, deck, results, archived, namer
         )
+        to_archive = archive_rows(session, deck, cards, namer)
+        target = rules_for(deck.format).min_match_deck
     return matchup_views.MatchupsTabView(
         rows,
         released,
@@ -437,6 +444,8 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         archive_notices=archive_notices,
         restore_notices=restore_notices,
         covered=covering,
+        archive_suggestions=to_archive,
+        deck_target=target,
     )
 
 
@@ -628,7 +637,14 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
             if result.matchup.archived
             else None
         )
-        fat_deck_option = rules_for(deck.format).allows_fat_deck
+        rules = rules_for(deck.format)
+        fat_deck_option = rules.allows_fat_deck
+        editor = editor_view(session, deck, cards, result)
+        pick = (
+            heroes_to_pick(session, deck, cards, namer)
+            if target is not None and target.kind is TargetKind.NAME
+            else ()
+        )
     matchup = result.matchup
     return matchup_views.MatchupPageView(
         title=title,
@@ -654,4 +670,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
             else ""
         ),
         target=page,
+        editor=editor,
+        heroes_to_pick=pick,
+        deck_target=rules.min_match_deck,
     )

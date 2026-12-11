@@ -15,6 +15,7 @@ from fab_sideboard_companion.changes import plan_edit
 from fab_sideboard_companion.changes.plan_edit import (
     EditTarget,
     PlanEditError,
+    equipment_options,
     set_copies,
     set_equipment,
 )
@@ -580,3 +581,15 @@ def test_only_the_edited_card_changes(
         else:
             check_copies(target, key, count)
         assert resolved(target, other).resolved == before.resolved
+
+
+def test_equipment_options_are_accepted_by_set_equipment(target: EditTarget) -> None:
+    options = equipment_options(target)
+    assert SPARE_HEAD in options[LOADOUT_HEAD]
+    assert LOADOUT_CHEST not in options[LOADOUT_HEAD]
+    for worn_key, fits in options.items():
+        assert worn_key not in fits
+        for replacement in fits:
+            set_equipment(target, worn_key, replacement)
+            set_equipment(target, replacement, worn_key)
+    assert own_rules(target) == []

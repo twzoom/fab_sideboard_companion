@@ -435,4 +435,40 @@ def set_equipment(
     return _apply(target, edit, edit.swaps_only, f"wear {replacement}")
 
 
-__all__ = ["EditTarget", "PlanEditError", "set_copies", "set_equipment"]
+def equipment_options(target: EditTarget) -> dict[CardKey, tuple[CardKey, ...]]:
+    """Return, for each worn item, the deck equipment ``set_equipment`` accepts for it.
+
+    The check is the one ``set_equipment`` makes (same slot, hands, modular), so
+    no offered item is refused. Nothing is written.
+
+    Raises:
+        PlanEditError: the deck has no such plan.
+        LoadoutChoiceNeededError: the default loadout needs a choice.
+        ValueError: ``target.cards`` is another card data version than the deck's.
+
+    """
+    edit = _edit(target, ())
+    decklist = edit.inputs.decklist
+    candidates = sorted({*decklist.default_loadout, *decklist.side_equipment})
+    options: dict[CardKey, tuple[CardKey, ...]] = {}
+    for worn in dict.fromkeys(edit.goal.loadout.items):
+        fits: list[CardKey] = []
+        for replacement in candidates:
+            if replacement == worn:
+                continue
+            try:
+                _swapped(edit, worn, replacement)
+            except PlanEditError:
+                continue
+            fits.append(replacement)
+        options[worn] = tuple(fits)
+    return options
+
+
+__all__ = [
+    "EditTarget",
+    "PlanEditError",
+    "equipment_options",
+    "set_copies",
+    "set_equipment",
+]

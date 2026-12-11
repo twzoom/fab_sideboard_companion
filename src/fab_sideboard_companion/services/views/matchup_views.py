@@ -512,6 +512,17 @@ class ArchivedRow:
 
 
 @dataclass(frozen=True)
+class ArchiveSuggestionRow:
+    """A hero whose live matchups are illegal now: the archive offer for them."""
+
+    hero: str
+    label: str
+    reason: str
+    plans: int
+    """How many plans of the hero would be archived."""
+
+
+@dataclass(frozen=True)
 class MatchupsTabView:
     """Everything the Matchups tab shows; ``message`` replaces the list.
 
@@ -529,6 +540,10 @@ class MatchupsTabView:
     restore_notices: tuple[str, ...] = ()
     covered: tuple[CoveredHero, ...] = ()
     """The heroes without a matchup that a class or tag matchup covers."""
+    archive_suggestions: tuple[ArchiveSuggestionRow, ...] = ()
+    """Heroes with live matchups that are illegal now (archiving is a suggestion)."""
+    deck_target: int = 60
+    """The match deck size the format asks for (``FormatRules.min_match_deck``)."""
 
     @property
     def all_started_text(self) -> str:
@@ -719,11 +734,103 @@ class MatchupPageView:
     """A built-in variant's info box (``preference_text``), else ""."""
     target: TargetPage | None = None
     """Set for a class, talent or tag matchup."""
+    editor: PlanEditorView | None = None
+    """What the in-place editor lists; ``None`` with a ``message``."""
+    heroes_to_pick: tuple[HeroEntry, ...] = ()
+    """For a matchup without a hero: the heroes that can take its plain plan."""
+    deck_target: int = 60
+    """The match deck size the format asks for (``FormatRules.min_match_deck``)."""
 
     @property
     def shown(self) -> str:
         """What the page calls this plan: the hero label and the variant's name."""
         return self.plan.display(self.label)
+
+
+# --- The editor ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EditorLine:
+    """One deck card of the in-place editor.
+
+    ``main`` and ``side`` are the decklist's copies, ``now`` the plan's match-deck
+    copies and ``start`` the default configuration's. A copy count may go from
+    ``min_now`` (the card's ``main`` copies when it is tagged ``core``, else 0) up
+    to ``main + side``.
+    """
+
+    key: CardKey
+    main: int
+    side: int
+    now: int
+    start: int
+    min_now: int
+
+    @property
+    def changed(self) -> bool:
+        """Whether this plan plays another number of copies than the default."""
+        return self.now != self.start
+
+
+@dataclass(frozen=True)
+class EquipSlot:
+    """One worn item of the plan and what can be worn in its place.
+
+    ``options`` are the deck's other equipment and weapons that a swap accepts
+    (the same check the swap itself makes).
+    """
+
+    group: str
+    icon: str
+    worn: CardKey
+    options: tuple[CardKey, ...]
+
+
+@dataclass(frozen=True)
+class PlanEditorView:
+    """What the editor lists: sideboard cards, main deck cards, worn equipment.
+
+    Cards are sorted changed first, then by key.
+    """
+
+    sideboard: tuple[EditorLine, ...]
+    main: tuple[EditorLine, ...]
+    equipment: tuple[EquipSlot, ...]
+
+
+def editor_lines(
+    main: Mapping[CardKey, int],
+    side: Mapping[CardKey, int],
+    now: Mapping[CardKey, int],
+    start: Mapping[CardKey, int],
+    core: Collection[CardKey],
+) -> tuple[tuple[EditorLine, ...], tuple[EditorLine, ...]]:
+    """Return the sideboard lines and the main deck lines, changed first.
+
+    A card with copies in the main deck is a main deck line, one only in the
+    sideboard a sideboard line.
+    """
+    keys = sorted({*main, *side})
+    lines = [
+        EditorLine(
+            key,
+            main.get(key, 0),
+            side.get(key, 0),
+            now.get(key, 0),
+            start.get(key, 0),
+            main.get(key, 0) if key in core else 0,
+        )
+        for key in keys
+    ]
+
+    def order(line: EditorLine) -> tuple[bool, CardKey]:
+        return not line.changed, line.key
+
+    return (
+        tuple(sorted((x for x in lines if not x.main), key=order)),
+        tuple(sorted((x for x in lines if x.main), key=order)),
+    )
 
 
 # --- The rules section ----------------------------------------------------------

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses } from './types.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, PickHeroData, PickHeroErrors, PickHeroResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -256,6 +256,174 @@ export const setTurnOrder = <ThrowOnError extends boolean = false>(options: Opti
  */
 export const setSplitMode = <ThrowOnError extends boolean = false>(options: Options<SetSplitModeData, ThrowOnError>): RequestResult<SetSplitModeResponses, SetSplitModeErrors, ThrowOnError> => (options.client ?? client).put<SetSplitModeResponses, SetSplitModeErrors, ThrowOnError>({
     url: '/api/decks/{deck_id}/split-mode',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Matchups
+ *
+ * Return the Matchups tab: the plans, the heroes without one, the archive offer.
+ */
+export const matchups = <ThrowOnError extends boolean = false>(options: Options<MatchupsData, ThrowOnError>): RequestResult<MatchupsResponses, MatchupsErrors, ThrowOnError> => (options.client ?? client).get<MatchupsResponses, MatchupsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchups', ...options });
+
+/**
+ * Create Matchups
+ *
+ * Create an empty matchup per hero (one that has one already is skipped).
+ */
+export const createMatchups = <ThrowOnError extends boolean = false>(options: Options<CreateMatchupsData, ThrowOnError>): RequestResult<CreateMatchupsResponses, CreateMatchupsErrors, ThrowOnError> => (options.client ?? client).post<CreateMatchupsResponses, CreateMatchupsErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchups',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Matchup
+ *
+ * Return one plan's page, with what the editor lists and what prints.
+ */
+export const matchup = <ThrowOnError extends boolean = false>(options: Options<MatchupData, ThrowOnError>): RequestResult<MatchupResponses, MatchupErrors, ThrowOnError> => (options.client ?? client).get<MatchupResponses, MatchupErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchup', ...options });
+
+/**
+ * Set Plan Copies
+ *
+ * Play ``count`` copies of a deck card in the plan.
+ */
+export const setPlanCopies = <ThrowOnError extends boolean = false>(options: Options<SetPlanCopiesData, ThrowOnError>): RequestResult<SetPlanCopiesResponses, SetPlanCopiesErrors, ThrowOnError> => (options.client ?? client).put<SetPlanCopiesResponses, SetPlanCopiesErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/copies',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Plan Equipment
+ *
+ * Wear another item of the deck in place of a worn one.
+ */
+export const setPlanEquipment = <ThrowOnError extends boolean = false>(options: Options<SetPlanEquipmentData, ThrowOnError>): RequestResult<SetPlanEquipmentResponses, SetPlanEquipmentErrors, ThrowOnError> => (options.client ?? client).put<SetPlanEquipmentResponses, SetPlanEquipmentErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/equipment',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Plan Note
+ *
+ * Save the plan's note exactly as typed.
+ */
+export const setPlanNote = <ThrowOnError extends boolean = false>(options: Options<SetPlanNoteData, ThrowOnError>): RequestResult<SetPlanNoteResponses, SetPlanNoteErrors, ThrowOnError> => (options.client ?? client).put<SetPlanNoteResponses, SetPlanNoteErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/note',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Plan Turn Order
+ *
+ * Save the plan's turn order (``null``: the tag or the deck default).
+ */
+export const setPlanTurnOrder = <ThrowOnError extends boolean = false>(options: Options<SetPlanTurnOrderData, ThrowOnError>): RequestResult<SetPlanTurnOrderResponses, SetPlanTurnOrderErrors, ThrowOnError> => (options.client ?? client).put<SetPlanTurnOrderResponses, SetPlanTurnOrderErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/turn-order',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Acknowledge Flag
+ *
+ * Acknowledge a warning of the plan.
+ */
+export const acknowledgeFlag = <ThrowOnError extends boolean = false>(options: Options<AcknowledgeFlagData, ThrowOnError>): RequestResult<AcknowledgeFlagResponses, AcknowledgeFlagErrors, ThrowOnError> => (options.client ?? client).post<AcknowledgeFlagResponses, AcknowledgeFlagErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/acknowledge',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Withdraw Flag
+ *
+ * Withdraw the acknowledgment of a warning of the plan.
+ */
+export const withdrawFlag = <ThrowOnError extends boolean = false>(options: Options<WithdrawFlagData, ThrowOnError>): RequestResult<WithdrawFlagResponses, WithdrawFlagErrors, ThrowOnError> => (options.client ?? client).post<WithdrawFlagResponses, WithdrawFlagErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/withdraw',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Acknowledge Pair
+ *
+ * Acknowledge the stacking of two rules, for the whole deck.
+ */
+export const acknowledgePair = <ThrowOnError extends boolean = false>(options: Options<AcknowledgePairData, ThrowOnError>): RequestResult<AcknowledgePairResponses, AcknowledgePairErrors, ThrowOnError> => (options.client ?? client).post<AcknowledgePairResponses, AcknowledgePairErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/acknowledge-pair',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Withdraw Pair
+ *
+ * Withdraw the acknowledgment of a stacking pair.
+ */
+export const withdrawPair = <ThrowOnError extends boolean = false>(options: Options<WithdrawPairData, ThrowOnError>): RequestResult<WithdrawPairResponses, WithdrawPairErrors, ThrowOnError> => (options.client ?? client).post<WithdrawPairResponses, WithdrawPairErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/withdraw-pair',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Pick Hero
+ *
+ * Move a matchup without a hero to the plain plan of a hero; answer its page.
+ */
+export const pickHero = <ThrowOnError extends boolean = false>(options: Options<PickHeroData, ThrowOnError>): RequestResult<PickHeroResponses, PickHeroErrors, ThrowOnError> => (options.client ?? client).post<PickHeroResponses, PickHeroErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/hero',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Archive Heroes
+ *
+ * Archive the suggested heroes' plans.
+ */
+export const archiveHeroes = <ThrowOnError extends boolean = false>(options: Options<ArchiveHeroesData, ThrowOnError>): RequestResult<ArchiveHeroesResponses, ArchiveHeroesErrors, ThrowOnError> => (options.client ?? client).post<ArchiveHeroesResponses, ArchiveHeroesErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchups/archive',
     ...options,
     headers: {
         'Content-Type': 'application/json',

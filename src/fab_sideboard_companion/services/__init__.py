@@ -291,6 +291,21 @@ from fab_sideboard_companion.services.pdf_export import (
 from fab_sideboard_companion.services.pdf_export import (
     stats_view as stats_view,
 )
+from fab_sideboard_companion.services.plan_editor import (
+    archive_suggested as archive_suggested,
+)
+from fab_sideboard_companion.services.plan_editor import (
+    assign_hero as assign_hero,
+)
+from fab_sideboard_companion.services.plan_editor import (
+    create_matchups as create_matchups,
+)
+from fab_sideboard_companion.services.plan_editor import (
+    set_plan_copies as set_plan_copies,
+)
+from fab_sideboard_companion.services.plan_editor import (
+    set_plan_equipment as set_plan_equipment,
+)
 from fab_sideboard_companion.services.review_flow import (
     answer_pick as answer_pick,
 )

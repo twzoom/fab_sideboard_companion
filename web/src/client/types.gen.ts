@@ -5,6 +5,47 @@ export type ClientOptions = {
 };
 
 /**
+ * ArchiveSuggestionOut
+ *
+ * A hero whose live matchups are illegal now (``ArchiveSuggestionRow``).
+ */
+export type ArchiveSuggestionOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Plans
+     */
+    plans: number;
+};
+
+/**
+ * ArchivedRowOut
+ *
+ * One archived plan (``ArchivedRow``).
+ */
+export type ArchivedRowOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * BoxEntryIn
  *
  * One thing dropped, picked or pasted: a file (``name``, ``data``) or text.
@@ -89,6 +130,19 @@ export type CardCoreIn = {
 };
 
 /**
+ * CardCountOut
+ *
+ * Copies of one card.
+ */
+export type CardCountOut = {
+    card: CardOut;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * CardOut
  *
  * A card's identity: name and pitch (0 for a pitchless card).
@@ -157,6 +211,65 @@ export type CheckIn = {
      * Entries
      */
     entries: Array<BoxEntryIn>;
+};
+
+/**
+ * CopiesIn
+ *
+ * Play ``count`` copies of ``card`` in ``plan``.
+ */
+export type CopiesIn = {
+    plan: PlanIn;
+    /**
+     * Card
+     */
+    card: string;
+    /**
+     * Pitch
+     */
+    pitch: number;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+export type Counted = Array<CardCountOut>;
+
+/**
+ * CoveredHeroOut
+ *
+ * A hero a class or tag matchup covers (``CoveredHero``).
+ */
+export type CoveredHeroOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * By
+     */
+    by: string;
+};
+
+/**
+ * CoveredLineOut
+ *
+ * A hero a target page lists (``CoveredLine``).
+ */
+export type CoveredLineOut = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Own
+     */
+    own: boolean;
 };
 
 /**
@@ -329,6 +442,97 @@ export type EditOut = {
 };
 
 /**
+ * EditorLineOut
+ *
+ * One deck card of the editor (``EditorLine``).
+ */
+export type EditorLineOut = {
+    key: CardOut;
+    /**
+     * Main
+     */
+    main: number;
+    /**
+     * Side
+     */
+    side: number;
+    /**
+     * Now
+     */
+    now: number;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Min Now
+     */
+    min_now: number;
+    /**
+     * Changed
+     */
+    changed: boolean;
+};
+
+/**
+ * EditorOut
+ *
+ * What the editor lists (``PlanEditorView``).
+ */
+export type EditorOut = {
+    /**
+     * Sideboard
+     */
+    sideboard: Array<EditorLineOut>;
+    /**
+     * Main
+     */
+    main: Array<EditorLineOut>;
+    /**
+     * Equipment
+     */
+    equipment: Array<EquipSlotOut>;
+};
+
+/**
+ * EquipSlotOut
+ *
+ * One worn item and what can replace it (``EquipSlot``).
+ */
+export type EquipSlotOut = {
+    /**
+     * Group
+     */
+    group: string;
+    /**
+     * Icon
+     */
+    icon: string;
+    worn: CardOut;
+    /**
+     * Options
+     */
+    options: Array<CardOut>;
+};
+
+/**
+ * EquipmentIn
+ *
+ * Wear ``replacement`` in place of ``worn`` in ``plan`` (both pitchless).
+ */
+export type EquipmentIn = {
+    plan: PlanIn;
+    /**
+     * Worn
+     */
+    worn: string;
+    /**
+     * Replacement
+     */
+    replacement: string;
+};
+
+/**
  * EquipmentOut
  *
  * The default loadout section (``EquipmentView``); ``open_titles`` name its open groups.
@@ -370,6 +574,19 @@ export type ErrorOut = {
 };
 
 /**
+ * FlagIn
+ *
+ * A warning of ``plan`` by its fingerprint.
+ */
+export type FlagIn = {
+    plan: PlanIn;
+    /**
+     * Fingerprint
+     */
+    fingerprint: string;
+};
+
+/**
  * FlagLevel
  *
  * Severity of a flag: error blocks Ready, warning until acked, info never.
@@ -399,6 +616,48 @@ export type FlagOut = {
      * Fingerprint
      */
     fingerprint: string;
+};
+
+/**
+ * FlagViewOut
+ *
+ * One flag of the matchup page (``FlagView``); ``pair`` for stacking flags.
+ */
+export type FlagViewOut = {
+    level: FlagLevel;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Message
+     */
+    message: string;
+    /**
+     * Fingerprint
+     */
+    fingerprint: string;
+    pair: RulePairOut | null;
+};
+
+/**
+ * FlagsOut
+ *
+ * Open flags, infos and the acknowledged warnings (``FlagsView``).
+ */
+export type FlagsOut = {
+    /**
+     * Open
+     */
+    open: Array<FlagViewOut>;
+    /**
+     * Infos
+     */
+    infos: Array<FlagViewOut>;
+    /**
+     * Acknowledged
+     */
+    acknowledged: Array<FlagViewOut>;
 };
 
 /**
@@ -435,6 +694,34 @@ export type FormatNeededBody = {
  */
 export type FormatNeededOut = {
     error: FormatNeededBody;
+};
+
+/**
+ * HeroOut
+ *
+ * A hero without a matchup: ``hero`` is the full name, ``label`` what is shown.
+ */
+export type HeroOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Label
+     */
+    label: string;
+};
+
+/**
+ * HeroesIn
+ *
+ * Full names of heroes.
+ */
+export type HeroesIn = {
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
 };
 
 /**
@@ -592,6 +879,27 @@ export type LeaveEmptyIn = {
 };
 
 /**
+ * LoadoutLineOut
+ *
+ * One line of the loadout (``LoadoutLine``); ``key`` is ``None`` for an empty slot.
+ */
+export type LoadoutLineOut = {
+    /**
+     * Group
+     */
+    group: string;
+    /**
+     * Icon
+     */
+    icon: string;
+    key: CardOut | null;
+    /**
+     * Note
+     */
+    note: string;
+};
+
+/**
  * LoadoutPick
  *
  * Why the main equipment, overflowing the slots, still needs a default pick.
@@ -599,11 +907,203 @@ export type LeaveEmptyIn = {
 export type LoadoutPick = 'open' | 'stale';
 
 /**
+ * LoadoutRowOut
+ *
+ * One loadout line, with what it held at the start when it changed.
+ */
+export type LoadoutRowOut = {
+    line: LoadoutLineOut;
+    /**
+     * Changed
+     */
+    changed: boolean;
+    replaced: CardOut | null;
+};
+
+/**
+ * MatchupOut
+ *
+ * The matchup page (``MatchupPageView``); ``message`` replaces the rest.
+ */
+export type MatchupOut = {
+    /**
+     * Title
+     */
+    title: string;
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Full Name
+     */
+    full_name: string | null;
+    status: MatchupStatus | null;
+    /**
+     * Archived Reason
+     */
+    archived_reason: string | null;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    turn_order: TurnOrder | null;
+    deck_turn_default: TurnOrder;
+    tag_turn_order: TurnOrder | null;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Fat Deck
+     */
+    fat_deck: boolean;
+    /**
+     * Fat Deck Option
+     */
+    fat_deck_option: boolean;
+    /**
+     * Fabrary Name
+     */
+    fabrary_name: string | null;
+    result: ResultOut | null;
+    flags: FlagsOut | null;
+    /**
+     * Message
+     */
+    message: string | null;
+    /**
+     * Plans
+     */
+    plans: Array<PlanOut>;
+    /**
+     * Preference
+     */
+    preference: string;
+    target: TargetPageOut | null;
+    editor: EditorOut | null;
+    /**
+     * Heroes To Pick
+     */
+    heroes_to_pick: Array<HeroOut>;
+    /**
+     * Deck Target
+     */
+    deck_target: number;
+};
+
+/**
+ * MatchupRowOut
+ *
+ * One row of the matchup list (``MatchupRowView``).
+ */
+export type MatchupRowOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    status: MatchupStatus;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Turn Order
+     */
+    turn_order: string;
+    /**
+     * Deck Size
+     */
+    deck_size: number;
+    /**
+     * Changes
+     */
+    changes: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Preferred
+     */
+    preferred: string;
+    /**
+     * Marker
+     */
+    marker: string;
+    /**
+     * Covers
+     */
+    covers: string;
+};
+
+/**
  * MatchupState
  *
  * What happened to the export's matchups.
  */
 export type MatchupState = 'none_in_export' | 'waiting' | 'imported';
+
+/**
+ * MatchupStatus
+ *
+ * The computed status of a matchup.
+ */
+export type MatchupStatus = 'ready' | 'needs_attention' | 'archived';
+
+/**
+ * MatchupsOut
+ *
+ * The Matchups tab (``MatchupsTabView``).
+ */
+export type MatchupsOut = {
+    /**
+     * Rows
+     */
+    rows: Array<MatchupRowOut>;
+    /**
+     * Not Started
+     */
+    not_started: Array<HeroOut>;
+    /**
+     * Unreleased
+     */
+    unreleased: Array<UnreleasedOut>;
+    /**
+     * Message
+     */
+    message: string | null;
+    /**
+     * Suggested
+     */
+    suggested: Array<HeroOut>;
+    /**
+     * Archived
+     */
+    archived: Array<ArchivedRowOut>;
+    /**
+     * Archive Notices
+     */
+    archive_notices: Array<string>;
+    /**
+     * Restore Notices
+     */
+    restore_notices: Array<string>;
+    /**
+     * Covered
+     */
+    covered: Array<CoveredHeroOut>;
+    /**
+     * Archive Suggestions
+     */
+    archive_suggestions: Array<ArchiveSuggestionOut>;
+    /**
+     * Deck Target
+     */
+    deck_target: number;
+};
 
 /**
  * MetricOut
@@ -659,11 +1159,54 @@ export type NameIn = {
 };
 
 /**
+ * NoteIn
+ *
+ * Save ``text`` as the plan's note, exactly as typed.
+ */
+export type NoteIn = {
+    plan: PlanIn;
+    /**
+     * Text
+     */
+    text: string;
+};
+
+/**
+ * PairIn
+ *
+ * The two rules of a stacking flag; ``plan`` is the page to answer with.
+ */
+export type PairIn = {
+    plan: PlanIn;
+    /**
+     * First
+     */
+    first: string;
+    /**
+     * Second
+     */
+    second: string;
+};
+
+/**
  * PdfSplitMode
  *
  * How a deck's PDF re-sync treats the main/sideboard split (per deck).
  */
 export type PdfSplitMode = 'infer' | 'keep';
+
+/**
+ * PickIn
+ *
+ * The hero a matchup without a hero moves to.
+ */
+export type PickIn = {
+    plan: PlanIn;
+    /**
+     * Hero
+     */
+    hero: string;
+};
 
 /**
  * Pitch
@@ -675,6 +1218,57 @@ export type PdfSplitMode = 'infer' | 'keep';
  * with ``if pitch:``, compare against ``Pitch.WHITE`` instead.
  */
 export type Pitch = 0 | 1 | 2 | 3 | 4;
+
+/**
+ * PlanIn
+ *
+ * A plan sent by the caller: validated like ``PlanKey``.
+ */
+export type PlanIn = {
+    /**
+     * Hero
+     */
+    hero: string;
+    kind?: PlanKind;
+    /**
+     * Name
+     */
+    name?: string;
+};
+
+/**
+ * PlanKind
+ *
+ * Which plan against a hero a matchup is, in list order.
+ */
+export type PlanKind = 'plain' | 'first' | 'second' | 'custom';
+
+/**
+ * PlanOut
+ *
+ * A plan (``PlanKey``): the opponent's full name, the kind, a custom name.
+ */
+export type PlanOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    kind: PlanKind;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * PlanTurnOrderIn
+ *
+ * Save the plan's turn order; ``None`` leaves it to the tag or the deck default.
+ */
+export type PlanTurnOrderIn = {
+    plan: PlanIn;
+    order: TurnOrder | null;
+};
 
 /**
  * ProblemCode
@@ -795,6 +1389,32 @@ export type RankingRowOut = {
 };
 
 /**
+ * ResultOut
+ *
+ * A resolved matchup (``ResultView``).
+ */
+export type ResultOut = {
+    outs: Counted;
+    ins: Counted;
+    /**
+     * Loadout
+     */
+    loadout: Array<LoadoutRowOut>;
+    /**
+     * Match Deck Count
+     */
+    match_deck_count: number;
+    /**
+     * Turn Order
+     */
+    turn_order: string;
+    /**
+     * Full Deck
+     */
+    full_deck: Array<ZoneOut>;
+};
+
+/**
  * RowIn
  *
  * Put one deck card's row back at the saved split.
@@ -809,6 +1429,22 @@ export type RowIn = {
      */
     name: string;
     pitch: Pitch;
+};
+
+/**
+ * RulePairOut
+ *
+ * The two rules of a stacking flag (``RulePair``).
+ */
+export type RulePairOut = {
+    /**
+     * First
+     */
+    first: string;
+    /**
+     * Second
+     */
+    second: string;
 };
 
 /**
@@ -947,6 +1583,22 @@ export type TagsOut = {
 };
 
 /**
+ * TargetPageOut
+ *
+ * What the page of a class, talent or tag matchup shows (``TargetPage``).
+ */
+export type TargetPageOut = {
+    /**
+     * Marker
+     */
+    marker: string;
+    /**
+     * Heroes
+     */
+    heroes: Array<CoveredLineOut>;
+};
+
+/**
  * TurnOrder
  *
  * Whether to go first or second in a matchup, or either.
@@ -960,6 +1612,26 @@ export type TurnOrder = 'first' | 'second' | 'no_preference';
  */
 export type TurnOrderIn = {
     turn_order: TurnOrder;
+};
+
+/**
+ * UnreleasedOut
+ *
+ * A hero not released yet (``UnreleasedHero``).
+ */
+export type UnreleasedOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Release Date
+     */
+    release_date: string | null;
 };
 
 /**
@@ -1866,3 +2538,559 @@ export type SetSplitModeResponses = {
 };
 
 export type SetSplitModeResponse = SetSplitModeResponses[keyof SetSplitModeResponses];
+
+export type MatchupsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups';
+};
+
+export type MatchupsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MatchupsError = MatchupsErrors[keyof MatchupsErrors];
+
+export type MatchupsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupsOut;
+};
+
+export type MatchupsResponse = MatchupsResponses[keyof MatchupsResponses];
+
+export type CreateMatchupsData = {
+    body: HeroesIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups';
+};
+
+export type CreateMatchupsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CreateMatchupsError = CreateMatchupsErrors[keyof CreateMatchupsErrors];
+
+export type CreateMatchupsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupsOut;
+};
+
+export type CreateMatchupsResponse = CreateMatchupsResponses[keyof CreateMatchupsResponses];
+
+export type MatchupData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+        kind?: PlanKind;
+        /**
+         * Name
+         */
+        name?: string;
+    };
+    url: '/api/decks/{deck_id}/matchup';
+};
+
+export type MatchupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MatchupError = MatchupErrors[keyof MatchupErrors];
+
+export type MatchupResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type MatchupResponse = MatchupResponses[keyof MatchupResponses];
+
+export type SetPlanCopiesData = {
+    body: CopiesIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/copies';
+};
+
+export type SetPlanCopiesErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetPlanCopiesError = SetPlanCopiesErrors[keyof SetPlanCopiesErrors];
+
+export type SetPlanCopiesResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type SetPlanCopiesResponse = SetPlanCopiesResponses[keyof SetPlanCopiesResponses];
+
+export type SetPlanEquipmentData = {
+    body: EquipmentIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/equipment';
+};
+
+export type SetPlanEquipmentErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetPlanEquipmentError = SetPlanEquipmentErrors[keyof SetPlanEquipmentErrors];
+
+export type SetPlanEquipmentResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type SetPlanEquipmentResponse = SetPlanEquipmentResponses[keyof SetPlanEquipmentResponses];
+
+export type SetPlanNoteData = {
+    body: NoteIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/note';
+};
+
+export type SetPlanNoteErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetPlanNoteError = SetPlanNoteErrors[keyof SetPlanNoteErrors];
+
+export type SetPlanNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type SetPlanNoteResponse = SetPlanNoteResponses[keyof SetPlanNoteResponses];
+
+export type SetPlanTurnOrderData = {
+    body: PlanTurnOrderIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/turn-order';
+};
+
+export type SetPlanTurnOrderErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetPlanTurnOrderError = SetPlanTurnOrderErrors[keyof SetPlanTurnOrderErrors];
+
+export type SetPlanTurnOrderResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type SetPlanTurnOrderResponse = SetPlanTurnOrderResponses[keyof SetPlanTurnOrderResponses];
+
+export type AcknowledgeFlagData = {
+    body: FlagIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/acknowledge';
+};
+
+export type AcknowledgeFlagErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type AcknowledgeFlagError = AcknowledgeFlagErrors[keyof AcknowledgeFlagErrors];
+
+export type AcknowledgeFlagResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type AcknowledgeFlagResponse = AcknowledgeFlagResponses[keyof AcknowledgeFlagResponses];
+
+export type WithdrawFlagData = {
+    body: FlagIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/withdraw';
+};
+
+export type WithdrawFlagErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type WithdrawFlagError = WithdrawFlagErrors[keyof WithdrawFlagErrors];
+
+export type WithdrawFlagResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type WithdrawFlagResponse = WithdrawFlagResponses[keyof WithdrawFlagResponses];
+
+export type AcknowledgePairData = {
+    body: PairIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/acknowledge-pair';
+};
+
+export type AcknowledgePairErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type AcknowledgePairError = AcknowledgePairErrors[keyof AcknowledgePairErrors];
+
+export type AcknowledgePairResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type AcknowledgePairResponse = AcknowledgePairResponses[keyof AcknowledgePairResponses];
+
+export type WithdrawPairData = {
+    body: PairIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/withdraw-pair';
+};
+
+export type WithdrawPairErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type WithdrawPairError = WithdrawPairErrors[keyof WithdrawPairErrors];
+
+export type WithdrawPairResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type WithdrawPairResponse = WithdrawPairResponses[keyof WithdrawPairResponses];
+
+export type PickHeroData = {
+    body: PickIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/hero';
+};
+
+export type PickHeroErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type PickHeroError = PickHeroErrors[keyof PickHeroErrors];
+
+export type PickHeroResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type PickHeroResponse = PickHeroResponses[keyof PickHeroResponses];
+
+export type ArchiveHeroesData = {
+    body: HeroesIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups/archive';
+};
+
+export type ArchiveHeroesErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ArchiveHeroesError = ArchiveHeroesErrors[keyof ArchiveHeroesErrors];
+
+export type ArchiveHeroesResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupsOut;
+};
+
+export type ArchiveHeroesResponse = ArchiveHeroesResponses[keyof ArchiveHeroesResponses];

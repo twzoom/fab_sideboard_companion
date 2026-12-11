@@ -1,0 +1,339 @@
+"""What the matchup routes send and take: the matchup views as pydantic models.
+
+Same rules as ``schemas.py`` (no default on a field sent, dict keys as lists,
+views never used as schemas). A plan travels as ``PlanOut``/``PlanIn``: the
+opponent's full name, the kind and, for a custom plan, its name.
+"""
+
+import datetime as dt
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.functional_validators import BeforeValidator
+
+from fab_sideboard_companion.api.schemas import CardCountOut, CardOut, ZoneOut
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import (
+    FlagLevel,
+    MatchupStatus,
+    PlanKind,
+    TurnOrder,
+)
+from fab_sideboard_companion.domain.matchup import PlanKey
+
+FINGERPRINT = r"^[0-9a-f]{64}$"
+RULE_ID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+"""The shapes the library checks (a fingerprint, a rule id): a bad one is a 422 here."""
+
+
+class _Out(BaseModel):
+    """Built from a view with ``model_validate``."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+def _hero_name(value: object) -> object:
+    return value.name if isinstance(value, CardKey) else value
+
+
+def _counted(value: object) -> object:
+    """Turn the views' ``(count, key)`` pairs into ``CardCountOut`` rows."""
+    if not isinstance(value, (list, tuple)):
+        return value
+    return [
+        {"card": pair[1], "count": pair[0]} if isinstance(pair, tuple) else pair
+        for pair in value
+    ]
+
+
+type Counted = Annotated[list[CardCountOut], BeforeValidator(_counted)]
+
+
+class PlanOut(_Out):
+    """A plan (``PlanKey``): the opponent's full name, the kind, a custom name."""
+
+    hero: Annotated[str, BeforeValidator(_hero_name)]
+    kind: PlanKind
+    name: str
+
+
+class PlanIn(BaseModel):
+    """A plan sent by the caller: validated like ``PlanKey``."""
+
+    hero: str
+    kind: PlanKind = PlanKind.PLAIN
+    name: str = ""
+
+    def key(self) -> PlanKey:
+        """Return the plan key.
+
+        Raises:
+            ValueError: a custom plan without a valid name, or a name on another
+                kind.
+
+        """
+        return PlanKey(CardKey(self.hero), self.kind, self.name)
+
+
+class HeroOut(_Out):
+    """A hero without a matchup: ``hero`` is the full name, ``label`` what is shown."""
+
+    hero: str
+    label: str
+
+
+class UnreleasedOut(_Out):
+    """A hero not released yet (``UnreleasedHero``)."""
+
+    hero: str
+    label: str
+    release_date: dt.date | None
+
+
+class CoveredHeroOut(_Out):
+    """A hero a class or tag matchup covers (``CoveredHero``)."""
+
+    hero: str
+    label: str
+    by: str
+
+
+class ArchiveSuggestionOut(_Out):
+    """A hero whose live matchups are illegal now (``ArchiveSuggestionRow``)."""
+
+    hero: str
+    label: str
+    reason: str
+    plans: int
+
+
+class ArchivedRowOut(_Out):
+    """One archived plan (``ArchivedRow``)."""
+
+    plan: PlanOut
+    label: str
+    reason: str
+
+
+class MatchupRowOut(_Out):
+    """One row of the matchup list (``MatchupRowView``)."""
+
+    plan: PlanOut
+    label: str
+    status: MatchupStatus
+    reasons: list[str]
+    turn_order: str
+    deck_size: int
+    changes: str
+    note: str
+    preferred: str
+    marker: str
+    covers: str
+
+
+class MatchupsOut(_Out):
+    """The Matchups tab (``MatchupsTabView``)."""
+
+    rows: list[MatchupRowOut]
+    not_started: list[HeroOut]
+    unreleased: list[UnreleasedOut]
+    message: str | None
+    suggested: list[HeroOut]
+    archived: list[ArchivedRowOut]
+    archive_notices: list[str]
+    restore_notices: list[str]
+    covered: list[CoveredHeroOut]
+    archive_suggestions: list[ArchiveSuggestionOut]
+    deck_target: int
+
+
+class RulePairOut(_Out):
+    """The two rules of a stacking flag (``RulePair``)."""
+
+    first: str
+    second: str
+
+
+class FlagViewOut(_Out):
+    """One flag of the matchup page (``FlagView``); ``pair`` for stacking flags."""
+
+    level: FlagLevel
+    kind: str
+    message: str
+    fingerprint: str
+    pair: RulePairOut | None
+
+
+class FlagsOut(_Out):
+    """Open flags, infos and the acknowledged warnings (``FlagsView``)."""
+
+    open: list[FlagViewOut]
+    infos: list[FlagViewOut]
+    acknowledged: list[FlagViewOut]
+
+
+class LoadoutLineOut(_Out):
+    """One line of the loadout (``LoadoutLine``); ``key`` is ``None`` for an empty slot."""
+
+    group: str
+    icon: str
+    key: CardOut | None
+    note: str
+
+
+class LoadoutRowOut(_Out):
+    """One loadout line, with what it held at the start when it changed."""
+
+    line: LoadoutLineOut
+    changed: bool
+    replaced: CardOut | None
+
+
+class ResultOut(_Out):
+    """A resolved matchup (``ResultView``)."""
+
+    outs: Counted
+    ins: Counted
+    loadout: list[LoadoutRowOut]
+    match_deck_count: int
+    turn_order: str
+    full_deck: list[ZoneOut]
+
+
+class CoveredLineOut(_Out):
+    """A hero a target page lists (``CoveredLine``)."""
+
+    label: str
+    own: bool
+
+
+class TargetPageOut(_Out):
+    """What the page of a class, talent or tag matchup shows (``TargetPage``)."""
+
+    marker: str
+    heroes: list[CoveredLineOut]
+
+
+class EditorLineOut(_Out):
+    """One deck card of the editor (``EditorLine``)."""
+
+    key: CardOut
+    main: int
+    side: int
+    now: int
+    start: int
+    min_now: int
+    changed: bool
+
+
+class EquipSlotOut(_Out):
+    """One worn item and what can replace it (``EquipSlot``)."""
+
+    group: str
+    icon: str
+    worn: CardOut
+    options: list[CardOut]
+
+
+class EditorOut(_Out):
+    """What the editor lists (``PlanEditorView``)."""
+
+    sideboard: list[EditorLineOut]
+    main: list[EditorLineOut]
+    equipment: list[EquipSlotOut]
+
+
+class MatchupOut(_Out):
+    """The matchup page (``MatchupPageView``); ``message`` replaces the rest."""
+
+    title: str
+    plan: PlanOut
+    label: str
+    full_name: str | None
+    status: MatchupStatus | None
+    archived_reason: str | None
+    reasons: list[str]
+    turn_order: TurnOrder | None
+    deck_turn_default: TurnOrder
+    tag_turn_order: TurnOrder | None
+    note: str
+    fat_deck: bool
+    fat_deck_option: bool
+    fabrary_name: str | None
+    result: ResultOut | None
+    flags: FlagsOut | None
+    message: str | None
+    plans: list[PlanOut]
+    preference: str
+    target: TargetPageOut | None
+    editor: EditorOut | None
+    heroes_to_pick: list[HeroOut]
+    deck_target: int
+
+    @field_validator("plans", mode="before")
+    @classmethod
+    def _as_list(cls, value: object) -> object:
+        return list(value) if isinstance(value, tuple) else value
+
+
+# --- What the edit routes take ----------------------------------------------
+
+
+class CopiesIn(BaseModel):
+    """Play ``count`` copies of ``card`` in ``plan``."""
+
+    plan: PlanIn
+    card: str
+    pitch: int
+    count: int
+
+
+class EquipmentIn(BaseModel):
+    """Wear ``replacement`` in place of ``worn`` in ``plan`` (both pitchless)."""
+
+    plan: PlanIn
+    worn: str
+    replacement: str
+
+
+class NoteIn(BaseModel):
+    """Save ``text`` as the plan's note, exactly as typed."""
+
+    plan: PlanIn
+    text: str
+
+
+class PlanTurnOrderIn(BaseModel):
+    """Save the plan's turn order; ``None`` leaves it to the tag or the deck default."""
+
+    plan: PlanIn
+    order: TurnOrder | None
+
+
+class FlagIn(BaseModel):
+    """A warning of ``plan`` by its fingerprint."""
+
+    plan: PlanIn
+    fingerprint: str = Field(pattern=FINGERPRINT)
+
+
+class PairIn(BaseModel):
+    """The two rules of a stacking flag; ``plan`` is the page to answer with."""
+
+    plan: PlanIn
+
+    first: str = Field(pattern=RULE_ID)
+    second: str = Field(pattern=RULE_ID)
+
+
+class HeroesIn(BaseModel):
+    """Full names of heroes."""
+
+    heroes: list[str]
+
+
+class PickIn(BaseModel):
+    """The hero a matchup without a hero moves to."""
+
+    plan: PlanIn
+    hero: str

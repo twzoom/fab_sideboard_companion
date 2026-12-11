@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
+from fab_sideboard_companion.changes.matchup_lifecycle import NotSuggestedError
 from fab_sideboard_companion.changes.review import ReviewPendingError
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
@@ -21,9 +22,11 @@ from fab_sideboard_companion.changes.sync_stage import (
     SyncError,
 )
 from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.services import PdfUnavailableError
 from fab_sideboard_companion.services.drafts import DraftNotFoundError
+from fab_sideboard_companion.store.plans import MatchupNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 
 if TYPE_CHECKING:
@@ -69,6 +72,10 @@ class NotReadyError(Exception):
         """Keep the problem."""
         super().__init__(problem.title)
         self.problem = problem
+
+
+class DeckUnreadableError(Exception):
+    """The deck's list can't be read with the card data (its page says why)."""
 
 
 class PdfNotReadyError(Exception):
@@ -146,6 +153,18 @@ async def _refused(_request: Request, error: Exception) -> JSONResponse:
     return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "refused", str(error))
 
 
+async def _conflict(_request: Request, error: Exception) -> JSONResponse:
+    """Answer a call that no longer fits the stored data (a stale list or pick)."""
+    codes: dict[type[Exception], str] = {
+        NotSuggestedError: "not_suggested",
+        LoadoutChoiceNeededError: "loadout_pick_needed",
+        DeckUnreadableError: "deck_unreadable",
+    }
+    code = codes.get(type(error), "conflict")
+    message = str(error) or "This deck's list can't be read: see the Deck page."
+    return error_response(status.HTTP_409_CONFLICT, code, message)
+
+
 async def _pdf_not_ready(_request: Request, error: Exception) -> JSONResponse:
     return error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT, "nothing_to_print", str(error)
@@ -195,6 +214,10 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ReviewPendingError, _review_pending)
     app.add_exception_handler(StaleSyncError, _deck_changed)
     app.add_exception_handler(ValueError, _refused)
+    app.add_exception_handler(MatchupNotFoundError, _not_found("matchup_not_found"))
+    app.add_exception_handler(NotSuggestedError, _conflict)
+    app.add_exception_handler(LoadoutChoiceNeededError, _conflict)
+    app.add_exception_handler(DeckUnreadableError, _conflict)
     app.add_exception_handler(IndexError, _refused)
     app.add_exception_handler(ImportFailedError, _import_failed)
     app.add_exception_handler(PdfNotReadyError, _pdf_not_ready)

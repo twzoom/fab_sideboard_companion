@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.services.views import card_update_views
 from fab_sideboard_companion.services.views.card_update_views import FetchStatus
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import label, plain
 from fab_sideboard_companion.ui.state import Flash
 

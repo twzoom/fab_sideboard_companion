@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion import services, ui
 from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
@@ -24,7 +25,7 @@ from fab_sideboard_companion.services.import_box import ImportItem
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from tests.factories import FILLERS, SIDE_FILLERS, clean_decklist, sage_decklist
 
 if TYPE_CHECKING:
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.services.views import matchup_views
 
 
-APP = Path(services.__file__).parent.parent / "app.py"
+APP = Path(ui.__file__).parent / "app.py"
 
 
 FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"

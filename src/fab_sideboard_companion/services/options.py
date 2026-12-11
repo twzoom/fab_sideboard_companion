@@ -27,7 +27,7 @@ class AppOptions:
     """The parsed options.
 
     ``test_db`` runs on a fresh temp database; ``review_db`` on a temp copy of
-    the owner's database (``ui/review_db.py``).
+    the owner's database (``services/review_db.py``).
     """
 
     test_db: bool = False

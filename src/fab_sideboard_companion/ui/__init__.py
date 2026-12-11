@@ -10,4 +10,5 @@ importable.
 
 Never keep process-wide state in a ``ui`` module: the watcher evicts changed app
 modules from ``sys.modules`` on a save, and a re-import resets their globals.
+The screens reach the library only through ``services`` (no Streamlit there).
 """

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -22,9 +23,9 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfTurnOrder,
     SheetColumn,
 )
+from fab_sideboard_companion.services import review_db
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine
-from fab_sideboard_companion.ui import review_db, services
 from tests.factories import (
     clean_card_db,
     clean_decklist,

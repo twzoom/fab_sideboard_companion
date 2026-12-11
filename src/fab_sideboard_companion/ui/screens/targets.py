@@ -7,10 +7,11 @@ forgets them.
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import dialog_button, label, plain
 
 _ERROR = "tgt_error"

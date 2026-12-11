@@ -1,8 +1,8 @@
-"""Tests for the app's command-line options (``ui/options.py``)."""
+"""Tests for the app's command-line options (``services/options.py``)."""
 
 import pytest
 
-from fab_sideboard_companion.ui.options import (
+from fab_sideboard_companion.services.options import (
     REVIEW_DB_FLAG,
     TEST_DB_FLAG,
     AppOptions,

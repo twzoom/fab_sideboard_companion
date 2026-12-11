@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from sqlmodel import delete
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -23,7 +24,6 @@ from fab_sideboard_companion.services.views import matchup_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.models import DeckVersion
-from fab_sideboard_companion.ui import services
 from tests.factories import (
     FILLERS,
     FUTURE_DATE,

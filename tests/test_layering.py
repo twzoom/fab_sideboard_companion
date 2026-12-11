@@ -119,3 +119,39 @@ def test_unknown_subpackage_fails(tmp_path: Path) -> None:
     write_modules(tmp_path, {"extra/__init__.py": ""})
 
     assert forbidden_imports(tmp_path) == ["extra: subpackage not in the layer table"]
+
+
+def streamlit_imports(root: Path) -> list[str]:
+    """List every module outside ``ui`` of the package in `root` that imports Streamlit."""
+    found: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        parts = path.relative_to(root).parts
+        if parts[0] == "ui":
+            continue
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+        found.extend(
+            f"{'/'.join(parts)}:{line}"
+            for line, name in imported_names(tree, [PACKAGE, *parts[:-1]])
+            if name.partition(".")[0] == "streamlit"
+        )
+    return found
+
+
+def test_only_ui_imports_streamlit() -> None:
+    assert streamlit_imports(SOURCE) == []
+
+
+def test_streamlit_guard_catches_an_import(tmp_path: Path) -> None:
+    write_modules(
+        tmp_path,
+        {
+            "services/core.py": "import streamlit as st\n",
+            "services/views/v.py": "def f():\n    from streamlit import cache_resource\n",
+            "ui/app.py": "import streamlit as st\n",
+        },
+    )
+
+    assert streamlit_imports(tmp_path) == [
+        "services/core.py:1",
+        "services/views/v.py:2",
+    ]

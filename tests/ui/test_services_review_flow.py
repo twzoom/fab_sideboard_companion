@@ -3,6 +3,7 @@
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
@@ -10,7 +11,6 @@ from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import LoadoutPick
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services
 from tests.ui.services_helpers import SINK
 
 if TYPE_CHECKING:

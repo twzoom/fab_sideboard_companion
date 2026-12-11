@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes import matchup_inbox, review
 from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleSyncError
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
@@ -17,7 +18,6 @@ from fab_sideboard_companion.services.views.models import DroppedFile
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
-from fab_sideboard_companion.ui import services
 from tests.ui.services_helpers import LINK, SINK, import_new
 
 if TYPE_CHECKING:

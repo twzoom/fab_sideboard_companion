@@ -9,10 +9,11 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.services.views import new_card_views as nv
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens import rules
 from fab_sideboard_companion.ui.screens.common import alert, card_md, label, plain
 

@@ -12,16 +12,16 @@ from fab_sideboard_companion.changes.diff import diff
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.services import core
+from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.importing import confirm_sync
+from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import deck_views, review_views
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
     format_title,
 )
 from fab_sideboard_companion.store import repo
-from fab_sideboard_companion.ui.services import core
-from fab_sideboard_companion.ui.services.core import _cards, _session
-from fab_sideboard_companion.ui.services.importing import confirm_sync
-from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 lazy from fab_sideboard_companion.domain.cards import CardKey
 
 if TYPE_CHECKING:

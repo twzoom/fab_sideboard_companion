@@ -15,6 +15,11 @@ from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.matching import target_covers
 from fab_sideboard_companion.formats.rules import rules_for
+from fab_sideboard_companion.services import core
+from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.importing import deck_format
+from fab_sideboard_companion.services.pdf_export import _hero_namer
+from fab_sideboard_companion.services.rules import _deck_rule
 from fab_sideboard_companion.services.views import matchup_views
 from fab_sideboard_companion.services.views.models import format_title
 from fab_sideboard_companion.store import plans, repo
@@ -24,11 +29,6 @@ from fab_sideboard_companion.store.resolution import (
     resolve_all,
     resolve_matchup,
 )
-from fab_sideboard_companion.ui.services import core
-from fab_sideboard_companion.ui.services.core import _cards, _session
-from fab_sideboard_companion.ui.services.importing import deck_format
-from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
-from fab_sideboard_companion.ui.services.rules import _deck_rule
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection

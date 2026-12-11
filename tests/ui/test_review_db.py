@@ -1,4 +1,4 @@
-"""Tests for the review app's database choice (``ui/review_db.py``).
+"""Tests for the review app's database choice (``services/review_db.py``).
 
 The owner's database here is always a temp file made by ``upgrade_database``;
 git runs in temp repositories whose ``origin/main`` is a local ref.
@@ -16,9 +16,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.services import review_db
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import upgrade_database
-from fab_sideboard_companion.ui import review_db
 
 if TYPE_CHECKING:
     from pathlib import Path

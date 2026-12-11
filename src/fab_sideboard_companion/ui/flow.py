@@ -7,6 +7,7 @@ errors and leaves the next screen and its message in the session state.
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
@@ -16,7 +17,7 @@ from fab_sideboard_companion.changes.sync_stage import (
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
 from fab_sideboard_companion.services.views import deck_views
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:

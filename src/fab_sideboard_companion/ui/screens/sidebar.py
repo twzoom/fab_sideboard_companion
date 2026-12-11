@@ -4,13 +4,14 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.enums import Pitch, PitchDisplay
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
 from fab_sideboard_companion.services.views.models import format_title
-from fab_sideboard_companion.ui import icons, services, state
+from fab_sideboard_companion.ui import icons, state
 from fab_sideboard_companion.ui.screens.common import label
 from fab_sideboard_companion.ui.state import Flash, Page
 

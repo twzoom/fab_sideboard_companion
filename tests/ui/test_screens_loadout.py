@@ -2,13 +2,14 @@
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch
 from fab_sideboard_companion.domain.icons import ICONS
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import ItemChip
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens import loadout
 from tests.ui.app_helpers import (
     FIT_ARENA,

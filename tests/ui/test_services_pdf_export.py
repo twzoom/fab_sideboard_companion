@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -19,7 +20,6 @@ from fab_sideboard_companion.pdf.settings import PdfSettings
 from fab_sideboard_companion.services.views import export_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services
 from tests.factories import SPARE_HEAD, clean_decklist
 from tests.ui.services_helpers import (
     BRAVO_NAME,

@@ -1,4 +1,4 @@
-"""Plain data the screens draw: views built by ``ui/services/``.
+"""Plain data the screens draw: views built by ``services/``.
 
 The library's own types are used wherever they exist (``ParsedExports``,
 ``DeckChoice``, ``StagedSync``, ``StagedChange``, ``DeckList``,

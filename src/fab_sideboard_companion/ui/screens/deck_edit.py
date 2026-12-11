@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.services.views import deck_views
-from fab_sideboard_companion.ui import flow, services, state
+from fab_sideboard_companion.ui import flow, state
 from fab_sideboard_companion.ui.screens import change_review, loadout, split_editor
 from fab_sideboard_companion.ui.screens.common import alert, message_md, plain
 

@@ -4,14 +4,13 @@ The package docstring (``services/__init__.py``) describes the whole door.
 """
 
 import datetime as dt
+import functools
 import subprocess
 import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-import streamlit as st
 
 from fab_sideboard_companion.cards.database import (
     CardDatabase,
@@ -27,6 +26,13 @@ from fab_sideboard_companion.changes import (
 )
 from fab_sideboard_companion.domain.hero_names import canonical_hero
 from fab_sideboard_companion.pdf.settings import load_layout
+from fab_sideboard_companion.services import review_db
+from fab_sideboard_companion.services.fetch_runner import (
+    FETCH_SCRIPT,
+    FETCH_TIMEOUT,
+    run_fetch,
+)
+from fab_sideboard_companion.services.options import AppOptions, parse_args
 from fab_sideboard_companion.services.views import card_update_views, nickname_views
 from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
@@ -35,15 +41,10 @@ from fab_sideboard_companion.store.db import (
     resolve_db_path,
     upgrade_database,
 )
-from fab_sideboard_companion.ui import review_db
-from fab_sideboard_companion.ui.fetch_runner import (
-    FETCH_SCRIPT,
-    FETCH_TIMEOUT,
-    run_fetch,
-)
-from fab_sideboard_companion.ui.options import AppOptions, parse_args
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Hashable
+
     from sqlalchemy import Engine
     from sqlmodel import Session
 
@@ -124,7 +125,36 @@ def db_path() -> Path:
     return resolve_db_path(test_db_path())
 
 
-@st.cache_resource(show_spinner=False)
+class _ProcessCache[R]:
+    """A function's results for this process, computed once per argument.
+
+    Holds what ``st.cache_resource`` held, without Streamlit. Each cache has its
+    own lock, so two browser sessions never upgrade or load at once (and one
+    cached call calling another can't deadlock). An exception is not cached:
+    the next call tries again. ``maxsize`` keeps only the newest results.
+    """
+
+    def __init__(self, function: Callable[..., R], maxsize: int | None = None) -> None:
+        self._function = functools.lru_cache(maxsize=maxsize)(function)
+        self._lock = threading.Lock()
+
+    def __call__(self, *args: Hashable) -> R:
+        with self._lock:
+            return self._function(*args)
+
+    def clear(self) -> None:
+        """Forget every result (tests; a new card data install needs none)."""
+        with self._lock:
+            self._function.cache_clear()
+
+
+def _process_cache[R](
+    maxsize: int | None = None,
+) -> Callable[[Callable[..., R]], _ProcessCache[R]]:
+    return lambda function: _ProcessCache(function, maxsize)
+
+
+@_process_cache()
 def _upgraded(path: str) -> Path | None:
     return upgrade_database(path)
 
@@ -137,12 +167,12 @@ class _Announced:
         self.paths: set[str] = set()
 
 
-@st.cache_resource(show_spinner=False)
+@_process_cache()
 def _announced() -> _Announced:
     return _Announced()
 
 
-@st.cache_resource(show_spinner="Loading the card data...", max_entries=1)
+@_process_cache(maxsize=1)
 def _card_database(version: str) -> CardDatabase:
     return CardDatabase.load(version, overrides=load_default_overrides())
 

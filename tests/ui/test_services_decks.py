@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, PdfSplitMode
 from fab_sideboard_companion.formats.validate import (
@@ -13,7 +14,6 @@ from fab_sideboard_companion.formats.validate import (
 )
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services
 from tests.ui.services_helpers import (
     DORINTHEA,
     LINK,

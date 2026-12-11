@@ -3,12 +3,13 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.store import plans, repo, resolution
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from tests.ui.app_helpers import (
     BLOOD_YELLOW,
     GRAVY_NAME,

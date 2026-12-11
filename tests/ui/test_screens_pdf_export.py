@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
@@ -19,7 +20,7 @@ from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetFie
 from fab_sideboard_companion.services.views import export_views, matchup_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import markup, services, state
+from fab_sideboard_companion.ui import markup, state
 from fab_sideboard_companion.ui.screens import pdf_export
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (

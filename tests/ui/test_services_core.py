@@ -5,11 +5,14 @@ import hashlib
 import importlib
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards import database as database_module
 from fab_sideboard_companion.cards import overrides as overrides_module
 from fab_sideboard_companion.cards.database import (
@@ -25,10 +28,9 @@ from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_NICKNAMES,
     NicknameError,
 )
+from fab_sideboard_companion.services.options import UsageError
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import throwaway_db
-from fab_sideboard_companion.ui import services
-from fab_sideboard_companion.ui.options import UsageError
 from tests.ui.services_helpers import BRAVO_NAME, DORI_NAME, SINK
 
 if TYPE_CHECKING:
@@ -133,13 +135,19 @@ def test_test_folder_is_removed_at_exit(
 def test_test_db_survives_a_reimport_of_the_app_modules(
     monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace
 ) -> None:
-    """Streamlit evicts changed app modules on a source save: same file after."""
+    """Streamlit evicts changed app modules on a source save: same file after.
+
+    ``services`` is outside the watched ``ui`` folder but is evicted too when the
+    package is on ``PYTHONPATH``; the test re-imports both.
+    """
     monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
     first = services.db_path()
     names = [
         name
         for name in sys.modules
-        if name.startswith("fab_sideboard_companion.ui")
+        if name.startswith(
+            ("fab_sideboard_companion.ui", "fab_sideboard_companion.services")
+        )
         or name == "fab_sideboard_companion.store.throwaway_db"
     ]
     for name in names:
@@ -149,7 +157,7 @@ def test_test_db_survives_a_reimport_of_the_app_modules(
         if parent not in names:
             monkeypatch.setattr(sys.modules[parent], attribute, sys.modules[name])
         monkeypatch.delitem(sys.modules, name)
-    fresh = importlib.import_module("fab_sideboard_companion.ui.services")
+    fresh = importlib.import_module("fab_sideboard_companion.services")
     assert fresh is not services
     assert fresh.db_path() == first
     assert len(throwaway_state.calls) == 1  # one exit cleanup, one folder
@@ -165,7 +173,7 @@ def test_reimport_test_left_the_packages_as_they_were() -> None:
     """Runs after the re-import test: the packages point at the live modules."""
     package = importlib.import_module("fab_sideboard_companion.store")
     assert package.throwaway_db is throwaway_db
-    assert importlib.import_module("fab_sideboard_companion.ui").services is services
+    assert importlib.import_module("fab_sideboard_companion").services is services
 
 
 # --- Hero nicknames ------------------------------------------------------------------
@@ -449,3 +457,67 @@ def test_card_database_applies_overrides(overridden_data: str) -> None:
 
 def test_old_card_data_applies_overrides(overridden_data: str) -> None:
     assert services.core.load_old_card_data(overridden_data).get(SINK).banned[Format.CC]
+
+
+class _CountingLoad:
+    """Stands in for ``CardDatabase``: counts loads, each taking a little while."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def load(self, version: str, overrides: object = None) -> object:
+        self.calls.append(version)
+        time.sleep(0.05)
+        return object()
+
+
+@pytest.fixture
+def counting_load(monkeypatch: pytest.MonkeyPatch) -> Iterator[_CountingLoad]:
+    fake = _CountingLoad()
+    monkeypatch.setattr(services.core, "CardDatabase", fake)
+    services.core._card_database.clear()
+    yield fake
+    services.core._card_database.clear()
+
+
+def test_card_database_is_cached_per_version(counting_load: _CountingLoad) -> None:
+    first = services.core._card_database("v1")
+    assert services.core._card_database("v1") is first
+    services.core._card_database("v2")
+    assert services.core._card_database("v1") is not first  # only the newest is kept
+    assert counting_load.calls == ["v1", "v2", "v1"]
+
+
+def test_two_threads_load_the_card_data_once(counting_load: _CountingLoad) -> None:
+    found: list[object] = []
+    threads = [
+        threading.Thread(target=lambda: found.append(services.core._card_database("v")))
+        for _ in range(2)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert counting_load.calls == ["v"]
+    assert found[0] is found[1]
+
+
+def test_a_failed_upgrade_is_not_cached(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+
+    def upgrade(path: str) -> None:
+        calls.append(path)
+        if len(calls) == 1:
+            raise store_db.DatabaseUpgradeError(path)
+
+    monkeypatch.setattr(services.core, "upgrade_database", upgrade)
+    services.core._upgraded.clear()
+    target = str(tmp_path / "x.db")
+    with pytest.raises(store_db.DatabaseUpgradeError):
+        services.core._upgraded(target)
+    assert services.core._upgraded(target) is None
+    assert services.core._upgraded(target) is None
+    assert len(calls) == 2
+    services.core._upgraded.clear()

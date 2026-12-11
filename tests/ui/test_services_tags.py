@@ -4,12 +4,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services
 from tests.ui.services_helpers import (
     DORI_NAME,
     DORINTHEA,

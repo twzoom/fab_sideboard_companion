@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import NoticeKind, Pitch
 from fab_sideboard_companion.services.views.card_update_views import (
@@ -14,7 +15,7 @@ from fab_sideboard_companion.services.views.card_update_views import (
 )
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
-from fab_sideboard_companion.ui import markup, services, state
+from fab_sideboard_companion.ui import markup, state
 from fab_sideboard_companion.ui.screens import card_update
 from tests.ui.app_helpers import (
     APP,

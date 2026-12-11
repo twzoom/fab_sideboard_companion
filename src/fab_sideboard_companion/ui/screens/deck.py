@@ -6,11 +6,12 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_stage import SPLIT_MODE_TITLES
 from fab_sideboard_companion.domain.enums import FlagLevel, PdfSplitMode, TurnOrder
 from fab_sideboard_companion.services.views.matchup_views import order_words
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.screens import (
     deck_edit,

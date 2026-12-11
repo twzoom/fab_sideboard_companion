@@ -8,6 +8,13 @@ from fab_sideboard_companion.cards.database import (
     UnknownCardError,
 )
 from fab_sideboard_companion.domain.decklist import DeckListError
+from fab_sideboard_companion.services import core
+from fab_sideboard_companion.services.core import (
+    _cards,
+    _id,
+    _now,
+    _session,
+)
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     DeckSummary,
@@ -17,13 +24,6 @@ from fab_sideboard_companion.store import pending, repo
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.resolution import (
     deck_checks,
-)
-from fab_sideboard_companion.ui.services import core
-from fab_sideboard_companion.ui.services.core import (
-    _cards,
-    _id,
-    _now,
-    _session,
 )
 
 if TYPE_CHECKING:

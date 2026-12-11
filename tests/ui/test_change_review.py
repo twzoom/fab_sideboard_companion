@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from fab_sideboard_companion import services, ui
 from fab_sideboard_companion.changes import review
 from fab_sideboard_companion.changes.review import ReviewPendingError
 from fab_sideboard_companion.changes.sync_stage import SyncError
@@ -24,6 +25,7 @@ from fab_sideboard_companion.domain.enums import (
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Rule
+from fab_sideboard_companion.services.core import _session
 from fab_sideboard_companion.services.views.review_views import (
     CauseView,
     MatchupRow,
@@ -31,8 +33,7 @@ from fab_sideboard_companion.services.views.review_views import (
 )
 from fab_sideboard_companion.store import pending, plans, repo
 from fab_sideboard_companion.store.db import get_engine
-from fab_sideboard_companion.ui import services, state
-from fab_sideboard_companion.ui.services.core import _session
+from fab_sideboard_companion.ui import state
 from tests.factories import cut
 from tests.ui.app_helpers import SWAP, hold_matchups, matchup_names, pdf_with
 
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
     )
     from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
-APP = Path(services.__file__).parent.parent / "app.py"
+APP = Path(ui.__file__).parent / "app.py"
 SINK = CardKey("Sink Below", Pitch.RED)
 TIMEOUT = 60
 

@@ -4,8 +4,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.rules import Side
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from tests.factories import SIDE_FILLERS
 from tests.ui.app_helpers import (
     BRAVO_NAME,

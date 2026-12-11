@@ -5,7 +5,7 @@ version error blocks the app with no sidebar), then the downloaded card data is
 loaded (missing data blocks it too) and applied to every deck (a failure blocks
 it too). Then it reads the pitch setting for this run, draws the sidebar, the
 card data update's summary (a toast instead when no deck is newly flagged) and
-the current screen. Screens reach the library only through ``ui/services/``.
+the current screen. Screens reach the library only through ``services/``.
 """
 
 import contextlib
@@ -14,9 +14,11 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
+from fab_sideboard_companion.services import review_db
+from fab_sideboard_companion.services.options import UsageError
 from fab_sideboard_companion.store.db import DatabaseTooNewError, DatabaseUpgradeError
-from fab_sideboard_companion.ui import review_db, services, state
-from fab_sideboard_companion.ui.options import UsageError
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens import (
     card_update,
     change_review,
@@ -61,7 +63,8 @@ def _open_library() -> None:
     except (DatabaseUpgradeError, DatabaseTooNewError) as error:
         draw_db_error(error)
     try:
-        services.load_card_data()
+        with st.spinner("Loading the card data..."):
+            services.load_card_data()
     except services.CARD_DATA_ERRORS as error:
         draw_card_data_error(error, upgraded)
     _apply_card_data(upgraded)

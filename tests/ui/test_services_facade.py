@@ -1,21 +1,24 @@
-"""The shape of the ``ui.services`` façade, read from the source."""
+"""The shape of the ``services`` façade, read from the source."""
 
 import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.ui import services
+from fab_sideboard_companion import services, ui
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     import pytest
 
-PACKAGE = "fab_sideboard_companion.ui.services"
+PACKAGE = "fab_sideboard_companion.services"
 SERVICES = Path(services.__file__).parent
-UI = SERVICES.parent
+UI = Path(ui.__file__).parent
 SCRIPTS = Path(__file__).parents[2] / "scripts"
-SUBMODULES = {p.stem for p in SERVICES.glob("*.py")} - {"__init__"}
+# Modules a UI imports directly, not service calls: the startup modules the app's
+# entry point reads, the import box's data and the view models (a subpackage).
+DIRECT = {"options", "review_db", "import_box", "views"}
+SUBMODULES = {p.stem for p in SERVICES.glob("*.py")} - {"__init__", *DIRECT}
 
 # Names of ``services.core`` that tests patch there: a submodule that imported
 # one by name would keep the real one.
@@ -86,7 +89,7 @@ def test_nothing_reaches_past_the_facade() -> None:
         found += [
             f"{path.name}: {module} {name}"
             for module, name in imports(tree)
-            if module.startswith(f"{PACKAGE}.")
+            if (module.startswith(f"{PACKAGE}.") and module.split(".")[2] not in DIRECT)
             or (module == PACKAGE and name in hidden)
         ]
     assert found == []

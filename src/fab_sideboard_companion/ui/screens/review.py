@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.enums import PdfSplitMode
-from fab_sideboard_companion.ui import flow, services, state
+from fab_sideboard_companion.ui import flow, state
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     label,

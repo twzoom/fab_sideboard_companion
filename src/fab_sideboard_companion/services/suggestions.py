@@ -7,12 +7,12 @@ from fab_sideboard_companion.changes import suggestion_apply
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.rules import new_rule_id
 from fab_sideboard_companion.engine import suggestion_plan
+from fab_sideboard_companion.services import core
+from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import suggestion_views
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.resolution import load_inputs
-from fab_sideboard_companion.ui.services import core
-from fab_sideboard_companion.ui.services.core import _cards, _session
-from fab_sideboard_companion.ui.services.pdf_export import _hero_namer
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.domain.matchup import PlanKey

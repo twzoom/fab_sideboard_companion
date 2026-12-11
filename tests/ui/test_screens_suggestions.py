@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import MatchupStatus
@@ -12,7 +13,7 @@ from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.domain.tags import GO_FIRST
 from fab_sideboard_companion.engine.suggestions import MissingTag
 from fab_sideboard_companion.services.views import suggestion_views
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens import suggestions
 from tests.factories import SAMPLE_HERO, SPARE_HEAD, clean_decklist
 from tests.ui.app_helpers import (

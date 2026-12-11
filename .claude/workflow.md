@@ -35,7 +35,7 @@ and `domain/icon_art/`. A change to what is printed is a visible change.
 - App: the step file (format: `docs/ui_check.md`) fills the app's test database with `import_fixture`, then the
   matchups, rules or tags the screen needs. `pr-flow check` starts the app on a fresh test database. The review app
   (`pr-flow review <n>`, the review link of a `merge:manual` PR) is the owner's: it shows a copy of the owner's
-  database unless the branch changes database code (`DATABASE_CODE_PATHS` of `ui/review_db.py`). Agents never use
+  database unless the branch changes database code (`DATABASE_CODE_PATHS` of `services/review_db.py`). Agents never use
   it and never read what it shows.
 - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`, then
   Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page size,

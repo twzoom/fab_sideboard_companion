@@ -15,15 +15,15 @@ from fab_sideboard_companion.changes import (
 from fab_sideboard_companion.changes.sync_stage import ExportFacts
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
+from fab_sideboard_companion.services import core
+from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.decks import option_label
 from fab_sideboard_companion.services.import_box import too_big
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
 )
 from fab_sideboard_companion.store import repo
-from fab_sideboard_companion.ui.services import core
-from fab_sideboard_companion.ui.services.core import _cards, _session
-from fab_sideboard_companion.ui.services.decks import option_label
 lazy from fab_sideboard_companion.domain.decklist import DeckList
 
 if TYPE_CHECKING:

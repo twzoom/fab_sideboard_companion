@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay, TurnOrder
 from fab_sideboard_companion.domain.flags import Flag, FlagLevel
 from fab_sideboard_companion.store import repo
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from tests.ui.app_helpers import (
     click,
     click_dialog,

@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import SplitRow
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.markup import label
 from fab_sideboard_companion.ui.screens.common import card_md
 

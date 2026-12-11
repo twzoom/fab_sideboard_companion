@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.pdf.settings import (
     MAX_COLUMNS,
     MAX_FONT_PT,
@@ -25,7 +26,7 @@ from fab_sideboard_companion.pdf.settings import (
 )
 from fab_sideboard_companion.services.views import export_views
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import label, plain
 
 if TYPE_CHECKING:

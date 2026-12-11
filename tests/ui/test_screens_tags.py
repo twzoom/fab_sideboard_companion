@@ -2,11 +2,12 @@
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from tests.factories import put
 from tests.ui.app_helpers import (
     GRAVY_NAME,

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
@@ -11,7 +12,6 @@ from fab_sideboard_companion.domain.rules import HeroScope, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services
 from tests.factories import swap_lines
 
 if TYPE_CHECKING:

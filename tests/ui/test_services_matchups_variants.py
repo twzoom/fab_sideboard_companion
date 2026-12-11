@@ -4,6 +4,7 @@ import dataclasses
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.card_update import CardUpdateSummary, MovedDeck
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import MatchupStatus, NoticeKind, PlanKind
@@ -12,7 +13,6 @@ from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from fab_sideboard_companion.ui import services
 from tests.factories import FILLERS, SOON_HERO
 from tests.ui.services_helpers import (
     BEFORE_RELEASES,

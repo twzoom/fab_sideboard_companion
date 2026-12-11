@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 from streamlit.components import v2
 
-from fab_sideboard_companion.ui import services
+from fab_sideboard_companion import services
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -5,11 +5,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.enums import Format, TurnOrder
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session
-from fab_sideboard_companion.ui import markup, services, state
+from fab_sideboard_companion.ui import markup, state
 from tests.factories import FUTURE_HERO
 from tests.ui.app_helpers import (
     BRAVO_NAME,

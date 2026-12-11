@@ -100,7 +100,8 @@ Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key fo
 style, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (every field);
 `PdfSettings.from_layout_json(text)` reads it back (a layout saved with a base and a minimum font size at its base
 size, or without pitch and marker with their defaults), and `pdf.settings.load_layout` gives the defaults for `None` or
-invalid text. `pitch` is a `PdfPitch` (words, dots or number), separate from the app's own `PitchDisplay`. `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
+invalid text. `pitch` is a `PdfPitch` (words, dots or number), separate from the app's own `PitchDisplay`.
+`pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
 `SheetPdf` (`pdf`, `page_count`) at `settings.font_pt`, laid out once, twice when a matchup is longer than a column.
 Below it: `long_matchups` (the matchups longer than a column, which may split) and `render_html(..., long=)`. Everything
 that lays out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError`

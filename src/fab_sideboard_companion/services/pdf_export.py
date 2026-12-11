@@ -49,9 +49,9 @@ class _Printed(NamedTuple):
     sheets: tuple[MatchupSheet, ...] = ()
     message: str | None = None
     stat_tags: tuple[str, ...] = ()
+    """The statistic list the sheets were built from."""
     archived: int = 0
     """How many matchups were left out (archived)."""
-    """The statistic list the sheets were built from."""
 
 
 def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:

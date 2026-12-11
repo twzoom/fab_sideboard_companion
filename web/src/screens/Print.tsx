@@ -12,7 +12,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
-import { pdfSettingsOptions, printViewOptions } from "../client/@tanstack/react-query.gen";
+import {
+  pdfSettingsOptions,
+  pdfStatsOptions,
+  printViewOptions,
+} from "../client/@tanstack/react-query.gen";
 import { pdfPreview } from "../client/sdk.gen";
 import type {
   PageSize,
@@ -71,6 +75,9 @@ export function Print() {
   const path = { deck_id: id };
   const view = useQuery(printViewOptions({ path }));
   const saved = useQuery(pdfSettingsOptions());
+  // The statistics list prints too: the preview follows its tags.
+  const stats = useQuery(pdfStatsOptions({ path }));
+  const statsKey = stats.data?.rows.map((row) => row.tag).join("|") ?? "";
   const { settings, change, reset, flush, problem } = usePrintSettings(saved.data);
   const [downloading, setDownloading] = useState(false);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
@@ -80,7 +87,7 @@ export function Print() {
     view.data.unavailable !== null ||
     view.data.message !== null ||
     view.data.matchups === 0;
-  const preview = usePreview(id, blocked ? undefined : settings);
+  const preview = usePreview(id, blocked ? undefined : settings, statsKey);
 
   async function save() {
     setDownloading(true);
@@ -170,18 +177,20 @@ export function Print() {
 }
 
 /**
- * The PDF for `settings`, fetched a moment after they stop changing (at once the first time).
+ * The PDF for `settings` and the statistics list (`statsKey`), fetched a moment after they stop
+ * changing (at once the first time).
  * An older request still running is cancelled; the object URL of a PDF replaced is released.
  */
-function usePreview(deckId: number, settings: PdfSettingsModel | undefined) {
+function usePreview(deckId: number, settings: PdfSettingsModel | undefined, statsKey: string) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const shown = useRef<string | null>(null);
-  const body = settings === undefined ? undefined : JSON.stringify(settings);
+  // One key for everything the PDF is made from, so a change of either asks again.
+  const wanted = settings === undefined ? undefined : JSON.stringify([settings, statsKey]);
 
   useEffect(() => {
-    if (body === undefined) return;
+    if (wanted === undefined) return;
     const controller = new AbortController();
     setBusy(true);
     const wait = shown.current === null ? 0 : SETTLE_MS;
@@ -189,7 +198,7 @@ function usePreview(deckId: number, settings: PdfSettingsModel | undefined) {
       try {
         const { data, error: failed } = await pdfPreview({
           path: { deck_id: deckId },
-          body: JSON.parse(body) as PdfSettingsModel,
+          body: (JSON.parse(wanted) as [PdfSettingsModel, string])[0],
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -212,7 +221,7 @@ function usePreview(deckId: number, settings: PdfSettingsModel | undefined) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [deckId, body]);
+  }, [deckId, wanted]);
 
   useEffect(
     () => () => {
@@ -232,8 +241,6 @@ function SettingsForm({
   change: (patch: Partial<PdfSettingsModel>) => void;
   reset: () => void;
 }) {
-  const number = (value: string | number, fallback: number) =>
-    typeof value === "number" ? value : fallback;
   return (
     <form onSubmit={(event) => event.preventDefault()}>
       <h3 className={classes.heading}>Page</h3>
@@ -244,35 +251,29 @@ function SettingsForm({
         value={settings.page_size}
         onChange={(value) => change({ page_size: value as PageSize })}
       />
-      <NumberInput
+      <NumField
         label="Font size (pt)"
-        mt="xs"
+        value={settings.font_pt}
         min={4}
         max={24}
         step={0.5}
-        decimalScale={1}
-        fixedDecimalScale
-        allowNegative={false}
-        value={settings.font_pt}
-        onChange={(value) => change({ font_pt: number(value, settings.font_pt) })}
+        decimals
+        onValid={(font_pt) => change({ font_pt })}
       />
-      <NumberInput
+      <NumField
         label="Columns"
-        mt="xs"
+        value={settings.columns}
         min={1}
         max={4}
-        allowDecimal={false}
-        value={settings.columns}
-        onChange={(value) => change({ columns: number(value, settings.columns) })}
+        onValid={(columns) => change({ columns })}
       />
-      <NumberInput
+      <NumField
         label="Margins (mm)"
-        mt="xs"
+        value={settings.margin_mm}
         min={0}
         max={30}
-        allowNegative={false}
-        value={settings.margin_mm}
-        onChange={(value) => change({ margin_mm: number(value, settings.margin_mm) })}
+        decimals
+        onValid={(margin_mm) => change({ margin_mm })}
       />
       <Switch
         mt="xs"
@@ -311,5 +312,49 @@ function SettingsForm({
         Reset to defaults
       </Button>
     </form>
+  );
+}
+
+/**
+ * A number setting. What is typed stays on screen; only a number inside the range is passed on,
+ * so typing "1" on the way to "12" never sends a font size the API would refuse.
+ */
+function NumField({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  decimals = false,
+  onValid,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  decimals?: boolean;
+  onValid: (value: number) => void;
+}) {
+  const [text, setText] = useState<string | number>(value);
+  // A value that changed elsewhere (a reset) replaces what was typed.
+  useEffect(() => setText(value), [value]);
+  return (
+    <NumberInput
+      label={label}
+      mt="xs"
+      min={min}
+      max={max}
+      step={step}
+      allowDecimal={decimals}
+      decimalScale={1}
+      allowNegative={false}
+      value={text}
+      onChange={(next) => {
+        setText(next);
+        if (typeof next === "number" && next >= min && next <= max) onValid(next);
+      }}
+      onBlur={() => setText(value)}
+    />
   );
 }

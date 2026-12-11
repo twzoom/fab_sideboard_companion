@@ -406,6 +406,21 @@ def test_pitch_styles() -> None:
             assert len(inside) == 1, key
 
 
+@pytest.mark.parametrize("style", [PdfPitch.DOTS, PdfPitch.NUMBER])
+def test_pitchless_card_prints_no_dot(style: PdfPitch) -> None:
+    settings = PINNED.model_copy(update={"pitch": style})
+    data = _render(
+        [replace(BLANK, cards_in=(SheetLine(1, replace(RED, pitch=Pitch.WHITE), ""),))],
+        settings,
+    )
+    dot_colors = [_rgb(color) for color in DOT_COLORS.values()]
+    assert not [
+        c
+        for c, _, _ in _fills(data)
+        if any(c == pytest.approx(d, abs=0.01) for d in dot_colors)
+    ]
+
+
 def test_icons_render() -> None:
     with_icons = replace(
         BLANK,

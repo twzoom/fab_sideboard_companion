@@ -27,8 +27,13 @@ export function usePrintSettings(saved: PdfSettingsModel | undefined) {
     waiting.current = null;
     if (next !== null) {
       chain.current = chain.current.then(async () => {
-        const { error } = await savePdfSettings({ body: next });
-        setProblem(error === undefined ? null : errorMessage(error));
+        // The chain never rejects: a failed save must not stop the ones after it.
+        try {
+          const { error } = await savePdfSettings({ body: next });
+          setProblem(error === undefined ? null : errorMessage(error));
+        } catch {
+          setProblem(errorMessage(undefined));
+        }
       });
     }
     return chain.current;

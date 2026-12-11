@@ -2,7 +2,14 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ErrorOut, PdfSettingsModel, PrintViewOut } from "../client/types.gen";
-import { type Answers, openApp, PRINT_ANSWERS, PRINT_SETTINGS, PRINT_VIEW } from "../testing/app";
+import {
+  type Answers,
+  openApp,
+  PRINT_ANSWERS,
+  PRINT_SETTINGS,
+  PRINT_STATS,
+  PRINT_VIEW,
+} from "../testing/app";
 
 const created: string[] = [];
 const revoked: string[] = [];
@@ -60,7 +67,7 @@ test("shows the saved settings, the counts and the preview", async () => {
   expect(
     await screen.findByText("3 matchups print (1 Needs attention), 2 archived."),
   ).toBeVisible();
-  expect(screen.getByLabelText("Font size (pt)")).toHaveValue("8.0");
+  expect(screen.getByLabelText("Font size (pt)")).toHaveValue("8");
   expect(screen.getByLabelText("Columns")).toHaveValue("3");
   expect(screen.getByLabelText("Margins (mm)")).toHaveValue("10");
   expect(screen.getByRole("radio", { name: "Letter" })).toBeChecked();
@@ -156,6 +163,69 @@ test("a download asked for is dropped when the PDF can't be made", async () => {
   });
   const { history } = openApp("/decks/1/print?download=true", answers);
   expect(await screen.findByText("Nothing to print.")).toBeVisible();
+  await waitFor(() => expect(history.location.search).toBe(""));
+  expect(calls.downloads).toBe(0);
+});
+
+test("a change to the statistics list asks for a new preview", async () => {
+  const { answers, calls } = printAnswers(PRINT_VIEW, {
+    "/api/decks/1/pdf-stats": (request: Request) =>
+      request.method === "POST"
+        ? {
+            ...PRINT_STATS,
+            rows: [
+              ...PRINT_STATS.rows,
+              { ...PRINT_STATS.rows[0], tag: "kw:go-again", label: "go again" },
+            ],
+          }
+        : PRINT_STATS,
+  });
+  openApp("/decks/1/print", answers);
+  await screen.findByTitle("PDF preview");
+  expect(calls.previews).toHaveLength(1);
+  await userEvent.click(await screen.findByPlaceholderText("Add a statistic…"));
+  await userEvent.click(await screen.findByText("go again (kw:go-again) · 4 cards"));
+  await waitFor(() => expect(calls.previews).toHaveLength(2), SLOW);
+});
+
+test("a failed save does not stop the next one or the download", async () => {
+  let puts = 0;
+  const { answers, calls } = printAnswers(PRINT_VIEW, {
+    "/api/pdf-settings": (request: Request) => {
+      if (request.method !== "PUT") return PRINT_SETTINGS;
+      puts += 1;
+      if (puts === 1) throw new TypeError("fetch failed");
+      return PRINT_SETTINGS;
+    },
+  });
+  openApp("/decks/1/print", answers);
+  await screen.findByTitle("PDF preview");
+  await userEvent.click(screen.getByRole("radio", { name: "Dots" }));
+  expect(await screen.findByText(/does not answer/, undefined, SLOW)).toBeVisible();
+  await userEvent.click(screen.getByRole("radio", { name: "A4" }));
+  await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+  await waitFor(() => expect(calls.downloads).toBe(1));
+  expect(puts).toBe(2);
+});
+
+test("typing a number slowly sends only values inside the range", async () => {
+  const { answers, calls } = printAnswers();
+  openApp("/decks/1/print", answers);
+  await screen.findByTitle("PDF preview");
+  const font = screen.getByLabelText("Font size (pt)");
+  await userEvent.clear(font);
+  await userEvent.type(font, "1");
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  await userEvent.type(font, "2");
+  await waitFor(() => expect(calls.saves.at(-1)?.font_pt).toBe(12), SLOW);
+  expect(calls.saves.every((saved) => saved.font_pt >= 4)).toBe(true);
+  expect(calls.previews.every((sent) => sent.font_pt >= 4)).toBe(true);
+}, 15000);
+
+test("a download asked for is dropped when the PDF libraries are missing", async () => {
+  const { answers, calls } = printAnswers({ ...PRINT_VIEW, unavailable: "No Pango." });
+  const { history } = openApp("/decks/1/print?download=true", answers);
+  expect(await screen.findByText("No Pango.")).toBeVisible();
   await waitFor(() => expect(history.location.search).toBe(""));
   expect(calls.downloads).toBe(0);
 });

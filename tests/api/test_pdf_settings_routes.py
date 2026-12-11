@@ -163,3 +163,13 @@ def test_stat_tag_errors_are_refused(
     assert (unknown.status_code, unknown.json()["error"]["code"]) == (422, "refused")
     missing = client.put(f"{url}/order", json={"tag": "no such tag", "index": 0})
     assert missing.status_code == 422
+
+
+def test_stat_tag_index_out_of_range_is_refused(
+    client: TestClient, library: services.core.Library, matchup_deck: int
+) -> None:
+    url = f"/api/decks/{matchup_deck}/pdf-stats"
+    tag = client.get(url).json()["options"][0]["tag"]
+    client.post(url, json={"tag": tag})
+    found = client.put(f"{url}/order", json={"tag": tag, "index": 5})
+    assert (found.status_code, found.json()["error"]["code"]) == (422, "refused")

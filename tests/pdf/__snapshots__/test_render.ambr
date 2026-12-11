@@ -55,7 +55,7 @@
   .pitch-2 { background: #fff000; }
   .pitch-3 { background: #1887b9; }
   .pitch-4 { background: #be95be; }
-  .dot.number { width: 1.1em; height: 1.1em; margin-left: 0.2em; text-align: center; font-size: 0.8em; line-height: 1.1em; font-weight: bold; color: #000; vertical-align: -0.1em; }
+  .dot.number { text-indent: 0; width: 1.3em; height: 1.3em; margin-left: 0.2em; text-align: center; font-size: 0.85em; line-height: 1.3em; font-weight: bold; color: #000; vertical-align: -0.2em; }
   .dot.number.pitch-1, .dot.number.pitch-3 { color: #fff; }
   </style>
   </head>
@@ -159,7 +159,7 @@
   .pitch-2 { background: #fff000; }
   .pitch-3 { background: #1887b9; }
   .pitch-4 { background: #be95be; }
-  .dot.number { width: 1.1em; height: 1.1em; margin-left: 0.2em; text-align: center; font-size: 0.8em; line-height: 1.1em; font-weight: bold; color: #000; vertical-align: -0.1em; }
+  .dot.number { text-indent: 0; width: 1.3em; height: 1.3em; margin-left: 0.2em; text-align: center; font-size: 0.85em; line-height: 1.3em; font-weight: bold; color: #000; vertical-align: -0.2em; }
   .dot.number.pitch-1, .dot.number.pitch-3 { color: #fff; }
   </style>
   </head>
@@ -263,7 +263,7 @@
   .pitch-2 { background: #fff000; }
   .pitch-3 { background: #1887b9; }
   .pitch-4 { background: #be95be; }
-  .dot.number { width: 1.1em; height: 1.1em; margin-left: 0.2em; text-align: center; font-size: 0.8em; line-height: 1.1em; font-weight: bold; color: #000; vertical-align: -0.1em; }
+  .dot.number { text-indent: 0; width: 1.3em; height: 1.3em; margin-left: 0.2em; text-align: center; font-size: 0.85em; line-height: 1.3em; font-weight: bold; color: #000; vertical-align: -0.2em; }
   .dot.number.pitch-1, .dot.number.pitch-3 { color: #fff; }
   </style>
   </head>

@@ -382,6 +382,28 @@ def test_pitch_styles() -> None:
     numbers = [w.text for w in read_pages(data)[0].words if w.text.isdigit()]
     assert [numbers.count(n) for n in ("2", "3", "4")] == [1, 1, 1]
     assert "1" in numbers
+    # Each digit sits inside its own dot (a text indent once pushed it out), in white or
+    # black, so it reads on the dot's grey.
+    with pdfplumber.open(io.BytesIO(data)) as document:
+        page = document.pages[0]
+        for key in keys:
+            color = _rgb(DOT_COLORS[key.pitch])
+            dot = next(
+                shape
+                for shape in [*page.curves, *page.rects]
+                if shape["fill"]
+                and tuple(shape["non_stroking_color"]) == pytest.approx(color, abs=0.01)
+            )
+            inside = [
+                c
+                for c in page.chars
+                if c["text"] == str(key.pitch.value)
+                and dot["x0"] <= c["x0"]
+                and c["x1"] <= dot["x1"]
+                and dot["top"] <= c["top"]
+                and c["bottom"] <= dot["bottom"]
+            ]
+            assert len(inside) == 1, key
 
 
 def test_icons_render() -> None:

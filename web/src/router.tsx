@@ -8,6 +8,7 @@ import {
 import { DeckFrame } from "./frame/DeckFrame";
 import { Frame } from "./frame/Frame";
 import { ComingSoon } from "./screens/ComingSoon";
+import { Deck } from "./screens/Deck";
 import { Decks } from "./screens/Decks";
 import { NotFound } from "./screens/NotFound";
 
@@ -40,7 +41,7 @@ const deckHome = createRoute({
 const deckTab = createRoute({
   getParentRoute: () => deck,
   path: "/deck",
-  component: () => <ComingSoon what="The deck" />,
+  component: Deck,
 });
 
 const matchups = createRoute({

@@ -1,0 +1,51 @@
+.metrics {
+  display: flex;
+  gap: 40px;
+  margin-bottom: 20px;
+}
+
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 40px;
+}
+
+.cards {
+  flex: 1;
+  min-width: 0;
+}
+
+.aside {
+  flex: none;
+  width: 360px;
+}
+
+.zoneTitle {
+  display: flex;
+  justify-content: space-between;
+  margin: 16px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--mantine-color-dark-4);
+  color: var(--mantine-color-dimmed);
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.count {
+  width: 22px;
+  color: var(--mantine-color-dimmed);
+  text-align: right;
+}
+
+.pitch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}

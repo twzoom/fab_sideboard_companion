@@ -72,7 +72,7 @@ test("one list of cards with main and sideboard counts, tags and the core lock",
   expect(list.getByText("3 / 0")).toBeVisible();
   expect(list.getByText("1 / 1")).toBeVisible();
   expect(await list.findByText("ally")).toBeVisible();
-  expect(list.getByText("type:attack")).toBeVisible();
+  expect(list.queryByText("type:attack")).toBeNull();
   expect(list.getByRole("button", { name: "Unlock Pitchless card as core" })).toHaveAttribute(
     "aria-pressed",
     "true",

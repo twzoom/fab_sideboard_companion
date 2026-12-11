@@ -23,7 +23,6 @@ export function DeckCards({
 }) {
   const { data: tags } = useQuery(deckTagsOptions({ path: { deck_id: deckId } }));
   const byCard = new Map(tags?.rows.map((row) => [idOf(row.key), row]));
-  const labels = new Map(tags?.options.map((option) => [option.tag, option.label]));
   return (
     <div className={classes.cards}>
       <Title order={3} size="sm" className={classes.zoneTitle}>
@@ -36,7 +35,6 @@ export function DeckCards({
             deckId={deckId}
             row={row}
             tags={byCard.get(idOf(row.key))}
-            labels={labels}
             editing={editing}
             locked={edit.locked}
           />
@@ -50,14 +48,12 @@ function CardRow({
   deckId,
   row,
   tags,
-  labels,
   editing,
   locked,
 }: {
   deckId: number;
   row: SplitRowOut;
   tags: CardTagRowOut | undefined;
-  labels: Map<string, string>;
   editing: ReturnType<typeof useDeckEdit>;
   locked: boolean;
 }) {
@@ -75,11 +71,6 @@ function CardRow({
       <span className={classes.tags}>
         {tags?.roles.map((tag) => (
           <RoleTag key={tag} deckId={deckId} card={key} tag={tag} roles={tags.roles} />
-        ))}
-        {tags?.inferred.map((tag) => (
-          <Badge key={tag} variant="outline" color="gray" size="sm">
-            {labels.get(tag) ?? tag}
-          </Badge>
         ))}
         {tags !== undefined && <AddTag deckId={deckId} card={key} roles={tags.roles} />}
       </span>

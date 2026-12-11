@@ -127,3 +127,9 @@
 .order li span {
   flex: 1;
 }
+
+.automatic {
+  margin-top: 10px;
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}

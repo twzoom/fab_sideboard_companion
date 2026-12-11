@@ -12,6 +12,13 @@ export function TagOrders({ deckId }: { deckId: number }) {
   const { data } = useQuery(deckTagsOptions({ path: { deck_id: deckId } }));
   const [open, setOpen] = useState<string | null>(null);
   if (data === undefined || data.options.length === 0) return null;
+  const mine = data.options.filter((o) => o.kind !== "inferred");
+  const automatic = data.options.filter((o) => o.kind === "inferred");
+  const button = (o: (typeof data.options)[number]) => (
+    <Button key={o.tag} variant="default" size="compact-sm" onClick={() => setOpen(o.tag)}>
+      {o.label}
+    </Button>
+  );
   const option = data.options.find((o) => o.tag === open);
   const ranking = data.rankings.find((r) => r.tag === open);
   return (
@@ -23,13 +30,15 @@ export function TagOrders({ deckId }: { deckId: number }) {
         Tags group cards, so a swap can say "bring in 2 allies". Click one to set which cards go
         first.
       </Text>
-      <Group gap={6}>
-        {data.options.map((o) => (
-          <Button key={o.tag} variant="default" size="compact-sm" onClick={() => setOpen(o.tag)}>
-            {o.label}
-          </Button>
-        ))}
-      </Group>
+      <Group gap={6}>{mine.map(button)}</Group>
+      {automatic.length > 0 && (
+        <details className={classes.automatic}>
+          <summary>Automatic tags ({automatic.length})</summary>
+          <Group gap={6} mt={6}>
+            {automatic.map(button)}
+          </Group>
+        </details>
+      )}
       <Modal
         opened={option !== undefined}
         onClose={() => setOpen(null)}

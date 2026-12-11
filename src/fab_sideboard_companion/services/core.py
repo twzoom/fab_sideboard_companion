@@ -80,13 +80,32 @@ class Library:
 # --- Startup ------------------------------------------------------------------
 
 
+@dataclass
+class _Chosen:
+    """The options a front end set (``use_options``); ``None``: read ``sys.argv``."""
+
+    options: AppOptions | None = None
+
+
+_chosen = _Chosen()
+
+
+def use_options(options: AppOptions) -> None:
+    """Set this process's options (the API parses its own command line)."""
+    _chosen.options = options
+
+
 def app_options() -> AppOptions:
-    """Return the app's options from ``sys.argv`` (Streamlit's script args).
+    """Return the options ``use_options`` set, else those of ``sys.argv``.
+
+    ``sys.argv`` holds Streamlit's script args.
 
     Raises:
         UsageError: an unknown argument (the app shows it and stops).
 
     """
+    if _chosen.options is not None:
+        return _chosen.options
     return parse_args(sys.argv[1:])
 
 

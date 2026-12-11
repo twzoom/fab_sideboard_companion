@@ -146,6 +146,7 @@ runtime-evaluated-base-classes = ["pydantic.BaseModel"]
     "PLR2004", # magic value comparison is fine in tests
     "D103", # undocumented public function, as in test files
     "ARG001", # unused argument of a shared helper, as in test files
+    "SLF001", # fixtures reset private process state, as in test files
 ]
 
 # Ruff formatter

@@ -152,7 +152,8 @@ export function ImportBox({ first }: Props) {
           type="file"
           multiple
           accept=".pdf,.txt"
-          hidden
+          className={classes.file}
+          aria-label="Choose Fabrary files"
           data-testid="file-input"
           onChange={(event) => {
             void addFiles(event.target.files);

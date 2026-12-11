@@ -37,3 +37,11 @@
   padding: 0;
   list-style: none;
 }
+
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

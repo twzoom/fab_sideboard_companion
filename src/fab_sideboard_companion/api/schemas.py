@@ -364,7 +364,7 @@ class CardTagRowOut(_Out):
 
 
 class RankingOptionOut(_Out):
-    """One tag with cards to order (``RankingOption``); ``shown`` is how it reads."""
+    """One tag with cards to order (``RankingOption``); ``label`` is how it reads."""
 
     tag: str
     kind: str

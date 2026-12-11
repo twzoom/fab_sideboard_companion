@@ -11,7 +11,9 @@ from fab_sideboard_companion.changes.sync_stage import StaleSyncError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.services.drafts import DraftStore
-from tests.services.services_helpers import import_new
+from fab_sideboard_companion.store import repo
+from fab_sideboard_companion.store.db import get_session
+from tests.services.services_helpers import import_new, lose_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -111,20 +113,57 @@ def test_locked_refuses_all(pending_deck: int) -> None:
 def test_concurrent_moves(deck_id: int) -> None:
     store = DraftStore()
     draft_id = store.add(services.edit_move(deck_id, None, SINK, to_sideboard=True))
-    threads = [
-        threading.Thread(
-            target=store.update,
-            args=(
-                draft_id,
-                services.EditDraft,
-                lambda d: services.edit_move(deck_id, d, SINK, to_sideboard=True),
-            ),
-        )
-        for _ in range(2)
-    ]
+    barrier = threading.Barrier(2)
+
+    def move(draft: services.EditDraft) -> services.EditDraft:
+        return services.edit_move(deck_id, draft, SINK, to_sideboard=True)
+
+    def go() -> None:
+        barrier.wait()
+        store.update(draft_id, services.EditDraft, move)
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
     final = store.get(draft_id, services.EditDraft)
     assert _side(services.edit_view(deck_id, final), SINK) == 3
+
+
+def test_left_out_can_save(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+    text_export: Callable[..., str],
+) -> None:
+    deck = import_new(text_export())
+    lose_cards(monkeypatch, library, SINK)
+    view = services.edit_view(deck)
+    assert (view.dirty, view.can_save) == (False, True)
+    assert view.left_out
+    result, _message = services.edit_save(services.edit_open(deck))
+    assert result.version_added
+    assert not services.edit_view(deck).left_out
+
+
+def test_missing_blocks_save(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    # Main equipment that overflows the slots with no saved choice: a pick is open.
+    text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
+    deck = import_new(text)
+    with get_session(library.engine) as session:
+        repo.get_deck(session, deck).default_loadout_choice = [["Ball Breaker", 0, 1]]
+        session.commit()
+    draft = services.edit_move(deck, None, SINK, to_sideboard=True)
+    view = services.edit_view(deck, draft)
+    assert view.dirty
+    assert view.missing
+    assert not view.can_save
+    with pytest.raises(ValueError, match="Pick"):
+        services.edit_save(draft)
+
+
+def test_locked_save_is_refused(pending_deck: int) -> None:
+    with pytest.raises(ReviewPendingError):
+        services.edit_open(pending_deck)

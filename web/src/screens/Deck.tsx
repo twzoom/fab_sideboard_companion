@@ -75,7 +75,7 @@ function OpenDeck({ deck }: { deck: DeckOut }) {
           <Text size="sm" c="dimmed">
             {edit.missing.length > 0
               ? `Pick ${edit.missing.join(", ")} to save.`
-              : "Saves your changes. If a matchup would change, you review it first."}
+              : "Saves your changes. If a matchup would change, it waits for your review."}
           </Text>
         </Group>
       )}

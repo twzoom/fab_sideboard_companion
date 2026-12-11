@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type { DeckOut, EditOut } from "../client/types.gen";
 import { forgetScrollPositions, savedScroll } from "../frame/scrollMemory";
-import { ANSWERS, deckPage, editPage, FANG, openApp } from "../testing/app";
+import { ANSWERS, deckPage, editPage, FANG, openApp, TAGS } from "../testing/app";
 
 const DECK: DeckOut = {
   ...deckPage(FANG),
@@ -261,4 +261,56 @@ test("equipment shows its icon, cards their pitch", async () => {
   expect(await equipment.findByRole("img", { name: "head" })).toBeVisible();
   const list = within(screen.getByRole("list", { name: "Cards" }));
   expect(list.queryByRole("img")).toBeNull();
+});
+
+test("a stale save drops the draft, shows why, and the message goes with the next action", async () => {
+  const move = recorder(moved());
+  open({
+    "/api/decks/1/edit/moves": move.handler,
+    "/api/decks/1/edit/save": json(
+      { error: { code: "deck_changed", message: "The deck changed: reload it." } },
+      422,
+    ),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(await screen.findByText("The deck changed: reload it.")).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+  expect(await screen.findByText("3 / 0")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Move Red card to sideboard" }));
+  await waitFor(() => expect(screen.queryByText("The deck changed: reload it.")).toBeNull());
+});
+
+test("a deck that drops unreadable cards saves without a draft", async () => {
+  const save = recorder({ message: "Saved Fang aggro.", pending: false, version_added: true });
+  open({
+    "/api/decks/1/edit": {
+      ...editPage(),
+      can_save: true,
+      left_out: ["Gone card: will be dropped on save, it is not in the card data."],
+    },
+    "/api/decks/1/edit/save": save.handler,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+  await waitFor(() => expect(save.seen).toEqual([{ draft: null }]));
+});
+
+test("two quick tag removals are sent one after the other", async () => {
+  const roles = recorder(
+    () => new Promise<Response>((done) => setTimeout(() => done(noContent()), 150)),
+  );
+  open({
+    "/api/decks/1/tags": {
+      ...TAGS,
+      rows: [{ ...TAGS.rows[0], roles: ["ally", "defense"] }, ...TAGS.rows.slice(1)],
+    },
+    "/api/decks/1/tags/roles": roles.handler,
+  });
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Remove tag ally from Red card" }),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Remove tag defense from Red card" })).toBeDisabled(),
+  );
+  await waitFor(() => expect(roles.seen).toHaveLength(1));
 });

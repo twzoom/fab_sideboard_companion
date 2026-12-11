@@ -133,6 +133,9 @@ from fab_sideboard_companion.services.deck_editing import (
     edit_move as edit_move,
 )
 from fab_sideboard_companion.services.deck_editing import (
+    edit_open as edit_open,
+)
+from fab_sideboard_companion.services.deck_editing import (
     edit_reset_row as edit_reset_row,
 )
 from fab_sideboard_companion.services.deck_editing import (

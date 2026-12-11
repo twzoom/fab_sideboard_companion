@@ -2,14 +2,21 @@
 
 from typing import TYPE_CHECKING
 
-from tests.services.services_helpers import import_new
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from fab_sideboard_companion import services
+from fab_sideboard_companion.api.app import create_app
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Pitch
+from tests.api.conftest import BASE_URL
+from tests.services.services_helpers import import_new, lose_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
-    from fastapi.testclient import TestClient
-
-    from fab_sideboard_companion import services
+    import pytest
 
 SINK = {"name": "Sink Below", "pitch": 1}
 
@@ -78,8 +85,8 @@ def test_expired_draft(
         404,
         "draft_not_found",
     )
-    nothing = client.post(f"/api/decks/{deck_id}/edit/save", json={})
-    assert nothing.status_code == 404
+    save = client.post(f"/api/decks/{deck_id}/edit/save", json={"draft": "unknown"})
+    assert save.status_code == 404
 
 
 def test_a_draft_of_another_deck_is_not_found(
@@ -169,3 +176,83 @@ def test_settings_one_field(
         "first",
         "keep",
     )
+
+
+def test_save_of_a_deck_with_unreadable_cards_needs_no_draft(
+    client: TestClient,
+    library: services.core.Library,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deck_id = _deck(text_export)
+    lose_cards(monkeypatch, library, CardKey("Sink Below", Pitch.RED))
+    view = client.get(f"/api/decks/{deck_id}/edit").json()
+    assert (view["draft"], view["can_save"]) == (None, True)
+    saved = client.post(f"/api/decks/{deck_id}/edit/save", json={})
+    assert saved.status_code == 200
+    assert client.get(f"/api/decks/{deck_id}/edit").json()["left_out"] == []
+
+
+def test_a_refused_save_keeps_the_draft(
+    client: TestClient, library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = _deck(text_export)
+    draft = _move(client, deck_id, None, side=True)["draft"]
+    other = _move(client, deck_id, None, side=True)["draft"]
+    client.post(f"/api/decks/{deck_id}/edit/save", json={"draft": other})
+    late = client.post(f"/api/decks/{deck_id}/edit/save", json={"draft": draft})
+    assert late.status_code == 422
+    kept = client.get(f"/api/decks/{deck_id}/edit", params={"draft": draft})
+    assert kept.status_code == 200
+
+
+def test_save_of_a_locked_deck_is_refused(
+    client: TestClient, pending_deck: int
+) -> None:
+    saved = client.post(f"/api/decks/{pending_deck}/edit/save", json={})
+    assert (saved.status_code, saved.json()["error"]["code"]) == (422, "review_pending")
+
+
+def test_reset_items_and_leave_empty(
+    client: TestClient, library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(
+        text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
+    )
+    moved = _move(client, deck_id, None, side=True)
+    reset = client.post(
+        f"/api/decks/{deck_id}/edit/reset", json={**SINK, "draft": moved["draft"]}
+    ).json()
+    assert (reset["draft"], reset["dirty"]) == (None, False)
+    hands = moved["equipment"]["rows"][0]
+    parry = next(c for c in hands["chips"] if c["key"]["name"] == "Parry Blade")
+    clicked = client.post(
+        f"/api/decks/{deck_id}/edit/items",
+        json={"row": hands["group"], **parry["key"], "number": parry["number"]},
+    ).json()
+    assert clicked["dirty"] is True
+    assert clicked["draft"]
+    nothing = client.post(
+        f"/api/decks/{deck_id}/edit/leave-empty",
+        json={"draft": clicked["draft"], "subject": "nope"},
+    )
+    assert nothing.status_code == 422
+
+
+def test_an_unexpected_value_error_stays_a_500(
+    library: services.core.Library,
+    text_export: Callable[..., str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    deck_id = _deck(text_export)
+
+    def boom(_deck_id: int) -> None:
+        title = "DeckOut"
+        raise ValidationError.from_exception_data(title, [])  # a bug of ours
+
+    monkeypatch.setattr(services, "deck_view", boom)
+    app = create_app(tmp_path / "no-web")
+    with TestClient(app, base_url=BASE_URL, raise_server_exceptions=False) as quiet:
+        found = quiet.get(f"/api/decks/{deck_id}")
+    assert (found.status_code, found.json()["error"]["code"]) == (500, "internal_error")

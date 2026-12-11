@@ -100,11 +100,19 @@ class DraftStore:
         with self._lock:
             self._entry(draft_id, self._clock()).value = value
 
-    def update[T](self, draft_id: str, kind: type[T], change: Callable[[T], T]) -> T:
+    def update[T](
+        self,
+        draft_id: str,
+        kind: type[T],
+        change: Callable[[T], T],
+        drop_if: Callable[[T], bool] | None = None,
+    ) -> T:
         """Replace the draft by ``change`` of it, atomically; return the new value.
 
         ``change`` runs under the store's lock, so two updates of one draft
         never lose one another (keep it quick). If it raises, nothing changes.
+        When ``drop_if`` says so of the new value, the draft is removed in the
+        same step.
 
         Raises:
             DraftNotFoundError: no draft of that type has the id.
@@ -116,6 +124,8 @@ class DraftStore:
                 msg = f"The draft {draft_id!r} is not a {kind.__name__}."
                 raise DraftNotFoundError(msg)
             entry.value = change(entry.value)
+            if drop_if is not None and drop_if(entry.value):
+                self._entries.pop(draft_id, None)
             return entry.value
 
     def remove(self, draft_id: str) -> None:

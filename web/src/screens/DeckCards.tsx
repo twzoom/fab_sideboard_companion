@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Text, TextInput, Title } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { errorMessage } from "../api";
@@ -11,6 +11,12 @@ import type { useDeckEdit } from "./useDeckEdit";
 
 const idOf = (card: CardOut) => `${card.name}|${card.pitch}`;
 
+/** Tag edits save at once, one at a time: each waits for the tag list to be fetched again. */
+interface TagEdit {
+  run: (call: () => Promise<unknown>) => Promise<unknown>;
+  busy: boolean;
+}
+
 /** One list of the deck's cards: counts, buttons that move a copy, tags and the core lock. */
 export function DeckCards({
   deckId,
@@ -21,13 +27,28 @@ export function DeckCards({
   edit: EditOut;
   editing: ReturnType<typeof useDeckEdit>;
 }) {
+  const queryClient = useQueryClient();
   const { data: tags } = useQuery(deckTagsOptions({ path: { deck_id: deckId } }));
   const byCard = new Map(tags?.rows.map((row) => [idOf(row.key), row]));
+  const mutation = useMutation({
+    mutationFn: async (call: () => Promise<unknown>) => {
+      await call();
+      await queryClient.invalidateQueries({
+        queryKey: deckTagsQueryKey({ path: { deck_id: deckId } }),
+      });
+    },
+  });
+  const tagEdit: TagEdit = { run: mutation.mutateAsync, busy: mutation.isPending };
   return (
     <div className={classes.cards}>
       <Title order={3} size="sm" className={classes.zoneTitle}>
         Cards<span>Main / sideboard</span>
       </Title>
+      {mutation.isError && (
+        <Text size="sm" c="red" role="alert" mb={6}>
+          {errorMessage(mutation.error)}
+        </Text>
+      )}
       <ul className={classes.list} aria-label="Cards">
         {edit.rows.map((row) => (
           <CardRow
@@ -36,6 +57,7 @@ export function DeckCards({
             row={row}
             tags={byCard.get(idOf(row.key))}
             editing={editing}
+            tagEdit={tagEdit}
             locked={edit.locked}
           />
         ))}
@@ -49,12 +71,14 @@ function CardRow({
   row,
   tags,
   editing,
+  tagEdit,
   locked,
 }: {
   deckId: number;
   row: SplitRowOut;
   tags: CardTagRowOut | undefined;
   editing: ReturnType<typeof useDeckEdit>;
+  tagEdit: TagEdit;
   locked: boolean;
 }) {
   const { key } = row;
@@ -70,11 +94,22 @@ function CardRow({
       </span>
       <span className={classes.tags}>
         {tags?.roles.map((tag) => (
-          <RoleTag key={tag} deckId={deckId} card={key} tag={tag} roles={tags.roles} />
+          <RoleTag
+            key={tag}
+            deckId={deckId}
+            card={key}
+            tag={tag}
+            roles={tags.roles}
+            tagEdit={tagEdit}
+          />
         ))}
-        {tags !== undefined && <AddTag deckId={deckId} card={key} roles={tags.roles} />}
+        {tags !== undefined && (
+          <AddTag deckId={deckId} card={key} roles={tags.roles} tagEdit={tagEdit} />
+        )}
       </span>
-      {tags !== undefined && <CoreLock deckId={deckId} card={key} locked={tags.core} />}
+      {tags !== undefined && (
+        <CoreLock deckId={deckId} card={key} locked={tags.core} tagEdit={tagEdit} />
+      )}
       <ActionIcon
         variant="default"
         size="sm"
@@ -110,37 +145,29 @@ function CardRow({
   );
 }
 
-/** Tags save at once: the tag list refetches after each one. */
-function useTagEdit(deckId: number) {
-  const queryClient = useQueryClient();
-  return {
-    queryClient,
-    refetch: () =>
-      queryClient.invalidateQueries({ queryKey: deckTagsQueryKey({ path: { deck_id: deckId } }) }),
-  };
-}
-
 function RoleTag({
   deckId,
   card,
   tag,
   roles,
+  tagEdit,
 }: {
   deckId: number;
   card: CardOut;
   tag: string;
   roles: string[];
+  tagEdit: TagEdit;
 }) {
-  const { refetch } = useTagEdit(deckId);
-  const remove = useMutation({
-    mutationFn: () =>
-      setCardTags({
-        path: { deck_id: deckId },
-        body: { name: card.name, pitch: card.pitch, tags: roles.filter((t) => t !== tag) },
-        throwOnError: true,
-      }),
-    onSuccess: refetch,
-  });
+  const remove = () =>
+    tagEdit
+      .run(() =>
+        setCardTags({
+          path: { deck_id: deckId },
+          body: { name: card.name, pitch: card.pitch, tags: roles.filter((t) => t !== tag) },
+          throwOnError: true,
+        }),
+      )
+      .catch(() => undefined);
   return (
     <Badge
       size="sm"
@@ -150,7 +177,8 @@ function RoleTag({
           variant="transparent"
           color="inherit"
           aria-label={`Remove tag ${tag} from ${card.name}`}
-          onClick={() => remove.mutate()}
+          disabled={tagEdit.busy}
+          onClick={remove}
         >
           ×
         </ActionIcon>
@@ -161,38 +189,51 @@ function RoleTag({
   );
 }
 
-function AddTag({ deckId, card, roles }: { deckId: number; card: CardOut; roles: string[] }) {
-  const { refetch } = useTagEdit(deckId);
+function AddTag({
+  deckId,
+  card,
+  roles,
+  tagEdit,
+}: {
+  deckId: number;
+  card: CardOut;
+  roles: string[];
+  tagEdit: TagEdit;
+}) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
-  const add = useMutation({
-    mutationFn: (tag: string) =>
-      setCardTags({
-        path: { deck_id: deckId },
-        body: { name: card.name, pitch: card.pitch, tags: [...roles, tag] },
-        throwOnError: true,
-      }),
-    onSuccess: () => {
-      setAdding(false);
-      setText("");
-      return refetch();
-    },
-  });
+  const [error, setError] = useState<unknown>(undefined);
   if (!adding) {
     return (
       <Button
         variant="subtle"
         size="compact-xs"
         aria-label={`Add tag to ${card.name}`}
+        disabled={tagEdit.busy}
         onClick={() => setAdding(true)}
       >
         Add tag
       </Button>
     );
   }
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (text.trim() !== "") add.mutate(text.trim());
+    const tag = text.trim();
+    if (tag === "") return;
+    setError(undefined);
+    try {
+      await tagEdit.run(() =>
+        setCardTags({
+          path: { deck_id: deckId },
+          body: { name: card.name, pitch: card.pitch, tags: [...roles, tag] },
+          throwOnError: true,
+        }),
+      );
+      setAdding(false);
+      setText("");
+    } catch (failure) {
+      setError(failure);
+    }
   };
   return (
     <form onSubmit={submit}>
@@ -203,9 +244,9 @@ function AddTag({ deckId, card, roles }: { deckId: number; card: CardOut; roles:
           aria-label={`New tag for ${card.name}`}
           value={text}
           onChange={(event) => setText(event.currentTarget.value)}
-          error={add.isError ? errorMessage(add.error) : undefined}
+          error={error === undefined ? undefined : errorMessage(error)}
         />
-        <Button size="compact-xs" type="submit" loading={add.isPending}>
+        <Button size="compact-xs" type="submit" loading={tagEdit.busy}>
           Add
         </Button>
         <Button size="compact-xs" variant="default" onClick={() => setAdding(false)}>
@@ -216,17 +257,27 @@ function AddTag({ deckId, card, roles }: { deckId: number; card: CardOut; roles:
   );
 }
 
-function CoreLock({ deckId, card, locked }: { deckId: number; card: CardOut; locked: boolean }) {
-  const { refetch } = useTagEdit(deckId);
-  const toggle = useMutation({
-    mutationFn: () =>
-      setCardCore({
-        path: { deck_id: deckId },
-        body: { name: card.name, pitch: card.pitch, locked: !locked },
-        throwOnError: true,
-      }),
-    onSuccess: refetch,
-  });
+function CoreLock({
+  deckId,
+  card,
+  locked,
+  tagEdit,
+}: {
+  deckId: number;
+  card: CardOut;
+  locked: boolean;
+  tagEdit: TagEdit;
+}) {
+  const toggle = () =>
+    tagEdit
+      .run(() =>
+        setCardCore({
+          path: { deck_id: deckId },
+          body: { name: card.name, pitch: card.pitch, locked: !locked },
+          throwOnError: true,
+        }),
+      )
+      .catch(() => undefined);
   return (
     <Button
       variant={locked ? "filled" : "default"}
@@ -234,7 +285,8 @@ function CoreLock({ deckId, card, locked }: { deckId: number; card: CardOut; loc
       aria-label={`${locked ? "Unlock" : "Lock"} ${card.name} as core`}
       aria-pressed={locked}
       title="Core: this card is never swapped out"
-      onClick={() => toggle.mutate()}
+      disabled={tagEdit.busy}
+      onClick={toggle}
     >
       core
     </Button>

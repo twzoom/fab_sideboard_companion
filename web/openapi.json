@@ -2670,7 +2670,7 @@
           "label"
         ],
         "title": "RankingOptionOut",
-        "description": "One tag with cards to order (``RankingOption``); ``shown`` is how it reads."
+        "description": "One tag with cards to order (``RankingOption``); ``label`` is how it reads."
       },
       "RankingOut": {
         "properties": {

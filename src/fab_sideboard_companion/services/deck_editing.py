@@ -48,8 +48,7 @@ if TYPE_CHECKING:
     )
 
 LOCKED_NOTICE = (
-    "A review is waiting for this deck. Finish or discard it before editing "
-    "(for now in the old app)."
+    "A review is waiting for this deck. Finish or discard it before editing."
 )
 
 
@@ -93,6 +92,16 @@ def _open(deck_id: int, draft: EditDraft | None) -> EditDraft:
     if _locked(deck_id):
         raise ReviewPendingError(LOCKED_NOTICE)
     return draft or _fresh(deck_id)
+
+
+def edit_open(deck_id: int) -> EditDraft:
+    """Return a draft of the saved deck (for a save that drops unreadable cards).
+
+    Raises:
+        ReviewPendingError: the deck waits for its matchup review.
+
+    """
+    return _open(deck_id, None)
 
 
 def edit_view(deck_id: int, draft: EditDraft | None = None) -> EditView:

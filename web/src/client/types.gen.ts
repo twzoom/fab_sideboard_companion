@@ -732,7 +732,7 @@ export type RankIn = {
 /**
  * RankingOptionOut
  *
- * One tag with cards to order (``RankingOption``); ``shown`` is how it reads.
+ * One tag with cards to order (``RankingOption``); ``label`` is how it reads.
  */
 export type RankingOptionOut = {
     /**

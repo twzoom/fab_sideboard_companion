@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   deckEditOptions,
   deckEditQueryKey,
@@ -29,6 +29,7 @@ export function useDeckEdit(deckId: number) {
   const [draft, setDraft] = useState<string | null>(null);
   const draftRef = useRef<string | null>(null);
   const [saved, setSaved] = useState<SavedOut | null>(null);
+  const [error, setError] = useState<unknown>(undefined);
   const path = { deck_id: deckId };
   const keyOf = (id: string | null) =>
     deckEditQueryKey({ path, ...(id === null ? {} : { query: { draft: id } }) });
@@ -36,27 +37,42 @@ export function useDeckEdit(deckId: number) {
   const query = useQuery({
     ...deckEditOptions({ path, ...(draft === null ? {} : { query: { draft } }) }),
     staleTime: Number.POSITIVE_INFINITY,
+    refetchOnMount: "always",
   });
 
   function use(id: string | null) {
     draftRef.current = id;
     setDraft(id);
   }
+  // Leaving the screen drops the draft (best effort: the server expires it anyway).
+  useEffect(
+    () => () => {
+      if (draftRef.current !== null) {
+        void cancelEdit({ query: { draft: draftRef.current } });
+      }
+    },
+    [],
+  );
+  /** A draft that expired or no longer fits the deck: back to the saved deck. */
+  function failed(error: unknown) {
+    setError(error);
+    const code = errorCode(error);
+    if (code === "draft_not_found" || code === "deck_changed") {
+      use(null);
+      queryClient.invalidateQueries({ queryKey: keyOf(null) });
+      queryClient.invalidateQueries({ queryKey: deckQueryKey({ path }) });
+    }
+  }
   const act = useMutation({
     scope: { id: `edit-${deckId}` },
     mutationFn: (call: Call) => call(draftRef.current).then((answer) => answer.data),
+    onMutate: () => setError(undefined),
     onSuccess: (edit) => {
       setSaved(null);
       queryClient.setQueryData(keyOf(edit.draft), edit);
       use(edit.draft);
     },
-    onError: (error) => {
-      // An expired draft: back to the saved deck.
-      if (errorCode(error) === "draft_not_found") {
-        use(null);
-        queryClient.invalidateQueries({ queryKey: keyOf(null) });
-      }
-    },
+    onError: failed,
   });
   const save = useMutation({
     mutationFn: () =>
@@ -65,6 +81,8 @@ export function useDeckEdit(deckId: number) {
         body: { draft: draftRef.current },
         throwOnError: true,
       }).then((answer) => answer.data),
+    onMutate: () => setError(undefined),
+    onError: failed,
     onSuccess: (done) => {
       use(null);
       setSaved(done);
@@ -79,6 +97,8 @@ export function useDeckEdit(deckId: number) {
         await cancelEdit({ query: { draft: draftRef.current }, throwOnError: true });
       }
     },
+    onMutate: () => setError(undefined),
+    onError: failed,
     onSuccess: () => {
       use(null);
       setSaved(null);
@@ -91,7 +111,7 @@ export function useDeckEdit(deckId: number) {
   return {
     edit: query.data,
     saved,
-    error: [act, save, cancel].find((m) => m.isError)?.error,
+    error,
     busy: act.isPending || save.isPending || cancel.isPending,
     move: (card: CardOut, toSideboard: boolean) =>
       run((id) =>

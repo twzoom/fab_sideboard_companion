@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from fastapi import status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
 from fab_sideboard_companion.changes.review import ReviewPendingError
@@ -135,7 +135,14 @@ async def _deck_changed(_request: Request, error: Exception) -> JSONResponse:
 
 
 async def _refused(_request: Request, error: Exception) -> JSONResponse:
-    """Answer a service that refused its input (a blank name, a missing card...)."""
+    """Answer a service that refused its input (a blank name, a missing card...).
+
+    A pydantic error is a bug of ours (a schema that can't hold what a service
+    returned), never the caller's input: it stays an internal error.
+    """
+    if isinstance(error, ValidationError):
+        return await _internal(_request, error)
+    _LOGGER.warning("A call was refused: %s", error)
     return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "refused", str(error))
 
 

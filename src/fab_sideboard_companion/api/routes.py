@@ -210,11 +210,13 @@ def _act(
 
     if draft_id is None:
         made = change(None)
-        draft_id = store.add(made)
-    else:
-        made = store.update(draft_id, services.EditDraft, update)
+        if services.edit_is_clean(made):
+            return _shown(deck_id, None, None)
+        return _shown(deck_id, store.add(made), made)
+    made = store.update(
+        draft_id, services.EditDraft, update, drop_if=services.edit_is_clean
+    )
     if services.edit_is_clean(made):
-        store.remove(draft_id)
         return _shown(deck_id, None, None)
     return _shown(deck_id, draft_id, made)
 
@@ -291,12 +293,15 @@ def leave_empty(deck_id: DeckId, body: LeaveEmptyIn, store: Drafts) -> EditOut:
 )
 def save_edit(deck_id: DeckId, body: EditIn, store: Drafts) -> SavedOut:
     """Save the draft like a sync; a refusal keeps the draft."""
-    if body.draft is None:
-        msg = "There is nothing to save."
-        raise DraftNotFoundError(msg)
-    draft = _of_deck(deck_id, store.get(body.draft, services.EditDraft))
+    # No draft: the saved deck itself, which saves when it drops unreadable cards.
+    draft = (
+        services.edit_open(deck_id)
+        if body.draft is None
+        else _of_deck(deck_id, store.get(body.draft, services.EditDraft))
+    )
     done, message = services.edit_save(draft)
-    store.remove(body.draft)
+    if body.draft is not None:
+        store.remove(body.draft)
     return SavedOut(
         message=message, pending=done.pending, version_added=done.version_added
     )

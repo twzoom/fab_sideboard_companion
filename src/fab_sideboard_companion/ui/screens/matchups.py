@@ -15,10 +15,12 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.matchup import PlanKey
-from fab_sideboard_companion.ui import matchup_views, services, state
+from fab_sideboard_companion.services.views import matchup_views
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.markup import line_label
 from fab_sideboard_companion.ui.screens import (
     new_cards,

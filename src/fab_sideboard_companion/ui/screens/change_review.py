@@ -12,18 +12,19 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.enums import Choice
+from fab_sideboard_companion.services.views.review_views import CHOICE_TITLES
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import flow, markup, services, state
-from fab_sideboard_companion.ui.review_views import CHOICE_TITLES
+from fab_sideboard_companion.ui import flow, markup, state
 from fab_sideboard_companion.ui.screens.common import alert, label, plain
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.ui.review_views import (
+    from fab_sideboard_companion.services.views.review_views import (
         BreakView,
         CauseView,
         FixOption,

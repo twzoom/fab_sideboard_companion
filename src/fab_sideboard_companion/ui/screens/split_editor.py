@@ -8,9 +8,11 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.ui import services, state, views
+from fab_sideboard_companion import services
+from fab_sideboard_companion.services.views import deck_views
+from fab_sideboard_companion.services.views.models import SplitRow
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.markup import label
-from fab_sideboard_companion.ui.models import SplitRow
 from fab_sideboard_companion.ui.screens.common import card_md
 
 if TYPE_CHECKING:
@@ -37,7 +39,7 @@ def _move(row: SplitRow, *, to_sideboard: bool) -> None:
     """
     current = state.side_edits().get(row.key, row.side)
     now = SplitRow(row.key, row.total, current, row.default_side)
-    _set_side(row, views.move_one_copy(now, to_sideboard=to_sideboard))
+    _set_side(row, deck_views.move_one_copy(now, to_sideboard=to_sideboard))
 
 
 def _reset_row(row: SplitRow) -> None:

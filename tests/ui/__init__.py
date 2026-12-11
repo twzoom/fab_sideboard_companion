@@ -1,4 +1,8 @@
-"""Tests for the Streamlit UI: services, views, markup, icons and app smoke tests.
+"""Tests of the Streamlit UI: screens, markup, icons and app smoke tests.
+
+The services and view models are tested in ``tests/services``; their fixtures
+(``library``, ``text_export``, ``card_versions``, ...) come from
+``tests/services/library_helpers.py`` and work here too.
 
 ``AppTest`` runs the script in this process, so ``monkeypatch`` on module
 attributes works (``deck.settings_dropped``: it can't drive
@@ -14,7 +18,4 @@ of ``.claude/workflow.toml``; a new flow key goes in ``state._FLOW_KEYS``.
 import pytest
 
 # Helper modules are not test files: keep pytest's detailed assert messages.
-pytest.register_assert_rewrite(
-    "tests.ui.app_helpers",
-    "tests.ui.services_helpers",
-)
+pytest.register_assert_rewrite("tests.ui.app_helpers")

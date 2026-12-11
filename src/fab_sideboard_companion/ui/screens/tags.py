@@ -4,9 +4,11 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.tag_stats import tag_label
+from fab_sideboard_companion.services.views import tag_views
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import services, state, tag_views
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import (
     alert,
     card_md,

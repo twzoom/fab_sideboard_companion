@@ -11,14 +11,20 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_stage import SyncError
-from fab_sideboard_companion.ui import flow, services, state, views
+from fab_sideboard_companion.services.views import deck_views
+from fab_sideboard_companion.ui import flow, state
 from fab_sideboard_companion.ui.screens import change_review, loadout, split_editor
 from fab_sideboard_companion.ui.screens.common import alert, message_md, plain
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync_stage import StagedChange
-    from fab_sideboard_companion.ui.models import DeckView, LoadoutAnswer, WornState
+    from fab_sideboard_companion.services.views.models import (
+        DeckView,
+        LoadoutAnswer,
+        WornState,
+    )
 
 _EDIT = "edit"
 _PICK = "pick"
@@ -133,7 +139,7 @@ def _intro(view: DeckView, *, pick: bool) -> str:
         return PICK_INTRO
     return (
         f"The main-deck equipment doesn't fit {plain(view.hero)}'s slots "
-        f"{views.pick_reason(view.loadout_pick)}: matchups and the PDF need the pick."
+        f"{deck_views.pick_reason(view.loadout_pick)}: matchups and the PDF need the pick."
     )
 
 

@@ -7,14 +7,15 @@ from typing import TYPE_CHECKING, cast
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.rules import MAX_COUNT, MAX_NAME_LENGTH, Side
 from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.services.views import rule_views as rv
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError, NoDeckVersionError
-from fab_sideboard_companion.ui import rule_views as rv
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import dialog_button, label, lines
 from fab_sideboard_companion.ui.state import Flash
 

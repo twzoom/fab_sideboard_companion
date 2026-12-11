@@ -2,8 +2,8 @@
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.services.views.models import WornState
 from fab_sideboard_companion.ui import state
-from fab_sideboard_companion.ui.models import WornState
 from tests.ui.app_helpers import (
     SINK_RED,
     TALISHAR,

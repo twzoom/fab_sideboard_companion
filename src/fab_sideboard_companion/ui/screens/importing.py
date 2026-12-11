@@ -2,7 +2,9 @@
 
 import streamlit as st
 
-from fab_sideboard_companion.ui import flow, import_box, services, state
+from fab_sideboard_companion import services
+from fab_sideboard_companion.services import import_box
+from fab_sideboard_companion.ui import flow, state
 from fab_sideboard_companion.ui.markup import line_label
 from fab_sideboard_companion.ui.screens import drop_box
 from fab_sideboard_companion.ui.screens.common import alert, label, lines, plain

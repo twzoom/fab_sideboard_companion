@@ -6,12 +6,13 @@ from typing import TYPE_CHECKING
 import pytest
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.enums import PdfSplitMode, PitchDisplay
 from fab_sideboard_companion.importers import InputKind
+from fab_sideboard_companion.services.import_box import ImportItem
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
-from fab_sideboard_companion.ui import services, state
-from fab_sideboard_companion.ui.import_box import ImportItem
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.markup import label, line_label
 from fab_sideboard_companion.ui.screens import drop_box
 from tests.ui.app_helpers import (

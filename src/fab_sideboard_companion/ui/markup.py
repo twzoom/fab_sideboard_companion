@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.services.views.suggestion_views import Span
 
 _MARKDOWN = re.compile(r"([\\`*_\[\]<>#|~$])")
 _BLOCK_START = re.compile(r"^(\d{1,9}(?=[.)])|(?=[-+]))([-+.)])")
@@ -125,6 +126,13 @@ def card_md(key: CardKey, *, dots: bool) -> str:
 def message_md(message: str) -> str:
     """Return a library message escaped and capitalized; pitch stays words."""
     return plain(cap(message))
+
+
+def spans_md(spans: Iterable[Span]) -> str:
+    """Return a view's plain spans as Markdown: each ``label``-escaped, strong ones bold."""
+    return "".join(
+        f"**{label(span.text)}**" if span.strong else label(span.text) for span in spans
+    )
 
 
 def bullets(items: Iterable[str]) -> str:

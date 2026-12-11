@@ -7,13 +7,14 @@ dialog (``state.close_variant``) forgets them.
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH, PlanKey
 from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.services.views import matchup_views as mv
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import matchup_views as mv
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import dialog_button, label, plain
 
 _ERROR = "var_error"

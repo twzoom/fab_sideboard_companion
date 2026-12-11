@@ -2,7 +2,7 @@
 
 Streamlit's uploader takes files only, so the box has its own HTML and script:
 drop, "Choose file" or Ctrl+V. It only reads what it is given and sends it as
-plain data (``ui/import_box.received`` checks it); it never draws a file name or
+plain data (``services/import_box.received`` checks it); it never draws a file name or
 a pasted line, and loads nothing from the network. AppTest can't drive it:
 ``mount`` and ``added`` are the test seams (or seed ``state.IMPORT_ITEMS``);
 check a change of the script in a browser.
@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 from streamlit.components import v2
 
-from fab_sideboard_companion.ui import services
+from fab_sideboard_companion import services
 
 if TYPE_CHECKING:
     from collections.abc import Callable

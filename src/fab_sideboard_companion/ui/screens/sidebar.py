@@ -1,15 +1,22 @@
 """The sidebar: the one import entry point, the saved decks, settings."""
 
+from typing import TYPE_CHECKING
+
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.enums import Pitch, PitchDisplay
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
-from fab_sideboard_companion.ui import icons, services, state
+from fab_sideboard_companion.services.views.models import format_title
+from fab_sideboard_companion.ui import icons, state
 from fab_sideboard_companion.ui.screens.common import label
 from fab_sideboard_companion.ui.state import Flash, Page
+
+if TYPE_CHECKING:
+    from fab_sideboard_companion.services.views.models import DeckSummary
 
 PITCH_RADIO = "pitch_radio"
 PITCH_CHOICES = {
@@ -35,6 +42,19 @@ _PITCH_WARN_COLORS = tuple(
 
 _LIST_HEIGHT = 320
 _ROWS_BEFORE_SCROLL = 5
+
+
+def deck_caption(deck: DeckSummary) -> str:
+    """Return "Hero · Format", "modified <time>" and a pending review, as lines.
+
+    The caller passes it whole through ``label`` (as it always has), which also
+    escapes the badge code: it shows as text (owner decision: kept as is).
+    """
+    pending = "  \n:orange-badge[review pending]" if deck.review_pending else ""
+    return (
+        f"{deck.hero} · {format_title(deck.format)}  \nmodified {deck.modified}"
+        f"{pending}"
+    )
 
 
 def _start_import() -> None:
@@ -96,7 +116,7 @@ def draw() -> None:
                     "Open a deck",
                     options=ids,
                     format_func=lambda deck_id: label(names[deck_id]),
-                    captions=[label(deck.caption) for deck in decks],
+                    captions=[label(deck_caption(deck)) for deck in decks],
                     key=state.DECK_RADIO,
                     on_change=_open_picked,
                 )

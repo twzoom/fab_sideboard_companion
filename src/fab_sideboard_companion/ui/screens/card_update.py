@@ -4,15 +4,17 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fab_sideboard_companion.ui import card_update_views, services, state
-from fab_sideboard_companion.ui.card_update_views import FetchStatus
+from fab_sideboard_companion import services
+from fab_sideboard_companion.services.views import card_update_views
+from fab_sideboard_companion.services.views.card_update_views import FetchStatus
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.screens.common import label, plain
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
     from streamlit.delta_generator import DeltaGenerator
 
-    from fab_sideboard_companion.ui.card_update_views import CappedList
+    from fab_sideboard_companion.services.views.card_update_views import CappedList
 
 RUNNING_TEXT = (
     "Updating the card data: downloading the card vault data and the legality "
@@ -55,9 +57,23 @@ def announce() -> None:
     version = state.take_card_updated()
     quiet = services.take_quiet_card_update()
     if quiet is not None:
-        state.flash(Flash.FADING, quiet)
+        state.flash(Flash.FADING, toast_md(quiet))
     elif version is not None and services.pending_card_update() is None:
-        state.flash(Flash.FADING, card_update_views.updated_message(version))
+        state.flash(Flash.FADING, updated_md(version))
+
+
+def updated_md(version: str) -> str:
+    """Return the note of an update that left no summary, escaped."""
+    return plain(card_update_views.updated_message(version))
+
+
+def toast_md(lines: tuple[str, str, str]) -> str:
+    """Return the fading toast's lines as escaped Markdown, the heading bold.
+
+    Streamlit cuts a toast after three lines (``card_update_views.fading_lines``).
+    """
+    heading, *rest = lines
+    return "  \n".join((f"**{plain(heading)}**", *(plain(line) for line in rest)))
 
 
 def _bullets(lines: CappedList) -> None:

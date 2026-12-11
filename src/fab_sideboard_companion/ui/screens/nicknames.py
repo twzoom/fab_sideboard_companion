@@ -9,14 +9,15 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.hero_names import NicknameError
-from fab_sideboard_companion.ui import services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.markup import line_label
 from fab_sideboard_companion.ui.screens.common import label, plain
 from fab_sideboard_companion.ui.state import Flash
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.ui.nickname_views import NicknameRow
+    from fab_sideboard_companion.services.views.nickname_views import NicknameRow
 
 ADD_HERO = "nick_add_hero"
 ADD_NAME = "nick_add_name"

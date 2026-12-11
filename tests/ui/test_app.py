@@ -13,15 +13,17 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards import database, overrides
 from fab_sideboard_companion.cards.database import CardDataMissingError
+from fab_sideboard_companion.services import review_db
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
     resolve_db_path,
     upgrade_database,
 )
-from fab_sideboard_companion.ui import icons, review_db, services, state
+from fab_sideboard_companion.ui import icons, state
 from fab_sideboard_companion.ui.screens.startup import COPY_DB_BANNER, TEST_DB_BANNER
 from tests.factories import write_pre_living_legend_data
 from tests.ui.app_helpers import paste, start

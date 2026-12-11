@@ -13,13 +13,15 @@ from typing import TYPE_CHECKING
 
 import streamlit as st
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.enums import FlagLevel, MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.matchup import MAX_VARIANT_NAME_LENGTH
 from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.services.views import matchup_views as mv
+from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
-from fab_sideboard_companion.ui import matchup_views as mv
-from fab_sideboard_companion.ui import rule_views, services, state
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.icons import svg
 from fab_sideboard_companion.ui.screens import new_cards, rules, suggestions, variants
 from fab_sideboard_companion.ui.screens.common import (
@@ -38,7 +40,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.ui.models import ZoneList
+    from fab_sideboard_companion.services.views.models import ZoneList
 
 _FLAG_COLUMNS = [4, 1]
 _LEVEL_KINDS = {
@@ -428,9 +430,7 @@ def _rule_delete_dialog(deck_id: int, row: mv.MatchupRuleRow) -> None:
         except RuleNotFoundError, DeckNotFoundError:
             _cancel_delete_rule()
             st.rerun()
-        st.write(
-            rule_views.hero_impact_text(impact.pairs, impact.on_in, impact.opponent)
-        )
+        st.write(impact_md(impact))
         delete_col, cancel_col, _ = st.columns([1, 1, 1])
         dialog_button(
             delete_col,
@@ -559,6 +559,13 @@ def _title(view: mv.MatchupPageView) -> None:
     st.title(label(view.title))
     if view.full_name is not None:
         st.caption(label(view.full_name))
+
+
+def impact_md(impact: services.DeleteImpact) -> str:
+    """Return the delete dialog's sentence for a hero rule, escaped."""
+    return label(
+        rule_views.hero_impact_text(impact.pairs, impact.on_in, impact.opponent)
+    )
 
 
 def _plan_buttons(view: mv.MatchupPageView) -> None:

@@ -5,12 +5,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session, resolve_db_path
-from fab_sideboard_companion.ui import services, state, views
+from fab_sideboard_companion.ui import state
 from tests.ui.app_helpers import (
     BRAVO,
     FABRARY,
@@ -58,7 +60,7 @@ def test_choice_preselects_link_match(
     assert box.value == newer
     now = datetime.now(UTC)  # local time zone: the shown time depends on it
     when = [
-        views.format_modified(datetime(2026, 2, d, 12, tzinfo=UTC), now=now)
+        deck_views.format_modified(datetime(2026, 2, d, 12, tzinfo=UTC), now=now)
         for d in (5, 1)
     ]
     assert box.options[:2] == [

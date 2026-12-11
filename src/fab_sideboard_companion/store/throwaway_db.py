@@ -8,8 +8,7 @@ killed runs are cleaned up safely when the next one starts.
 **Once per process, whatever gets re-imported.** Streamlit's source watcher
 evicts changed app modules from ``sys.modules`` (every watched module, and all
 ``fab_sideboard_companion.*`` children when the package is on ``PYTHONPATH``),
-so module state would be reset by a re-import, and ``st.cache_resource`` is
-reset by the app's "Clear cache". The state therefore lives in a plain
+so module state would be reset by a re-import. The state therefore lives in a plain
 ``SimpleNamespace`` stored on the ``sys`` module (``STATE_NAME``): ``sys`` is
 never re-imported, and only stdlib types are kept there, so a re-imported copy
 of this module finds and uses the same state.
@@ -56,7 +55,7 @@ STATE_NAME = "_fab_sideboard_companion_throwaway_db"
 
 _DB_FILES = re.compile(re.escape(DB_NAME) + rf"(?:-journal|-wal|-shm|{BACKUP_SUFFIX})?")
 """The database's own files: itself, SQLite's journals, ``upgrade_database``
-backups (an upgrade after "Clear cache" can make one)."""
+backups (an upgrade can make one)."""
 GRACE_SECONDS = 60
 """A leftover folder younger than this is kept: it may be a starting run's
 new folder, not locked yet (two ``--test-db`` starts at the same moment)."""

@@ -7,6 +7,7 @@ errors and leaves the next screen and its message in the session state.
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion import services
 from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
@@ -15,7 +16,8 @@ from fab_sideboard_companion.changes.sync_stage import (
 )
 from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice
 from fab_sideboard_companion.importers import ImportFailedError, ParsedExports
-from fab_sideboard_companion.ui import services, state, views
+from fab_sideboard_companion.services.views import deck_views
+from fab_sideboard_companion.ui import state
 from fab_sideboard_companion.ui.state import Flash, Page
 
 if TYPE_CHECKING:
@@ -25,8 +27,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.sync_target import SyncTarget
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
-    from fab_sideboard_companion.ui.import_box import ImportItem
-    from fab_sideboard_companion.ui.models import (
+    from fab_sideboard_companion.services.import_box import ImportItem
+    from fab_sideboard_companion.services.views.models import (
         Confirmed,
         LoadoutAnswer,
     )
@@ -243,7 +245,7 @@ def _held_text(
 
 def _matchups_text(result: Confirmed, held: str | None) -> str | None:
     if result.matchups is not None:
-        return views.matchups_message(result.matchups)
+        return deck_views.matchups_message(result.matchups)
     return held
 
 

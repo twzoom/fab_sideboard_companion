@@ -64,7 +64,6 @@ from fab_sideboard_companion.store.repo import (
     get_pdf_layout,
     get_pitch_display,
     get_pitch_warning,
-    get_print_needs_attention,
     get_show_unreleased,
     latest_version,
     latest_version_id,
@@ -85,7 +84,6 @@ from fab_sideboard_companion.store.repo import (
     set_pdf_split_mode,
     set_pitch_display,
     set_pitch_warning,
-    set_print_needs_attention,
     set_show_unreleased,
     set_turn_order_default,
     update_deck,
@@ -830,30 +828,6 @@ def test_delete_pdf_layout(session: Session) -> None:
     delete_pdf_layout(session)
     session.commit()
     assert get_pdf_layout(session) is None
-
-
-def test_print_needs_attention_defaults_on(session: Session) -> None:
-    assert get_print_needs_attention(session) is True
-
-
-def test_print_needs_attention_round_trip(session: Session) -> None:
-    for on in (False, True):
-        set_print_needs_attention(session, on=on)
-        session.commit()
-        assert get_print_needs_attention(session) is on
-    row = session.exec(select(AppSetting)).one()
-    assert (row.name, row.value) == ("pdf_needs_attention", "true")
-    with pytest.raises(TypeError, match="bool"):
-        set_print_needs_attention(session, on=cast("bool", "false"))
-
-
-def test_print_needs_attention_unknown_value_reads_on(
-    session: Session, caplog: pytest.LogCaptureFixture
-) -> None:
-    session.add(AppSetting(name="pdf_needs_attention", value="maybe"))
-    session.flush()
-    assert get_print_needs_attention(session) is True
-    assert "maybe" in caplog.text
 
 
 def test_pitch_warning_default(session: Session) -> None:

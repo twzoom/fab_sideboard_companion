@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.domain.enums import PitchDisplay, TurnOrder
+from fab_sideboard_companion.domain.enums import TurnOrder
 from fab_sideboard_companion.pdf.render import render_html
 from fab_sideboard_companion.pdf.settings import (
     PageSize,
+    PdfPitch,
     PdfSettings,
     SheetField,
 )
@@ -93,7 +94,12 @@ def test_html_snapshot(snapshot: SnapshotAssertion) -> None:
 
 
 def test_html_snapshot_dots(snapshot: SnapshotAssertion) -> None:
-    settings = DEFAULTS.model_copy(update={"pitch_display": PitchDisplay.DOTS})
+    settings = DEFAULTS.model_copy(update={"pitch": PdfPitch.DOTS})
+    assert render_html(SHEETS, settings, INFO) == snapshot
+
+
+def test_html_snapshot_number(snapshot: SnapshotAssertion) -> None:
+    settings = DEFAULTS.model_copy(update={"pitch": PdfPitch.NUMBER})
     assert render_html(SHEETS, settings, INFO) == snapshot
 
 
@@ -157,28 +163,28 @@ def test_icons_follow_equipment_labels() -> None:
 @pytest.mark.parametrize(
     ("display", "start"),
     [
-        (PitchDisplay.TEXT, 'Remembrance <span class="tail">(blue)<svg '),
+        (PdfPitch.TEXT, 'Remembrance <span class="tail">(blue)<svg '),
         (
-            PitchDisplay.DOTS,
+            PdfPitch.DOTS,
             'Remembrance <span class="tail">'
             + '<span class="dot pitch-3"></span>' * 3
             + "<svg ",
         ),
     ],
 )
-def test_icon_follows_pitch(display: PitchDisplay, start: str) -> None:
-    settings = DEFAULTS.model_copy(update={"pitch_display": display})
+def test_icon_follows_pitch(display: PdfPitch, start: str) -> None:
+    settings = DEFAULTS.model_copy(update={"pitch": display})
     html = _html(
         replace(BLANK, cards_in=(SheetLine(2, BLUE, "arms"),)), settings=settings
     )
     assert start in html
 
 
-@pytest.mark.parametrize("display", list(PitchDisplay))
+@pytest.mark.parametrize("display", list(PdfPitch))
 @pytest.mark.parametrize("pitched", [RED, ROBE])
-def test_equipment_names_escaped(display: PitchDisplay, pitched: CardKey) -> None:
+def test_equipment_names_escaped(display: PdfPitch, pitched: CardKey) -> None:
     key = replace(pitched, name="<b>A <i>&B</i>")
-    settings = DEFAULTS.model_copy(update={"pitch_display": display})
+    settings = DEFAULTS.model_copy(update={"pitch": display})
     for icon in ("chest", ""):
         body = _body(
             _html(
@@ -210,8 +216,8 @@ def test_html_escapes_names_and_notes() -> None:
         note=text,
     )
     info = replace(INFO, deck_name=text, hero=text)
-    for display in PitchDisplay:
-        settings = DEFAULTS.model_copy(update={"pitch_display": display})
+    for display in PdfPitch:
+        settings = DEFAULTS.model_copy(update={"pitch": display})
         html = render_html([one], settings, info)
         assert "<b>" not in html
         # Deck name, footer hero, hero heading, card name and note.

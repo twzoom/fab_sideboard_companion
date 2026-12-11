@@ -12,14 +12,18 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.domain.tag_stats import (
     is_offered_stat,
     is_role_stat,
     is_total_stat,
     stat_label,
 )
-from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
+from fab_sideboard_companion.pdf.settings import (
+    PageSize,
+    PdfPitch,
+    PdfSettings,
+    SheetField,
+)
 from fab_sideboard_companion.services.views import tag_views
 
 if TYPE_CHECKING:
@@ -28,6 +32,11 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.tags import DeckTags
 
 PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
+PITCH_LABELS = {
+    PdfPitch.TEXT: "Words: (red)",
+    PdfPitch.DOTS: "Small dots: one to four",
+    PdfPitch.NUMBER: "One dot with the number",
+}
 FIELD_LABELS = {
     SheetField.TURN_ORDER: "Turn order",
     SheetField.DECK_SIZE: "Deck size",
@@ -126,16 +135,6 @@ def count_text(view: ExportView) -> str:
     if view.needs_attention:
         counted += f" ({view.needs_attention} Needs attention)"
     return f"{counted}. Not started heroes are left out."
-
-
-def app_settings_text(settings: PdfSettings) -> str:
-    """Return the line naming the app settings the PDF follows."""
-    pitch = "colored dots" if settings.pitch_display is PitchDisplay.DOTS else "words"
-    marker = "on" if settings.needs_attention else "off"
-    return (
-        f"Pitch: {pitch} · NEEDS ATTENTION marker: {marker}. "
-        "Change these under Settings in the sidebar."
-    )
 
 
 def _option_text(option: tag_views.RankingOption) -> str:

@@ -22,11 +22,11 @@ from typing import TYPE_CHECKING
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup
 
-from fab_sideboard_companion.domain.enums import DOT_COLORS, PitchDisplay, TurnOrder
+from fab_sideboard_companion.domain.enums import DOT_COLORS, TurnOrder
 from fab_sideboard_companion.domain.icons import ICONS, UNKNOWN, VIEW_BOX
 from fab_sideboard_companion.domain.loadout_totals import Amount
 from fab_sideboard_companion.pdf.native import configure_weasyprint
-from fab_sideboard_companion.pdf.settings import SheetField
+from fab_sideboard_companion.pdf.settings import PdfPitch, SheetField
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -55,6 +55,7 @@ _ICON = Markup(
     '<svg class="icon" viewBox="{}" fill="currentColor"><path d="{}"/></svg>'
 )
 _DOT = Markup('<span class="dot pitch-{}"></span>')
+_NUMBER_DOT = Markup('<span class="dot number pitch-{0}">{0}</span>')
 
 _ENVIRONMENT = Environment(
     loader=PackageLoader("fab_sideboard_companion.pdf", "templates"),
@@ -109,21 +110,23 @@ class _Block:
     marker: str = ""
 
 
-def _label(key: CardKey, display: PitchDisplay) -> tuple[str, str]:
-    """Return the card's name with its pitch as words or dots, in two parts.
+def _label(key: CardKey, display: PdfPitch) -> tuple[str, str]:
+    """Return the card's name with its pitch as words, dots or a number.
 
-    The second part is the dots (``Markup``), else the last word. Neither is
-    escaped: the template does that.
+    The second part is the dots or the numbered dot (``Markup``), else the last
+    word. Neither is escaped: the template does that.
     """
     # A white (pitchless) card has no pitch text and no dots.
-    if display is PitchDisplay.TEXT or key.pitch not in DOT_COLORS:
+    if display is PdfPitch.TEXT or key.pitch not in DOT_COLORS:
         head, space, tail = str(key).rpartition(" ")
         return head + space, tail
+    if display is PdfPitch.NUMBER:
+        return f"{key.name} ", _NUMBER_DOT.format(key.pitch.value)
     dots = Markup().join([_DOT.format(key.pitch.value)] * key.pitch.value)
     return f"{key.name} ", dots
 
 
-def _line(sign: str, line: SheetLine, display: PitchDisplay) -> _Line:
+def _line(sign: str, line: SheetLine, display: PdfPitch) -> _Line:
     """Return the printed line of one change, signed and counted."""
     head, tail = _label(line.key, display)
     if not line.icon:
@@ -145,7 +148,7 @@ def _lines(
         shown += equipment
     if SheetField.CARDS in settings.fields:
         shown += cards
-    return tuple(_line(sign, line, settings.pitch_display) for line in shown)
+    return tuple(_line(sign, line, settings.pitch) for line in shown)
 
 
 def _stats_text(stats: Iterable[TagStat]) -> str:

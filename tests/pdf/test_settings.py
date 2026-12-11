@@ -6,9 +6,9 @@ import logging
 import pytest
 from pydantic import ValidationError
 
-from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.pdf.settings import (
     PageSize,
+    PdfPitch,
     PdfSettings,
     SheetField,
     load_layout,
@@ -57,7 +57,7 @@ def test_defaults() -> None:
     assert (found.columns, found.margin_mm) == (3, 10)
     assert found.page_size is PageSize.LETTER
     assert found.fields == frozenset(SheetField)
-    assert found.pitch_display is PitchDisplay.TEXT
+    assert found.pitch is PdfPitch.TEXT
     assert found.needs_attention
     assert found.footer
 
@@ -69,7 +69,7 @@ def changed_settings() -> PdfSettings:
         margin_mm=2.5,
         page_size=PageSize.A4,
         fields=frozenset({SheetField.NOTE, SheetField.CARDS}),
-        pitch_display=PitchDisplay.DOTS,
+        pitch=PdfPitch.DOTS,
         needs_attention=False,
         footer=False,
     )
@@ -82,17 +82,13 @@ def changed_settings() -> PdfSettings:
 )
 def test_layout_json_round_trip(original: PdfSettings) -> None:
     text = original.layout_json()
-    found = PdfSettings.from_layout_json(
-        text,
-        pitch_display=original.pitch_display,
-        needs_attention=original.needs_attention,
-    )
+    found = PdfSettings.from_layout_json(text)
     assert found == original
     assert found.layout_json() == text
     assert json.loads(text)["fields"] == sorted(original.fields)
 
 
-def test_layout_json_leaves_out_page_and_app_values() -> None:
+def test_layout_json_holds_every_setting() -> None:
     assert set(json.loads(changed_settings().layout_json())) == {
         "font_pt",
         "columns",
@@ -100,6 +96,8 @@ def test_layout_json_leaves_out_page_and_app_values() -> None:
         "page_size",
         "fields",
         "footer",
+        "pitch",
+        "needs_attention",
     }
 
 
@@ -125,73 +123,69 @@ INVALID_LAYOUTS = {
     "not JSON": "not json",
     "array": "[1]",
     "string": '"x"',
-    "pitch display key": layout_text(pitch_display="dots"),
-    "marker key": layout_text(needs_attention=False),
+    "bad pitch": layout_text(pitch="blobs"),
+    "old pitch key": layout_text(pitch_display="dots"),
 }
 
 
 @pytest.mark.parametrize("text", INVALID_LAYOUTS.values(), ids=INVALID_LAYOUTS)
 def test_from_layout_json_rejects_invalid(text: str) -> None:
     with pytest.raises(ValidationError):
-        PdfSettings.from_layout_json(
-            text,
-            pitch_display=PitchDisplay.TEXT,
-            needs_attention=True,
-        )
+        PdfSettings.from_layout_json(text)
 
 
 def test_legacy_layout_loads() -> None:
     """A layout saved with a base and a minimum size prints at the base size."""
     text = legacy_text(base_font_pt=10.5, min_font_pt=6, columns=2)
-    found = load_layout(text, pitch_display=PitchDisplay.TEXT, needs_attention=True)
+    found = load_layout(text)
     assert found == PdfSettings.defaults().model_copy(
         update={"font_pt": 10.5, "columns": 2}
     )
     assert "base_font_pt" not in found.layout_json()
 
 
+def test_legacy_layout_without_pitch() -> None:
+    """A legacy layout (base size, no pitch or marker) gets their defaults."""
+    text = legacy_text(base_font_pt=9, min_font_pt=6)
+    found = load_layout(text)
+    assert found.pitch is PdfPitch.TEXT
+    assert found.needs_attention
+    assert found.font_pt == 9
+
+
+def test_layout_without_pitch_loads() -> None:
+    """A layout saved before pitch and marker were print settings still loads."""
+    text = layout_text(columns=2)
+    saved = json.loads(text)
+    del saved["pitch"], saved["needs_attention"]
+    found = load_layout(json.dumps(saved))
+    assert found.columns == 2
+    assert found.pitch is PdfPitch.TEXT
+    assert found.needs_attention
+
+
 def test_load_layout_half_legacy_logs_and_gives_defaults(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        found = load_layout(
-            legacy_text(base_font_pt=10.5, columns=2),
-            pitch_display=PitchDisplay.TEXT,
-            needs_attention=True,
-        )
+        found = load_layout(legacy_text(base_font_pt=10.5, columns=2))
     assert found == PdfSettings.defaults()
     assert "Invalid saved PDF layout" in caplog.text
 
 
 def test_load_layout_none_gives_defaults() -> None:
-    found = load_layout(
-        None,
-        pitch_display=PitchDisplay.DOTS,
-        needs_attention=False,
-    )
-    assert found.layout_json() == PdfSettings.defaults().layout_json()
-    assert found.pitch_display is PitchDisplay.DOTS
-    assert not found.needs_attention
+    assert load_layout(None) == PdfSettings.defaults()
 
 
 def test_load_layout_reads_saved_text() -> None:
     saved = changed_settings()
-    found = load_layout(
-        saved.layout_json(),
-        pitch_display=PitchDisplay.DOTS,
-        needs_attention=False,
-    )
-    assert found == saved
+    assert load_layout(saved.layout_json()) == saved
 
 
 def test_load_layout_invalid_logs_and_gives_defaults(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING):
-        found = load_layout(
-            "[1]",
-            pitch_display=PitchDisplay.TEXT,
-            needs_attention=True,
-        )
+        found = load_layout("[1]")
     assert found == PdfSettings.defaults()
     assert "Invalid saved PDF layout" in caplog.text

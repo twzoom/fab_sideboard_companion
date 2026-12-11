@@ -16,7 +16,12 @@ from fab_sideboard_companion.domain.pitch_warning import (
     PitchWarningSettings,
 )
 from fab_sideboard_companion.pdf.render import SheetPdf
-from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings, SheetField
+from fab_sideboard_companion.pdf.settings import (
+    PageSize,
+    PdfPitch,
+    PdfSettings,
+    SheetField,
+)
 from fab_sideboard_companion.services.views import export_views, matchup_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
@@ -118,18 +123,12 @@ def test_export_button_disabled_without_matchups(
     assert button.help == "Create a matchup first."
 
 
-def test_export_page_shows_count_and_app_settings(
-    clean_app: None, clean_db: CardDatabase
-) -> None:
+def test_export_page_shows_count(clean_app: None, clean_db: CardDatabase) -> None:
     app = open_export(export_deck(clean_db))
     captions = [c.value for c in app.main.caption]
     assert (
         "2 matchups print (1 Needs attention). Not started heroes are left out."
         in captions
-    )
-    assert (
-        "Pitch: words · NEEDS ATTENTION marker: on. Change these under Settings "
-        "in the sidebar." in captions
     )
     assert app.radio(key="pdf_page_size").options == ["Letter", "A4"]
     assert app.toggle(key="pdf_footer").value is True
@@ -422,17 +421,20 @@ def test_export_page_without_open_deck_falls_back(
     assert "pdf_back" not in {b.key for b in app.main.button}
 
 
-def test_needs_attention_switch_saved(clean_app: None, clean_db: CardDatabase) -> None:
+def test_pitch_and_marker_saved(clean_app: None, clean_db: CardDatabase) -> None:
     deck_id = export_deck(clean_db)
-    app = open_deck(deck_id)
-    toggle = app.sidebar.toggle(key="needs_attention_toggle")
-    assert toggle.label == "Print NEEDS ATTENTION on the PDF"
-    assert toggle.value is True
-    toggle.set_value(False).run()
+    app = open_export(deck_id)
+    assert app.radio(key="pdf_pitch").value is PdfPitch.TEXT
+    assert app.toggle(key="pdf_attention").value is True
+    app.radio(key="pdf_pitch").set_value(PdfPitch.NUMBER).run()
+    app.toggle(key="pdf_attention").set_value(False).run()
     assert not app.exception, app.exception
+    saved = services.pdf_settings()
+    assert saved.pitch is PdfPitch.NUMBER
+    assert saved.needs_attention is False
     again = open_export(deck_id)
-    assert again.sidebar.toggle(key="needs_attention_toggle").value is False
-    assert any("NEEDS ATTENTION marker: off" in c.value for c in again.main.caption)
+    assert again.radio(key="pdf_pitch").value is PdfPitch.NUMBER
+    assert again.toggle(key="pdf_attention").value is False
 
 
 PITCH_WARN_COLOR_KEYS = ("red", "yellow", "blue")

@@ -372,19 +372,6 @@ def set_pitch_display(display: PitchDisplay) -> None:
         session.commit()
 
 
-def print_needs_attention() -> bool:
-    """Return whether the PDF prints NEEDS ATTENTION (app-wide, stored)."""
-    with _session() as session:
-        return repo.get_print_needs_attention(session)
-
-
-def set_print_needs_attention(*, on: bool) -> None:
-    """Save whether the PDF prints NEEDS ATTENTION."""
-    with _session() as session:
-        repo.set_print_needs_attention(session, on=on)
-        session.commit()
-
-
 def pitch_warning() -> PitchWarningSettings:
     """Return the app-wide pitch warning settings (stored in the database)."""
     with _session() as session:
@@ -454,38 +441,24 @@ def set_show_unreleased(*, on: bool) -> None:
 
 
 def _pdf_settings(session: Session) -> PdfSettings:
-    return load_layout(
-        repo.get_pdf_layout(session),
-        pitch_display=repo.get_pitch_display(session),
-        needs_attention=repo.get_print_needs_attention(session),
-    )
+    return load_layout(repo.get_pdf_layout(session))
 
 
 def pdf_settings() -> PdfSettings:
-    """Return the PDF settings.
-
-    The saved layout (the defaults when none is saved or it is invalid), with
-    the app's pitch display and NEEDS ATTENTION switch.
-    """
+    """Return the saved PDF settings, the defaults when none is saved or invalid."""
     with _session() as session:
         return _pdf_settings(session)
 
 
 def save_pdf_settings(settings: PdfSettings) -> None:
-    """Save the layout of ``settings``.
-
-    The pitch display and NEEDS ATTENTION values are app settings: not saved.
-    """
+    """Save the layout of ``settings`` (every field)."""
     with _session() as session:
         repo.set_pdf_layout(session, settings.layout_json())
         session.commit()
 
 
 def reset_pdf_settings() -> PdfSettings:
-    """Forget the saved layout; return the defaults.
-
-    They carry the app's pitch display and NEEDS ATTENTION switch.
-    """
+    """Forget the saved layout; return the defaults."""
     with _session() as session:
         repo.delete_pdf_layout(session)
         settings = _pdf_settings(session)

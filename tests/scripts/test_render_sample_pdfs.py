@@ -53,7 +53,7 @@ def test_missing_card_data_names_the_fetch_script(
 
 
 @pytest.mark.slow
-def test_main_renders_both_pitch_displays(
+def test_main_renders_every_pitch_style(
     pinned_card_db: CardDatabase,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
@@ -76,7 +76,7 @@ def test_main_renders_both_pitch_displays(
         ),
         dt.datetime.now().astimezone().date(),
     )
-    for name in ("words.pdf", "dots.pdf"):
+    for name in ("words.pdf", "dots.pdf", "number.pdf"):
         assert name in report
         data = (tmp_path / name).read_bytes()
         with pdfplumber.open(io.BytesIO(data)) as document:

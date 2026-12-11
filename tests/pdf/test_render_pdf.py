@@ -9,12 +9,12 @@ from dataclasses import replace
 import pdfplumber
 import pytest
 
-from fab_sideboard_companion.domain.enums import DOT_COLORS, Pitch, PitchDisplay
+from fab_sideboard_companion.domain.enums import DOT_COLORS, Pitch
 from fab_sideboard_companion.pdf.render import (
     long_matchups,
     render_html,
 )
-from fab_sideboard_companion.pdf.settings import PageSize, PdfSettings
+from fab_sideboard_companion.pdf.settings import PageSize, PdfPitch, PdfSettings
 from fab_sideboard_companion.pdf.sheet import MatchupSheet, SheetLine, TagStat
 from tests.pdf.pdf_checks import (
     TOLERANCE,
@@ -340,7 +340,7 @@ def _rgb(color: str) -> tuple[float, ...]:
 
 def test_dots_render() -> None:
     keys = (RED, YELLOW, BLUE, PURPLE)
-    settings = PINNED.model_copy(update={"pitch_display": PitchDisplay.DOTS})
+    settings = PINNED.model_copy(update={"pitch": PdfPitch.DOTS})
     data = _render(
         [replace(BLANK, cards_in=tuple(SheetLine(1, k, "") for k in keys))], settings
     )
@@ -361,6 +361,27 @@ def test_dots_render() -> None:
         name = next(w for w in words if w.text.endswith(key.name.split()[-1]))
         for top, bottom in dots:
             assert name.top < (top + bottom) / 2 < name.bottom, key
+
+
+def test_pitch_styles() -> None:
+    """The number style is one dot per card with its pitch number in it."""
+    keys = (RED, YELLOW, BLUE, PURPLE)
+    settings = PINNED.model_copy(update={"pitch": PdfPitch.NUMBER})
+    data = _render(
+        [replace(BLANK, cards_in=tuple(SheetLine(1, k, "") for k in keys))], settings
+    )
+    text = _page_texts(data)[0]
+    for pitch in Pitch:
+        assert f"({pitch.name.lower()})" not in text
+    fills = _fills(data)
+    for key in keys:
+        expected = _rgb(DOT_COLORS[key.pitch])
+        dots = [c for c, _, _ in fills if c == pytest.approx(expected, abs=0.01)]
+        assert len(dots) == 1, key
+    # Each number is printed in its dot (a "1" is also in the lines' counts).
+    numbers = [w.text for w in read_pages(data)[0].words if w.text.isdigit()]
+    assert [numbers.count(n) for n in ("2", "3", "4")] == [1, 1, 1]
+    assert "1" in numbers
 
 
 def test_icons_render() -> None:
@@ -422,7 +443,7 @@ def _painted(html: str) -> bytes:
     return render_pdf(painted)[0]
 
 
-def _icon_is_beside_its_tail(data: bytes, display: PitchDisplay) -> bool:
+def _icon_is_beside_its_tail(data: bytes, display: PdfPitch) -> bool:
     """Whether the one icon on the page shares a line with the label's end."""
     with pdfplumber.open(io.BytesIO(data)) as document:
         page = document.pages[0]
@@ -435,7 +456,7 @@ def _icon_is_beside_its_tail(data: bytes, display: PitchDisplay) -> bool:
         ]
         assert icon
         middle = (min(c["top"] for c in icon) + max(c["bottom"] for c in icon)) / 2
-        if display is PitchDisplay.DOTS:
+        if display is not PdfPitch.TEXT:
             color = _rgb(DOT_COLORS[Pitch.RED])
             tail = next(
                 (shape["top"], shape["bottom"])
@@ -451,9 +472,9 @@ def _icon_is_beside_its_tail(data: bytes, display: PitchDisplay) -> bool:
     return tail[0] - reach < middle < tail[1] + reach
 
 
-@pytest.mark.parametrize("display", list(PitchDisplay))
-def test_icon_never_wraps_alone(display: PitchDisplay) -> None:
-    settings = PINNED.model_copy(update={"pitch_display": display})
+@pytest.mark.parametrize("display", list(PdfPitch))
+def test_icon_never_wraps_alone(display: PdfPitch) -> None:
+    settings = PINNED.model_copy(update={"pitch": display})
     unguarded = 0
     # Narrow letters move the end of the line past the edge in small steps.
     for extra in range(1, 60):

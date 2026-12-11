@@ -10,7 +10,7 @@ from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.hero_names import HeroNamer
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf, load_weasyprint
+from fab_sideboard_companion.pdf.render import PrintInfo, load_weasyprint, make_pdf
 from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
@@ -120,7 +120,7 @@ def check_pdf_libraries() -> None:
 
     """
     # Only the library load is guarded: other OSErrors are not about Pango.
-    # Tests patch ``load_weasyprint`` and ``fit_pdf`` in this module.
+    # Tests patch ``load_weasyprint`` and ``make_pdf`` in this module.
     try:
         load_weasyprint()
     except OSError as error:
@@ -128,7 +128,7 @@ def check_pdf_libraries() -> None:
 
 
 def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult:
-    """Resolve the deck's matchups afresh and return their fitted PDF.
+    """Resolve the deck's matchups afresh and return their PDF.
 
     Raises:
         ValueError: nothing prints, or the deck can't be printed now (the
@@ -150,9 +150,9 @@ def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult
     if not found.sheets:
         raise ValueError(export_views.NOTHING_TO_PRINT)
     check_pdf_libraries()
-    fitted = fit_pdf(found.sheets, settings, info)
+    made = make_pdf(found.sheets, settings, info)
     return export_views.ExportResult(
-        pdf=fitted.pdf,
+        pdf=made.pdf,
         file_name=export_views.file_name(info.deck_name),
     )
 

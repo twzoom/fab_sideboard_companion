@@ -57,7 +57,7 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.engine.validate import LEGALITY_CODES
 from fab_sideboard_companion.importers import parse_exports
-from fab_sideboard_companion.pdf.render import PrintInfo, fit_pdf
+from fab_sideboard_companion.pdf.render import PrintInfo, make_pdf
 from fab_sideboard_companion.pdf.settings import PdfSettings
 from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.store import plans, repo
@@ -446,10 +446,12 @@ def render_samples(out: Path, cards: CardDatabase) -> None:
         settings = PdfSettings.defaults().model_copy(
             update={"pitch_display": pitch_display}
         )
-        fit = fit_pdf(sheets, settings, info)
+        made = make_pdf(sheets, settings, info)
         target = out / f"{name}.pdf"
-        target.write_bytes(fit.pdf)
-        sys.stdout.write(f"{target}: {fit.page_count} page(s) at {fit.font_pt:g} pt\n")
+        target.write_bytes(made.pdf)
+        sys.stdout.write(
+            f"{target}: {made.page_count} page(s) at {settings.font_pt:g} pt\n"
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:

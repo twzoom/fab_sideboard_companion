@@ -14,7 +14,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
 )
-from fab_sideboard_companion.pdf.render import FittedPdf, PrintInfo
+from fab_sideboard_companion.pdf.render import PrintInfo, SheetPdf
 from fab_sideboard_companion.pdf.settings import PdfSettings
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
@@ -142,12 +142,12 @@ def test_sage_export_view_counts(
     assert services.export_view(deck_id) == export_views.ExportView("Young", 1)
     printed: list[tuple[MatchupSheet, ...]] = []
 
-    def fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+    def fake_make(sheets: tuple[MatchupSheet, ...], *_args: object) -> SheetPdf:
         printed.append(sheets)
-        return FittedPdf(b"%PDF fake", 1, 10.0)
+        return SheetPdf(b"%PDF fake", 1)
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", fit)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", fake_make)
     services.export_pdf(deck_id, PdfSettings.defaults())
     assert [[sheet.hero for sheet in sheets] for sheets in printed] == [[KANO_NAME]]
 
@@ -242,14 +242,14 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     services.set_print_needs_attention(on=False)
     calls: list[tuple[list[str], PdfSettings, PrintInfo]] = []
 
-    def fake_fit(
+    def fake_make(
         sheets: tuple[MatchupSheet, ...], settings: PdfSettings, info: PrintInfo
-    ) -> FittedPdf:
+    ) -> SheetPdf:
         calls.append(([sheet.hero for sheet in sheets], settings, info))
-        return FittedPdf(b"%PDF fake", 2, 9)
+        return SheetPdf(b"%PDF fake", 2)
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", fake_fit)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", fake_make)
     monkeypatch.setattr(services.core, "today", lambda: dt.date(2026, 11, 25))
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
@@ -278,14 +278,14 @@ def test_export_pdf_prints_labels(
         session.commit()
     calls: list[tuple[list[str], str]] = []
 
-    def fake_fit(
+    def fake_make(
         sheets: tuple[MatchupSheet, ...], _settings: PdfSettings, info: PrintInfo
-    ) -> FittedPdf:
+    ) -> SheetPdf:
         calls.append(([sheet.hero for sheet in sheets], info.hero))
-        return FittedPdf(b"%PDF fake", 1, 10)
+        return SheetPdf(b"%PDF fake", 1)
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", fake_fit)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", fake_make)
     services.export_pdf(clean_deck, services.pdf_settings())
     assert calls == [(["Dorinthea", "Showman"], "Captain")]
 
@@ -302,12 +302,12 @@ def test_export_pdf_prints_stat_tags(
         session.commit()
     printed: list[tuple[MatchupSheet, ...]] = []
 
-    def fake_fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+    def fake_make(sheets: tuple[MatchupSheet, ...], *_args: object) -> SheetPdf:
         printed.append(sheets)
-        return FittedPdf(b"%PDF fake", 1, 10)
+        return SheetPdf(b"%PDF fake", 1)
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", fake_fit)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", fake_make)
     services.export_pdf(clean_deck, services.pdf_settings())
     ((sheet,),) = printed
     assert [(s.label, s.count, s.percent) for s in sheet.stats] == [
@@ -399,12 +399,12 @@ def test_export_pdf_other_oserror_not_wrapped(
 ) -> None:
     error = OSError("no font")
 
-    def failing(*_args: object) -> FittedPdf:
+    def failing(*_args: object) -> SheetPdf:
         raise error
 
     services.create_matchup(matchup_deck, BRAVO_NAME)
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", failing)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", failing)
     with pytest.raises(OSError, match="no font") as raised:
         services.export_pdf(matchup_deck, PdfSettings.defaults())
     assert raised.value is error
@@ -420,12 +420,12 @@ def test_export_with_a_gone_hero_matchup(
     lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
     printed: list[str] = []
 
-    def fake_fit(sheets: tuple[MatchupSheet, ...], *_args: object) -> FittedPdf:
+    def fake_make(sheets: tuple[MatchupSheet, ...], *_args: object) -> SheetPdf:
         printed.extend(sheet.hero for sheet in sheets)
-        return FittedPdf(b"%PDF fake", 1, 8.75)
+        return SheetPdf(b"%PDF fake", 1)
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
-    monkeypatch.setattr(services.pdf_export, "fit_pdf", fake_fit)
+    monkeypatch.setattr(services.pdf_export, "make_pdf", fake_make)
     view = services.export_view(clean_deck)
     assert view is not None
     assert view.matchups == 2

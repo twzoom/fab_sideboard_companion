@@ -13,8 +13,8 @@ import pdfplumber
 from fab_sideboard_companion.pdf.render import (
     COLUMN_GAP_PX,
     FOOTER_MARGIN_MM,
-    fit_pdf,
     load_weasyprint,
+    make_pdf,
 )
 
 if TYPE_CHECKING:
@@ -49,10 +49,9 @@ def render_sheets(
     font_pt: float | None = None,
 ) -> tuple[bytes, int]:
     """Return the PDF of ``sheets`` at one font size and its page count."""
-    size = settings.base_font_pt if font_pt is None else font_pt
-    pinned = settings.model_copy(update={"base_font_pt": size, "min_font_pt": size})
-    fit = fit_pdf(sheets, pinned, info)
-    return fit.pdf, fit.page_count
+    size = settings.font_pt if font_pt is None else font_pt
+    made = make_pdf(sheets, settings.model_copy(update={"font_pt": size}), info)
+    return made.pdf, made.page_count
 
 
 @dataclass(frozen=True, slots=True)

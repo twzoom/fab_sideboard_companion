@@ -17,8 +17,7 @@ from fab_sideboard_companion.pdf.settings import (
 
 def settings(**changes: object) -> PdfSettings:
     fields: dict[str, object] = {
-        "base_font_pt": 10,
-        "min_font_pt": 7,
+        "font_pt": 10,
         "columns": 2,
         "margin_mm": 10,
     }
@@ -28,12 +27,12 @@ def settings(**changes: object) -> PdfSettings:
 @pytest.mark.parametrize(
     "changes",
     [
-        {"min_font_pt": 11},
         {"columns": 0},
         {"columns": 5},
-        {"min_font_pt": 3.9},
-        {"base_font_pt": 24.5},
-        {"base_font_pt": float("nan")},
+        {"font_pt": 3.9},
+        {"font_pt": 24.5},
+        {"font_pt": float("nan")},
+        {"min_font_pt": 6},
         {"margin_mm": -1},
         {"margin_mm": 31},
     ],
@@ -44,9 +43,9 @@ def test_settings_validation(changes: dict[str, object]) -> None:
 
 
 def test_settings_accepts_limits_and_is_frozen() -> None:
-    low = settings(base_font_pt=4, min_font_pt=4, columns=1, margin_mm=0)
-    assert low.min_font_pt == low.base_font_pt
-    high = settings(base_font_pt=24, columns=4, margin_mm=30)
+    low = settings(font_pt=4, columns=1, margin_mm=0)
+    assert low.font_pt == 4
+    high = settings(font_pt=24, columns=4, margin_mm=30)
     assert high.columns == 4
     with pytest.raises(ValidationError):
         high.columns = 2
@@ -54,7 +53,7 @@ def test_settings_accepts_limits_and_is_frozen() -> None:
 
 def test_defaults() -> None:
     found = PdfSettings.defaults()
-    assert (found.base_font_pt, found.min_font_pt) == (9, 6)
+    assert found.font_pt == 8
     assert (found.columns, found.margin_mm) == (3, 10)
     assert found.page_size is PageSize.LETTER
     assert found.fields == frozenset(SheetField)
@@ -65,8 +64,7 @@ def test_defaults() -> None:
 
 def changed_settings() -> PdfSettings:
     return settings(
-        base_font_pt=8.5,
-        min_font_pt=5,
+        font_pt=8.5,
         columns=4,
         margin_mm=2.5,
         page_size=PageSize.A4,
@@ -96,8 +94,7 @@ def test_layout_json_round_trip(original: PdfSettings) -> None:
 
 def test_layout_json_leaves_out_page_and_app_values() -> None:
     assert set(json.loads(changed_settings().layout_json())) == {
-        "base_font_pt",
-        "min_font_pt",
+        "font_pt",
         "columns",
         "margin_mm",
         "page_size",
@@ -111,9 +108,18 @@ def layout_text(**changes: object) -> str:
     return json.dumps(saved | changes)
 
 
+def legacy_text(**changes: object) -> str:
+    """Return a saved default layout without ``font_pt``, with ``changes``."""
+    saved = json.loads(PdfSettings.defaults().layout_json())
+    del saved["font_pt"]
+    return json.dumps(saved | changes)
+
+
 INVALID_LAYOUTS = {
     "unknown key": layout_text(extra=1),
-    "min above base": layout_text(min_font_pt=10),
+    "font and legacy sizes": layout_text(base_font_pt=9, min_font_pt=6),
+    "only a legacy base": legacy_text(base_font_pt=9),
+    "only a legacy minimum": legacy_text(min_font_pt=6),
     "bad page size": layout_text(page_size="legal"),
     "missing keys": "{}",
     "not JSON": "not json",
@@ -132,6 +138,29 @@ def test_from_layout_json_rejects_invalid(text: str) -> None:
             pitch_display=PitchDisplay.TEXT,
             needs_attention=True,
         )
+
+
+def test_legacy_layout_loads() -> None:
+    """A layout saved with a base and a minimum size prints at the base size."""
+    text = legacy_text(base_font_pt=10.5, min_font_pt=6, columns=2)
+    found = load_layout(text, pitch_display=PitchDisplay.TEXT, needs_attention=True)
+    assert found == PdfSettings.defaults().model_copy(
+        update={"font_pt": 10.5, "columns": 2}
+    )
+    assert "base_font_pt" not in found.layout_json()
+
+
+def test_load_layout_half_legacy_logs_and_gives_defaults(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        found = load_layout(
+            legacy_text(base_font_pt=10.5, columns=2),
+            pitch_display=PitchDisplay.TEXT,
+            needs_attention=True,
+        )
+    assert found == PdfSettings.defaults()
+    assert "Invalid saved PDF layout" in caplog.text
 
 
 def test_load_layout_none_gives_defaults() -> None:

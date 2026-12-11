@@ -1,21 +1,21 @@
-"""Matchup sheets to HTML and PDF (``fit_pdf``).
+"""Matchup sheets to HTML and PDF (``make_pdf``).
 
 ``templates/sheet.html.j2`` holds the layout and its CSS: the matchup blocks
 flow through the page's columns and each is kept together unless it is longer
 than a whole column. Such a long matchup fills the rest of its column and goes
 on in the next (owner decision). WeasyPrint's ``break-inside: avoid`` would
-move it to the next column first, so a first layout (``long_matchups``) finds
-the long ones and only they are rendered without that rule. Only the body text
-has a size in points; everything else but the footer is relative to it, so it
-shrinks with the font. ``fit_pdf`` uses that to print on the fewest pages the
-minimum font size reaches, at the largest size that reaches it. WeasyPrint is
-imported only when something is laid out: importing this module does not load
-Pango.
+move it to the next column first, and it splits an ``avoid`` block only when
+the block is taller than a fresh column: so the first layout keeps every
+matchup together, the matchups it split are the long ones, and only when there
+are any is the page laid out again with just those allowed to split in place.
+The PDF prints at one font size (``PdfSettings.font_pt``, owner decision: no
+shrinking to fit). Only the body text has a size in points; everything else but
+the footer is relative to it. WeasyPrint is imported only when something is
+laid out: importing this module does not load Pango.
 """
 
 import importlib
 import io
-import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -26,7 +26,7 @@ from fab_sideboard_companion.domain.enums import DOT_COLORS, PitchDisplay, TurnO
 from fab_sideboard_companion.domain.icons import ICONS, UNKNOWN, VIEW_BOX
 from fab_sideboard_companion.domain.loadout_totals import Amount
 from fab_sideboard_companion.pdf.native import configure_weasyprint
-from fab_sideboard_companion.pdf.settings import PageSize, SheetField
+from fab_sideboard_companion.pdf.settings import SheetField
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -44,10 +44,6 @@ COLUMN_GAP_PX = 14
 """The space between two columns, in CSS pixels."""
 ICON_MIN_PT = 11
 """Icons are as large as the body text, but never smaller than this."""
-_MM_PER_PX = 25.4 / 96
-_FIT_STEP_PT = 0.25
-"""The grid of the font sizes ``fit_pdf`` tries between base and minimum."""
-_PAGE_SIZES_MM = {PageSize.LETTER: (215.9, 279.4), PageSize.A4: (210, 297)}
 _TEMPLATE = "sheet.html.j2"
 _MINUS = "\N{MINUS SIGN}"
 _TURN_ORDERS = {
@@ -79,12 +75,11 @@ class PrintInfo:
 
 
 @dataclass(frozen=True, slots=True)
-class FittedPdf:
-    """The PDF ``fit_pdf`` made: its bytes, page count and body font size."""
+class SheetPdf:
+    """The PDF ``make_pdf`` made: its bytes and page count."""
 
     pdf: bytes
     page_count: int
-    font_pt: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,35 +188,18 @@ def _bottom_margin_mm(settings: PdfSettings) -> float:
     return settings.margin_mm
 
 
-def _column_size_mm(settings: PdfSettings) -> tuple[float, float]:
-    """Return the width and height of one column of the page, in millimeters."""
-    width, height = _PAGE_SIZES_MM[settings.page_size]
-    gaps = (settings.columns - 1) * COLUMN_GAP_PX * _MM_PER_PX
-    return (
-        (width - 2 * settings.margin_mm - gaps) / settings.columns,
-        height - settings.margin_mm - _bottom_margin_mm(settings),
-    )
-
-
 def _context(
-    sheets: Sequence[MatchupSheet],
-    settings: PdfSettings,
-    info: PrintInfo,
-    font_pt: float | None,
+    sheets: Sequence[MatchupSheet], settings: PdfSettings, info: PrintInfo
 ) -> dict[str, object]:
-    """Return what the template renders, for the real page and for the probe."""
-    column_width, column_height = _column_size_mm(settings)
-    body_pt = settings.base_font_pt if font_pt is None else font_pt
+    """Return what the template renders."""
     return {
         "settings": settings,
         "info": info,
         "blocks": [_block(sheet, settings) for sheet in sheets],
-        "font_pt": body_pt,
-        "icon_pt": max(body_pt, ICON_MIN_PT),
+        "font_pt": settings.font_pt,
+        "icon_pt": max(settings.font_pt, ICON_MIN_PT),
         "bottom_margin_mm": _bottom_margin_mm(settings),
         "column_gap_px": COLUMN_GAP_PX,
-        "column_width_mm": column_width,
-        "column_height_mm": column_height,
         "dot_colors": DOT_COLORS,
     }
 
@@ -231,18 +209,16 @@ def render_html(
     settings: PdfSettings,
     info: PrintInfo,
     *,
-    font_pt: float | None = None,
     long: Collection[int] = frozenset(),
 ) -> str:
     """Return the HTML of ``sheets``, in their order, laid out by ``settings``.
 
-    ``font_pt`` is the body text size in points (``None``:
-    ``settings.base_font_pt``). ``long`` holds the indexes of the matchups
-    longer than a column (``long_matchups``): only they may split in place. All
-    names and notes are escaped.
+    ``long`` holds the indexes of the matchups longer than a column
+    (``long_matchups``): only they may split in place. All names and notes are
+    escaped.
     """
     return _ENVIRONMENT.get_template(_TEMPLATE).render(
-        _context(sheets, settings, info, font_pt), probe=False, long=long
+        _context(sheets, settings, info), long=long
     )
 
 
@@ -265,33 +241,36 @@ def _layout(html: str) -> Document:
     return weasyprint.HTML(string=html).render()
 
 
-def long_matchups(
-    sheets: Sequence[MatchupSheet],
-    settings: PdfSettings,
-    info: PrintInfo,
-    *,
-    font_pt: float | None = None,
-) -> frozenset[int]:
-    """Return the indexes of the matchups taller than one column at ``font_pt``.
+def _split(document: Document, count: int) -> frozenset[int]:
+    """Return the indexes of the matchups ``document`` split over columns.
 
-    Lays out a probe whose pages are one column large, with every matchup
-    starting a new page: a matchup that covers two or more pages is long.
-    Needs the Pango libraries.
+    A matchup's start anchor (``m``, on every page it covers: the first counts)
+    and its end marker (``e``) are in the same column exactly when it was not
+    split: on one page, at the same left x (columns are far more than 1 px
+    apart). An anchor's value is its box, left x first.
     """
-    html = _ENVIRONMENT.get_template(_TEMPLATE).render(
-        _context(sheets, settings, info, font_pt), probe=True, long=()
-    )
-    pages = _layout(html).pages
-    starts: dict[str, int] = {}
-    for number, page in enumerate(pages):
-        # A split article's anchor is on every page it covers: keep the first.
-        for anchor in page.anchors:
-            starts.setdefault(anchor, number)
-    firsts = [starts[f"m{index}"] for index in range(len(sheets))]
-    ends = [*firsts[1:], len(pages)]
-    return frozenset(
-        index for index, first in enumerate(firsts) if ends[index] - first > 1
-    )
+    starts: dict[str, tuple[int, float]] = {}
+    for number, page in enumerate(document.pages):
+        for anchor, box in page.anchors.items():
+            starts.setdefault(anchor, (number, box[0]))
+    split: set[int] = set()
+    for index in range(count):
+        page, x = starts[f"m{index}"]
+        end_page, end_x = starts[f"e{index}"]
+        if page != end_page or abs(x - end_x) > 1:
+            split.add(index)
+    return frozenset(split)
+
+
+def long_matchups(
+    sheets: Sequence[MatchupSheet], settings: PdfSettings, info: PrintInfo
+) -> frozenset[int]:
+    """Return the indexes of the matchups taller than one column.
+
+    Lays the page out with every matchup kept together: WeasyPrint splits only
+    those taller than a column. Needs the Pango libraries.
+    """
+    return _split(_layout(render_html(sheets, settings, info)), len(sheets))
 
 
 def _write(document: Document) -> bytes:
@@ -301,57 +280,17 @@ def _write(document: Document) -> bytes:
     return target.getvalue()
 
 
-def _layout_sheets(
-    sheets: Sequence[MatchupSheet],
-    settings: PdfSettings,
-    info: PrintInfo,
-    font_pt: float | None,
-) -> Document:
-    """Lay ``sheets`` out at ``font_pt`` in two passes.
-
-    ``long_matchups`` finds the matchups longer than a column, then the pages
-    are laid out with only those allowed to split in place.
-    """
-    long = long_matchups(sheets, settings, info, font_pt=font_pt)
-    return _layout(render_html(sheets, settings, info, font_pt=font_pt, long=long))
-
-
-def _font_sizes(settings: PdfSettings) -> list[float]:
-    """Return the sizes ``fit_pdf`` may use, largest first.
-
-    The base size, the 0.25 pt grid values below it and above the minimum, and
-    the minimum.
-    """
-    base, minimum = settings.base_font_pt, settings.min_font_pt
-    sizes = [base]
-    step = math.ceil(base / _FIT_STEP_PT) - 1
-    while step * _FIT_STEP_PT > minimum:
-        sizes.append(step * _FIT_STEP_PT)
-        step -= 1
-    if minimum < base:
-        sizes.append(minimum)
-    return sizes
-
-
-def fit_pdf(
+def make_pdf(
     sheets: Sequence[MatchupSheet], settings: PdfSettings, info: PrintInfo
-) -> FittedPdf:
-    """Return the PDF of ``sheets`` on the fewest pages, with the largest text.
+) -> SheetPdf:
+    """Return the PDF of ``sheets`` at ``settings.font_pt``.
 
-    The page count at ``settings.min_font_pt`` is the target; the text gets the
-    largest size from ``settings.base_font_pt`` down that needs no more pages,
-    so it shrinks only when that saves a page and never below the minimum.
-    Each size is laid out in two passes (``_layout_sheets``). Needs the Pango
-    libraries.
+    One layout keeps every matchup together; when it split long ones
+    (``long_matchups``), a second one lets just those split in place. Needs
+    the Pango libraries.
     """
-    *larger, minimum = _font_sizes(settings)
-    smallest = _layout_sheets(sheets, settings, info, minimum)
-    # Every size is tried in turn: with matchups kept together the page count
-    # need not be monotonic in the size, so no binary search.
-    for font_pt in larger:
-        document = _layout_sheets(sheets, settings, info, font_pt)
-        if len(document.pages) <= len(smallest.pages):
-            break
-    else:
-        font_pt, document = minimum, smallest
-    return FittedPdf(_write(document), len(document.pages), font_pt)
+    document = _layout(render_html(sheets, settings, info))
+    long = _split(document, len(sheets))
+    if long:
+        document = _layout(render_html(sheets, settings, info, long=long))
+    return SheetPdf(_write(document), len(document.pages))

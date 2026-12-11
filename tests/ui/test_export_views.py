@@ -45,19 +45,15 @@ def test_change_setting_valid() -> None:
     assert DEFAULTS.columns == 3
 
 
-def test_change_setting_min_above_base_readable() -> None:
-    with pytest.raises(ValueError, match="minimum") as raised:
-        export_views.change_setting(DEFAULTS, "min_font_pt", 11.0)
-    assert str(raised.value) == (
-        "The minimum font size (11 pt) must not be larger than the base font size "
-        "(9 pt). This change was not saved."
-    )
-
-
-def test_change_setting_out_of_range_readable() -> None:
+@pytest.mark.parametrize(("name", "value"), [("columns", 99), ("font_pt", 24.5)])
+def test_change_setting_out_of_range_readable(name: str, value: object) -> None:
     with pytest.raises(ValueError, match="not valid") as raised:
-        export_views.change_setting(DEFAULTS, "columns", 99)
+        export_views.change_setting(DEFAULTS, name, value)
     assert str(raised.value) == "This value is not valid. This change was not saved."
+
+
+def test_change_setting_font_size() -> None:
+    assert export_views.change_setting(DEFAULTS, "font_pt", 10.5).font_pt == 10.5
 
 
 def test_change_setting_fields() -> None:

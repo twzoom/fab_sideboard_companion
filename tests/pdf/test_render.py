@@ -132,7 +132,8 @@ def test_separator_only_with_both_sides(one_side: MatchupSheet) -> None:
 def test_icon_size_follows_the_text_down_to_a_minimum(
     font_pt: int, icon_pt: int
 ) -> None:
-    html = render_html([BLANK], DEFAULTS, INFO, font_pt=font_pt)
+    settings = DEFAULTS.model_copy(update={"font_pt": font_pt})
+    html = render_html([BLANK], settings, INFO)
     assert f".icon {{ width: {icon_pt}pt; height: {icon_pt}pt;" in html
 
 
@@ -298,11 +299,11 @@ def test_long_class_only_on_given_indexes() -> None:
     assert "matchup long" not in _body(_html(*sheets))
 
 
-def test_font_pt_overrides_base() -> None:
-    assert "font-size: 9.0pt; color: #111" in _html(BLANK)
-    html = render_html([BLANK], DEFAULTS, INFO, font_pt=7.25)
+def test_body_prints_at_the_font_size() -> None:
+    assert "font-size: 8.0pt; color: #111" in _html(BLANK)
+    html = render_html([BLANK], DEFAULTS.model_copy(update={"font_pt": 7.25}), INFO)
     assert "font-size: 7.25pt; color: #111" in html
-    assert "9.0pt" not in html
+    assert "8.0pt" not in html
 
 
 @pytest.mark.parametrize("page_size", list(PageSize))
@@ -324,6 +325,7 @@ _BRAVO_BODY = """
 <div class="meta">Go First · Deck 60</div>
 <div class="none">No changes</div>
 <div class="note">Never block with fewer than two.</div>
+<div id="e0"></div>
 </article>
 </main>
 </body>

@@ -1,5 +1,4 @@
-{# probe: the first pass of long_matchups, pages one column large. #}
-{% set footer = settings.footer and not probe %}
+{% set footer = settings.footer %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,13 +6,8 @@
 <title>Matchup notes</title>
 <style>
 @page {
-{% if probe %}
-  size: {{ column_width_mm }}mm {{ column_height_mm }}mm;
-  margin: 0;
-{% else %}
   size: {{ settings.page_size.value }};
   margin: {{ settings.margin_mm }}mm {{ settings.margin_mm }}mm {{ bottom_margin_mm }}mm;
-{% endif %}
 {% if footer %}
   @bottom-left {
     content: element(footer);
@@ -42,16 +36,11 @@ body { margin: 0; font-family: sans-serif; font-size: {{ font_pt }}pt; color: #1
 {% if footer %}
 .footer { position: running(footer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 7pt; color: #555; }
 {% endif %}
-{% if not probe %}
 .sheet { columns: {{ settings.columns }}; column-gap: {{ column_gap_px }}px; column-rule: 0.5px solid #ccc; column-fill: auto; }
-{% endif %}
 .matchup { break-inside: avoid; overflow-wrap: anywhere; margin: 0 0 0.9em; padding-bottom: 0.5em; border-bottom: 0.5px solid #bbb; }
 {# A matchup longer than a column splits in place, but not right after its heading, meta or statistics line. #}
 .matchup.long { break-inside: auto; }
 .matchup.long h2, .matchup.long .meta, .matchup.long .stats { break-after: avoid; }
-{% if probe %}
-.matchup { break-before: page; break-inside: auto; }
-{% endif %}
 h2 { font-size: 1.3em; margin: 0 0 0.15em; line-height: 1.15; }
 .marker { font-size: 0.65em; font-weight: 400; color: #555; margin-left: 0.4em; }
 .meta { font-size: 0.92em; color: #333; margin-bottom: 0.2em; }
@@ -100,6 +89,8 @@ h2 { font-size: 1.3em; margin: 0 0 0.15em; line-height: 1.15; }
 {% if block.note %}
 <div class="note">{{ block.note }}</div>
 {% endif %}
+{# The end marker: a matchup whose start and end anchors are in different columns was split (long_matchups). #}
+<div id="e{{ loop.index0 }}"></div>
 </article>
 {% endfor %}
 </main>

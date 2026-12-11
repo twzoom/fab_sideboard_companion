@@ -1,7 +1,8 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import type { DeckOut } from "../client/types.gen";
+import { forgetScrollPositions, savedScroll } from "../frame/scrollMemory";
 import { ANSWERS, deckPage, FANG, openApp } from "../testing/app";
 
 const DECK: DeckOut = {
@@ -40,6 +41,8 @@ const DECK: DeckOut = {
     },
   ],
 };
+
+beforeEach(forgetScrollPositions);
 
 function open(deck: DeckOut = DECK) {
   return openApp("/decks/1/deck", { ...ANSWERS, "/api/decks/1": deck });
@@ -83,10 +86,12 @@ test("the scroll position stays when switching places and coming back", async ()
   const content = document.querySelector<HTMLElement>("main[data-scroll]") as HTMLElement;
   content.scrollTop = 300;
   fireEvent.scroll(content);
+  expect(savedScroll("1|/decks/$deckId/deck")).toBe(300);
   await userEvent.click(screen.getByRole("link", { name: "Matchups" }));
-  // A shorter page: the browser puts the position back to the top.
+  // A shorter page: the browser clamps the position and says so, under the new place's key.
   content.scrollTop = 0;
   fireEvent.scroll(content);
+  expect(savedScroll("1|/decks/$deckId/deck")).toBe(300);
   await userEvent.click(screen.getByRole("link", { name: "Deck" }));
   await screen.findByText("Main Cards");
   expect(content.scrollTop).toBe(300);

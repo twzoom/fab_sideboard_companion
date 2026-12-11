@@ -6,7 +6,6 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, ValidationError, field_serializer
 
-from fab_sideboard_companion.domain.enums import PitchDisplay
 from fab_sideboard_companion.domain.rules import MODEL_CONFIG
 
 MIN_FONT_PT = 4
@@ -22,6 +21,17 @@ class PageSize(StrEnum):
 
     LETTER = "letter"
     A4 = "a4"
+
+
+class PdfPitch(StrEnum):
+    """How the PDF shows a card's pitch (a print setting, default TEXT)."""
+
+    TEXT = "text"
+    """The color in words after the name: "Sink Below (red)"."""
+    DOTS = "dots"
+    """Small colored dots after the name, as many as the pitch value."""
+    NUMBER = "number"
+    """One larger colored dot with the pitch value in it (reads in greyscale)."""
 
 
 class SheetField(StrEnum):
@@ -43,6 +53,9 @@ class _Layout(BaseModel):
     """The saved part of ``PdfSettings`` (its JSON form); that class checks ranges.
 
     A new field goes into ``_LegacyLayout`` too, or old layouts stop loading.
+    ``pitch`` and ``needs_attention`` have defaults: layouts saved before they
+    were print settings load with them (owner decision: the old app-wide values
+    are not carried over).
     """
 
     model_config = MODEL_CONFIG
@@ -53,6 +66,8 @@ class _Layout(BaseModel):
     page_size: PageSize
     fields: frozenset[SheetField]
     footer: bool
+    pitch: PdfPitch = PdfPitch.TEXT
+    needs_attention: bool = True
 
     @field_serializer("fields")
     def _sorted_fields(self, fields: frozenset[SheetField]) -> list[SheetField]:
@@ -71,6 +86,8 @@ class _LegacyLayout(BaseModel):
     page_size: PageSize
     fields: frozenset[SheetField]
     footer: bool
+    pitch: PdfPitch = PdfPitch.TEXT
+    needs_attention: bool = True
 
     def current(self) -> _Layout:
         """Return the layout today: the base size becomes the font size."""
@@ -97,10 +114,10 @@ class PdfSettings(BaseModel):
 
     ``font_pt`` is the body text size in points; ``margin_mm`` is the page
     margin in millimeters.
-    ``needs_attention`` prints the marker on matchups that need attention.
+    ``pitch`` is how card pitch prints; ``needs_attention`` prints the marker on
+    matchups that need attention.
     ``defaults()`` gives the standard settings. ``layout_json`` and
-    ``from_layout_json`` are the saved form of the layout: every field but
-    ``pitch_display`` and ``needs_attention``, which come from the caller.
+    ``from_layout_json`` are the saved form of the layout: every field.
     """
 
     model_config = MODEL_CONFIG
@@ -110,7 +127,7 @@ class PdfSettings(BaseModel):
     margin_mm: Annotated[float, Field(ge=0, le=MAX_MARGIN_MM)]
     page_size: PageSize = PageSize.LETTER
     fields: frozenset[SheetField] = frozenset(SheetField)
-    pitch_display: PitchDisplay = PitchDisplay.TEXT
+    pitch: PdfPitch = PdfPitch.TEXT
     needs_attention: bool = True
     footer: bool = True
 
@@ -125,16 +142,11 @@ class PdfSettings(BaseModel):
         return _Layout.model_validate(saved).model_dump_json()
 
     @classmethod
-    def from_layout_json(
-        cls,
-        text: str,
-        *,
-        pitch_display: PitchDisplay,
-        needs_attention: bool,
-    ) -> Self:
-        """Rebuild the settings from ``layout_json`` text and the other values.
+    def from_layout_json(cls, text: str) -> Self:
+        """Rebuild the settings from ``layout_json`` text.
 
-        A layout saved with a base and a minimum font size prints at the base.
+        A layout saved with a base and a minimum font size prints at the base;
+        one saved without pitch or marker gets their defaults.
 
         Raises:
             ValueError: ``text`` is not a JSON object of exactly the saved
@@ -146,34 +158,19 @@ class PdfSettings(BaseModel):
             layout = _Layout.model_validate_json(text)
         except ValidationError as error:
             layout = _legacy_layout(text, error)
-        others = {
-            "pitch_display": pitch_display,
-            "needs_attention": needs_attention,
-        }
-        return cls.model_validate(dict(layout) | others)
+        return cls.model_validate(dict(layout))
 
 
-def load_layout(
-    text: str | None,
-    *,
-    pitch_display: PitchDisplay,
-    needs_attention: bool,
-) -> PdfSettings:
+def load_layout(text: str | None) -> PdfSettings:
     """Return the settings of a saved layout, or the defaults.
 
     ``None`` (nothing saved) gives the defaults. So does text that
     ``from_layout_json`` refuses (edited by hand, or written by a newer app),
-    after a logged warning: these are display settings. ``pitch_display`` and
-    ``needs_attention`` apply either way.
+    after a logged warning: these are display settings.
     """
     if text is not None:
         try:
-            return PdfSettings.from_layout_json(
-                text,
-                pitch_display=pitch_display,
-                needs_attention=needs_attention,
-            )
+            return PdfSettings.from_layout_json(text)
         except ValueError as error:
             _LOG.warning("Invalid saved PDF layout, using the defaults: %s", error)
-    others = {"pitch_display": pitch_display, "needs_attention": needs_attention}
-    return PdfSettings.model_validate(dict(PdfSettings.defaults()) | others)
+    return PdfSettings.defaults()

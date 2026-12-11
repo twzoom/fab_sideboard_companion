@@ -9,6 +9,9 @@ import type {
   EditOut,
   ErrorOut,
   IconsOut,
+  PdfSettingsModel,
+  PrintViewOut,
+  StatsOut,
   StatusOut,
   TagsOut,
 } from "../client/types.gen";
@@ -165,6 +168,52 @@ export const ANSWERS: Answers = {
   "/api/decks/1/edit": editPage(),
   "/api/decks/1/tags": TAGS,
   "/api/decks/2": deckPage(IRA),
+};
+
+export const PRINT_SETTINGS: PdfSettingsModel = {
+  font_pt: 8,
+  columns: 3,
+  margin_mm: 10,
+  page_size: "letter",
+  fields: ["turn_order", "deck_size", "cards", "equipment", "note"],
+  pitch: "text",
+  needs_attention: true,
+  footer: true,
+};
+
+export const PRINT_VIEW: PrintViewOut = {
+  deck_name: "Fang aggro",
+  matchups: 3,
+  needs_attention: 1,
+  archived: 2,
+  message: null,
+  unavailable: null,
+};
+
+export const PRINT_STATS: StatsOut = {
+  rows: [
+    {
+      tag: "type:attack",
+      label: "attack",
+      chip: "type:attack",
+      total: false,
+      vanished: false,
+      captions: [],
+    },
+  ],
+  options: [{ tag: "kw:go-again", text: "go again (kw:go-again) · 4 cards" }],
+};
+
+/** The Print tab's answers: the PDF is a stand-in file. */
+export const PRINT_ANSWERS: Answers = {
+  ...ANSWERS,
+  "/api/pdf-settings": PRINT_SETTINGS,
+  "/api/decks/1/print": PRINT_VIEW,
+  "/api/decks/1/pdf-stats": PRINT_STATS,
+  "/api/decks/1/pdf-preview": () =>
+    new Response("%PDF", { headers: { "content-type": "application/pdf" } }),
+  "/api/decks/1/pdf": () =>
+    new Response("%PDF", { headers: { "content-type": "application/pdf" } }),
 };
 
 /** Open the app at `path` on a made-up API; `null`: the API is not running. */

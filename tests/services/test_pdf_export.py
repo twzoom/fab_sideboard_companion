@@ -16,7 +16,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
     PitchWarningSettings,
 )
 from fab_sideboard_companion.pdf.render import PrintInfo, SheetPdf
-from fab_sideboard_companion.pdf.settings import PdfSettings
+from fab_sideboard_companion.pdf.settings import PdfPitch, PdfSettings
 from fab_sideboard_companion.services.views import export_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
@@ -44,14 +44,6 @@ if TYPE_CHECKING:
 # --- PDF export --------------------------------------------------------------------
 
 
-def test_print_needs_attention_round_trip(library: services.core.Library) -> None:
-    assert services.print_needs_attention() is True
-    services.set_print_needs_attention(on=False)
-    assert services.print_needs_attention() is False
-    services.set_print_needs_attention(on=True)
-    assert services.print_needs_attention() is True
-
-
 def test_pitch_warning_round_trip(library: services.core.Library) -> None:
     assert services.pitch_warning() == PitchWarningSettings()
     saved = PitchWarningSettings(
@@ -71,22 +63,32 @@ def test_pdf_settings_saved(library: services.core.Library) -> None:
     assert services.pdf_settings() == changed
 
 
-def test_pdf_settings_follow_app_settings(library: services.core.Library) -> None:
-    services.save_pdf_settings(services.pdf_settings())
-    services.set_pitch_display(PitchDisplay.DOTS)
-    services.set_print_needs_attention(on=False)
+def _without_marker(settings: PdfSettings) -> PdfSettings:
+    return PdfSettings.model_validate(
+        settings.model_dump() | {"needs_attention": False}
+    )
+
+
+def test_pitch_and_marker_saved_in_layout(library: services.core.Library) -> None:
+    """Pitch style and marker are print settings, not app-wide ones."""
+    changed = export_views.change_setting(
+        services.pdf_settings(), "pitch", PdfPitch.NUMBER
+    )
+    changed = _without_marker(changed)
+    services.save_pdf_settings(changed)
     found = services.pdf_settings()
-    assert found.pitch_display is PitchDisplay.DOTS
+    assert found.pitch is PdfPitch.NUMBER
     assert found.needs_attention is False
+    # The app's own pitch display is unaffected.
+    assert services.pitch_display() is PitchDisplay.TEXT
 
 
 def test_reset_pdf_settings(library: services.core.Library) -> None:
     changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    changed = _without_marker(changed)
     services.save_pdf_settings(changed)
-    services.set_print_needs_attention(on=False)
     reset = services.reset_pdf_settings()
-    assert reset.columns == PdfSettings.defaults().columns
-    assert reset.needs_attention is False
+    assert reset == PdfSettings.defaults()
     assert services.pdf_settings() == reset
 
 
@@ -112,7 +114,7 @@ def test_export_view_counts_printed_matchups(
     assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
 
 
-def test_export_view_leaves_out_archived(
+def test_counts_archived(
     monkeypatch: pytest.MonkeyPatch,
     clean_library: services.core.Library,
     clean_deck: int,
@@ -126,6 +128,7 @@ def test_export_view_leaves_out_archived(
     view = services.export_view(clean_deck)
     assert view is not None
     assert view.matchups == 1
+    assert view.archived == 1
 
 
 def test_export_view_no_matchups(
@@ -240,7 +243,7 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     services.create_matchup(clean_deck, BRAVO_NAME)
     services.create_matchup(clean_deck, DORI_NAME)
     _illegal_in_cc(monkeypatch, clean_library, DORI_NAME)
-    services.set_print_needs_attention(on=False)
+    services.save_pdf_settings(_without_marker(services.pdf_settings()))
     calls: list[tuple[list[str], PdfSettings, PrintInfo]] = []
 
     def fake_make(

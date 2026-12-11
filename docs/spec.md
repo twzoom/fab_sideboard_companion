@@ -776,7 +776,9 @@ There is no page limit, and text is never cut off.
 * **Keeping matchups together.** A matchup moves whole to the next column or page. Only one longer than a whole column
   splits: it fills the rest of the current column and continues in the next.
 
-Pitch is printed as words or as colored dots. Each page has a small footer with the deck name, your hero (named per
+Pitch is printed as words, as small colored dots (one for red, two for yellow, three for blue, four for purple), or as
+one larger colored dot with the pitch number in it, which still reads on a greyscale print (owner decision). Cards
+without pitch print none. Each page has a small footer with the deck name, your hero (named per
 "Hero names"), the print date and page numbers (it can be switched off).
 
 Adjustable settings: font size, column count, margins, page size (Letter, the default, or A4),
@@ -807,9 +809,15 @@ matchup.
 **Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font size,
 columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
 statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
-display and "Print NEEDS ATTENTION on the PDF" are app settings (in the sidebar's Settings), not part of the layout.
-Export is download only: one "Download PDF" button makes the PDF from the saved settings at the click and
-downloads it. The page shows no page count or font size (owner decision).
+display and "Print NEEDS ATTENTION" are part of the saved layout (owner decision: not app-wide; a layout saved before
+starts from words and the marker on). The page shows no page count or font size (owner decision).
+
+**The Print screen of the new app.** The "Print" tab shows every setting above beside a preview of the real PDF, made
+from the settings on screen a moment after the last change (the old preview stays until the new one is ready), with the
+statistics list and one "Download PDF" button. Settings save at once. It says how many matchups print and how many are
+archived (only archived ones are left out); it explains when nothing can print and, when the PDF libraries can't load,
+what is missing and how to fix it. "Download PDF" in the import banner leads here with the download made once the
+preview is ready.
 
 ## Tech stack \& architecture
 
@@ -863,7 +871,7 @@ whose output has to stay correct.
 **Optional**
 
 * `typos` as a prek hook, for spelling mistakes in code and notes templates.
-* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs, with pitch as words and as dots, from a
+* A small script (`scripts/render_sample_pdfs.py`) that renders sample PDFs, with pitch as words, dots and numbers, from a
   fixture deck, for eyeballing layout changes.
 
 ## Fabrary integration

@@ -2,8 +2,8 @@
 
 Run it with ``uv run --extra pdf python scripts/render_sample_pdfs.py`` (the
 installed card data and, on Windows, ``scripts/setup_pango.py`` are needed); it
-writes ``words.pdf`` (pitch as words) and ``dots.pdf`` (pitch as dots), both with
-the default layout, into ``--out`` (default ``out/``).
+writes ``words.pdf``, ``dots.pdf`` and ``number.pdf`` (the three pitch styles), all
+with the default layout, into ``--out`` (default ``out/``).
 
 It runs the real pipeline: the redacted exports of Deck 1 in
 ``tests/fixtures/fabrary/`` (card list txt, then decklist registration pdf for
@@ -39,7 +39,6 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     PdfSplitMode,
     Pitch,
-    PitchDisplay,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
@@ -58,7 +57,7 @@ from fab_sideboard_companion.domain.rules import (
 from fab_sideboard_companion.engine.validate import LEGALITY_CODES
 from fab_sideboard_companion.importers import parse_exports
 from fab_sideboard_companion.pdf.render import PrintInfo, make_pdf
-from fab_sideboard_companion.pdf.settings import PdfSettings
+from fab_sideboard_companion.pdf.settings import PdfPitch, PdfSettings
 from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import (
@@ -430,7 +429,7 @@ def sample_sheets(
 
 
 def render_samples(out: Path, cards: CardDatabase) -> None:
-    """Write ``words.pdf`` and ``dots.pdf`` into ``out`` and report them."""
+    """Write one sample PDF per pitch style into ``out`` and report them."""
     with tempfile.TemporaryDirectory(prefix="fab-sample-pdfs-") as folder:
         try:
             sheets, info = sample_sheets(
@@ -439,13 +438,12 @@ def render_samples(out: Path, cards: CardDatabase) -> None:
         finally:
             dispose_engines()  # Windows can't delete an open database file.
     out.mkdir(parents=True, exist_ok=True)
-    for name, pitch_display in (
-        ("words", PitchDisplay.TEXT),
-        ("dots", PitchDisplay.DOTS),
+    for name, pitch in (
+        ("words", PdfPitch.TEXT),
+        ("dots", PdfPitch.DOTS),
+        ("number", PdfPitch.NUMBER),
     ):
-        settings = PdfSettings.defaults().model_copy(
-            update={"pitch_display": pitch_display}
-        )
+        settings = PdfSettings.defaults().model_copy(update={"pitch": pitch})
         made = make_pdf(sheets, settings, info)
         target = out / f"{name}.pdf"
         target.write_bytes(made.pdf)

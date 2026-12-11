@@ -97,10 +97,11 @@ equipped loadout's total (`domain.loadout_totals.loadout_total`). Every matchup 
 not legal, banned or gone from the card data prints with its Error.
 Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key for listing equipment and weapons.
 `pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font size, fields, pitch
-display, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (all but pitch display and marker);
-`PdfSettings.from_layout_json(text, pitch_display=, needs_attention=)` reads it back (a layout saved with a base and a
-minimum font size at its base size), and `pdf.settings.load_layout` (same arguments) gives the defaults for `None` or
-invalid text. `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
+style, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (every field);
+`PdfSettings.from_layout_json(text)` reads it back (a layout saved with a base and a minimum font size at its base
+size, or without pitch and marker with their defaults), and `pdf.settings.load_layout` gives the defaults for `None` or
+invalid text. `pitch` is a `PdfPitch` (words, dots or number), separate from the app's own `PitchDisplay`.
+`pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
 `SheetPdf` (`pdf`, `page_count`) at `settings.font_pt`, laid out once, twice when a matchup is longer than a column.
 Below it: `long_matchups` (the matchups longer than a column, which may split) and `render_html(..., long=)`. Everything
 that lays out needs Pango; `render_html` does not. `pdf.render.load_weasyprint()` loads WeasyPrint and raises `OSError`
@@ -108,10 +109,10 @@ when Pango can't be loaded.
 The app's export goes through `services` (`export_view`, `export_pdf`, the `pdf_settings` services, `stats_view`,
 `add_stat_tag`/`remove_stat_tag`/`move_stat_tag`; view model `services/views/export_views.py`).
 
-To check the layout by eye, render a made-up plan for a fixture deck, pitch as words and dots (needs the card data):
+To check the layout by eye, render a made-up plan for a fixture deck, pitch as words, dots and numbers (needs the card data):
 
 ```sh
-just render-pdfs   # out/words.pdf, out/dots.pdf; --out PATH
+just render-pdfs   # out/words.pdf, out/dots.pdf, out/number.pdf; --out PATH
 ```
 
 ## Database
@@ -139,8 +140,8 @@ migrations (no schema version; no backup is made). After a successful upgrade on
 the new one always among them (older ones are deleted where possible, else logged; none after a failure).
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
-(`get_`/`set_pitch_display`), whether the PDF prints NEEDS ATTENTION (`get_`/`set_print_needs_attention`) and
-unreleased heroes are listed (`get_`/`set_show_unreleased`), both on by default, the pitch warning
+(`get_`/`set_pitch_display`, for the app's own screens; the PDF's pitch style is in its layout) and whether
+unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the pitch warning
 (`get_`/`set_pitch_warning`, `domain.pitch_warning`), hero nicknames (`get_`/`set_hero_nicknames`,
 `domain.hero_names`) and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, text from `PdfSettings.layout_json`).
 
@@ -272,6 +273,12 @@ kept in memory by id for 24 hours since their last use: a restart loses them.
 content); `POST /api/imports` makes a new deck from them at once (files are base64 in the JSON, at most 2 MB each) and
 asks the format with a 409 `format_needed` only when the hero's format is open; `DELETE /api/decks/{id}` deletes a
 deck and `GET /api/decks/{id}/pdf` returns its PDF with the saved settings.
+
+The Print screen's routes: `GET`/`PUT`/`DELETE /api/pdf-settings` read, save and reset the print settings;
+`GET /api/decks/{id}/print` gives the counts (printing, needs attention, archived), why nothing can print and the PDF
+library problem with its fix; `POST /api/decks/{id}/pdf-preview` returns the real PDF made with the settings in the
+body (nothing saved); `GET`/`POST`/`DELETE /api/decks/{id}/pdf-stats` and `PUT .../pdf-stats/order` edit the
+statistics list.
 
 The Deck screen's routes: `GET /api/decks/{id}/edit` returns the saved split and equipment, or an open draft
 (`?draft=`); `POST .../edit/moves`, `.../reset`, `.../items` and `.../leave-empty` each change the draft, make it on the

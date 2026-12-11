@@ -50,6 +50,8 @@ class _Printed(NamedTuple):
     message: str | None = None
     stat_tags: tuple[str, ...] = ()
     """The statistic list the sheets were built from."""
+    archived: int = 0
+    """How many matchups were left out (archived)."""
 
 
 def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
@@ -76,7 +78,9 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
             stat_tags=stat_tags,
             names=_hero_namer(session, deck.format, cards),
         )
-        return _Printed(sheets, stat_tags=stat_tags)
+        return _Printed(
+            sheets, stat_tags=stat_tags, archived=len(results) - len(sheets)
+        )
     except LoadoutChoiceNeededError:
         return _Printed(message=matchup_views.CHOICE_MESSAGE)
     except DeckListError, UnknownCardError, repo.NoDeckVersionError:
@@ -106,6 +110,7 @@ def export_view(deck_id: int) -> export_views.ExportView | None:
         len(found.sheets),
         attention,
         found.message,
+        archived=found.archived,
     )
 
 

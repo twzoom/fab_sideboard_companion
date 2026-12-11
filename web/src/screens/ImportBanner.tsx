@@ -1,9 +1,7 @@
-import { Alert, Button, Text } from "@mantine/core";
+import { Alert, Text } from "@mantine/core";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { errorMessage } from "../api";
-import { deckPdf } from "../client/sdk.gen";
 import type { ImportedOut } from "../client/types.gen";
+import { LinkButton } from "../frame/links";
 
 function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
@@ -20,34 +18,11 @@ function matchupText(done: ImportedOut) {
   return "Deck imported. Without a registration PDF there are no matchups yet.";
 }
 
-function fileName(header: string | null, fallback: string) {
-  const star = header?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-  return star === undefined ? fallback : decodeURIComponent(star);
-}
-
 /** What the import did, on the matchups page the deck opens on; dismissible. */
 export function ImportBanner({ deckId }: { deckId: number }) {
   const imported = useLocation({ select: (location) => location.state.imported });
   const navigate = useNavigate();
-  const [problem, setProblem] = useState<string | null>(null);
   if (imported === undefined || imported.deck_id !== deckId) return null;
-
-  async function download() {
-    setProblem(null);
-    const { data, error, response } = await deckPdf({ path: { deck_id: deckId } });
-    if (data === undefined) {
-      setProblem(errorMessage(error));
-      return;
-    }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(data as Blob);
-    link.download = fileName(
-      response?.headers.get("content-disposition") ?? null,
-      `${imported?.deck_name ?? "deck"}.pdf`,
-    );
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
 
   const canExport = imported.matchups === "imported" && imported.matchups_created > 0;
   return (
@@ -60,14 +35,15 @@ export function ImportBanner({ deckId }: { deckId: number }) {
       closeButtonLabel="Dismiss"
     >
       {canExport && (
-        <Button size="xs" mb="xs" onClick={() => void download()}>
-          Export PDF
-        </Button>
-      )}
-      {problem !== null && (
-        <Text c="red" size="sm" role="alert">
-          {problem}
-        </Text>
+        <LinkButton
+          to="/decks/$deckId/print"
+          params={{ deckId: String(deckId) }}
+          search={{ download: true }}
+          size="xs"
+          mb="xs"
+        >
+          Download PDF
+        </LinkButton>
       )}
       {imported.unclear_names > 0 && (
         <Text size="sm">

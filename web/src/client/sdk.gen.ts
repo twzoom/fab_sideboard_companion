@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, PickHeroData, PickHeroErrors, PickHeroResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -445,6 +445,97 @@ export const matchupGrid = <ThrowOnError extends boolean = false>(options: Optio
  */
 export const shareSwap = <ThrowOnError extends boolean = false>(options: Options<ShareSwapData, ThrowOnError>): RequestResult<ShareSwapResponses, ShareSwapErrors, ThrowOnError> => (options.client ?? client).post<ShareSwapResponses, ShareSwapErrors, ThrowOnError>({
     url: '/api/decks/{deck_id}/shared-swaps',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Reset Pdf Settings
+ *
+ * Forget the saved print settings; return the defaults.
+ */
+export const resetPdfSettings = <ThrowOnError extends boolean = false>(options?: Options<ResetPdfSettingsData, ThrowOnError>): RequestResult<ResetPdfSettingsResponses, ResetPdfSettingsErrors, ThrowOnError> => (options?.client ?? client).delete<ResetPdfSettingsResponses, ResetPdfSettingsErrors, ThrowOnError>({ url: '/api/pdf-settings', ...options });
+
+/**
+ * Pdf Settings
+ *
+ * Return the saved print settings (the defaults until some are saved).
+ */
+export const pdfSettings = <ThrowOnError extends boolean = false>(options?: Options<PdfSettingsData, ThrowOnError>): RequestResult<PdfSettingsResponses, PdfSettingsErrors, ThrowOnError> => (options?.client ?? client).get<PdfSettingsResponses, PdfSettingsErrors, ThrowOnError>({ url: '/api/pdf-settings', ...options });
+
+/**
+ * Save Pdf Settings
+ *
+ * Save the print settings; the answer is what was saved.
+ */
+export const savePdfSettings = <ThrowOnError extends boolean = false>(options: Options<SavePdfSettingsData, ThrowOnError>): RequestResult<SavePdfSettingsResponses, SavePdfSettingsErrors, ThrowOnError> => (options.client ?? client).put<SavePdfSettingsResponses, SavePdfSettingsErrors, ThrowOnError>({
+    url: '/api/pdf-settings',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Print View
+ *
+ * Return what prints (counts and any reason it can't) and whether PDFs can be made.
+ */
+export const printView = <ThrowOnError extends boolean = false>(options: Options<PrintViewData, ThrowOnError>): RequestResult<PrintViewResponses, PrintViewErrors, ThrowOnError> => (options.client ?? client).get<PrintViewResponses, PrintViewErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/print', ...options });
+
+/**
+ * Pdf Preview
+ *
+ * Return the PDF made with the settings in the body; nothing is saved.
+ */
+export const pdfPreview = <ThrowOnError extends boolean = false>(options: Options<PdfPreviewData, ThrowOnError>): RequestResult<PdfPreviewResponses, PdfPreviewErrors, ThrowOnError> => (options.client ?? client).post<PdfPreviewResponses, PdfPreviewErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/pdf-preview',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove Pdf Stat
+ *
+ * Take a tag off the statistic list.
+ */
+export const removePdfStat = <ThrowOnError extends boolean = false>(options: Options<RemovePdfStatData, ThrowOnError>): RequestResult<RemovePdfStatResponses, RemovePdfStatErrors, ThrowOnError> => (options.client ?? client).delete<RemovePdfStatResponses, RemovePdfStatErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/pdf-stats', ...options });
+
+/**
+ * Pdf Stats
+ *
+ * Return the deck's statistic tags, in print order, and those that can be added.
+ */
+export const pdfStats = <ThrowOnError extends boolean = false>(options: Options<PdfStatsData, ThrowOnError>): RequestResult<PdfStatsResponses, PdfStatsErrors, ThrowOnError> => (options.client ?? client).get<PdfStatsResponses, PdfStatsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/pdf-stats', ...options });
+
+/**
+ * Add Pdf Stat
+ *
+ * Add a tag at the bottom of the statistic list.
+ */
+export const addPdfStat = <ThrowOnError extends boolean = false>(options: Options<AddPdfStatData, ThrowOnError>): RequestResult<AddPdfStatResponses, AddPdfStatErrors, ThrowOnError> => (options.client ?? client).post<AddPdfStatResponses, AddPdfStatErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/pdf-stats',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Move Pdf Stat
+ *
+ * Move a tag to a place in the statistic list.
+ */
+export const movePdfStat = <ThrowOnError extends boolean = false>(options: Options<MovePdfStatData, ThrowOnError>): RequestResult<MovePdfStatResponses, MovePdfStatErrors, ThrowOnError> => (options.client ?? client).put<MovePdfStatResponses, MovePdfStatErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/pdf-stats/order',
     ...options,
     headers: {
         'Content-Type': 'application/json',

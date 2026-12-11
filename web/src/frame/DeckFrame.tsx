@@ -23,8 +23,8 @@ function OpenDeck({ deckId }: { deckId: string }) {
   const { data: deck, error } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
   const tab = useDeckTab();
   const scroll = useScrollMemory(`${deckId}|${tab}`, deck !== undefined);
-  // The matchups tab lays out its own columns, each scrolling on its own.
-  const fills = tab === "/decks/$deckId/matchups";
+  // The matchups and print tabs lay out their own columns, each scrolling on its own.
+  const fills = tab === "/decks/$deckId/matchups" || tab === "/decks/$deckId/print";
   if (deck === undefined) {
     if (error === null) return null;
     return (

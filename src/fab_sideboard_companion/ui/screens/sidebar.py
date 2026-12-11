@@ -25,7 +25,6 @@ PITCH_CHOICES = {
 }
 """The app-wide pitch display setting's options."""
 
-ATTENTION_TOGGLE = "needs_attention_toggle"
 UNRELEASED_TOGGLE = "unreleased_toggle"
 
 PITCH_WARN_ON = "pitch_warn_on"
@@ -138,10 +137,6 @@ def _keep_pitch() -> None:
         state.put(state.PITCH_DISPLAY, picked)
 
 
-def _keep_attention() -> None:
-    services.set_print_needs_attention(on=bool(state.get(ATTENTION_TOGGLE)))
-
-
 def _keep_unreleased() -> None:
     services.set_show_unreleased(on=bool(state.get(UNRELEASED_TOGGLE)))
 
@@ -203,7 +198,6 @@ def _pitch_warning(settings: PitchWarningSettings) -> None:
 def _settings() -> None:
     """Draw the app settings (saved in the deck library, for every session)."""
     state.put(PITCH_RADIO, state.get(state.PITCH_DISPLAY) or PitchDisplay.TEXT)
-    state.put(ATTENTION_TOGGLE, services.print_needs_attention())
     state.put(UNRELEASED_TOGGLE, services.show_unreleased())
     pitch_warning = services.pitch_warning()
     state.put(PITCH_WARN_ON, pitch_warning.enabled)
@@ -219,11 +213,6 @@ def _settings() -> None:
             format_func=lambda choice: PITCH_CHOICES[choice],
             key=PITCH_RADIO,
             on_change=_keep_pitch,
-        )
-        st.toggle(
-            "Print NEEDS ATTENTION on the PDF",
-            key=ATTENTION_TOGGLE,
-            on_change=_keep_attention,
         )
         st.toggle(
             "Show unreleased heroes",

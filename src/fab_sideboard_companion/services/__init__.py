@@ -73,9 +73,6 @@ from fab_sideboard_companion.services.core import (
     pitch_warning as pitch_warning,
 )
 from fab_sideboard_companion.services.core import (
-    print_needs_attention as print_needs_attention,
-)
-from fab_sideboard_companion.services.core import (
     release_waiting as release_waiting,
 )
 from fab_sideboard_companion.services.core import (
@@ -95,9 +92,6 @@ from fab_sideboard_companion.services.core import (
 )
 from fab_sideboard_companion.services.core import (
     set_pitch_warning as set_pitch_warning,
-)
-from fab_sideboard_companion.services.core import (
-    set_print_needs_attention as set_print_needs_attention,
 )
 from fab_sideboard_companion.services.core import (
     set_show_unreleased as set_show_unreleased,

@@ -1,8 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import type { ErrorOut, ImportedOut } from "../client/types.gen";
-import { ANSWERS, deckPage, FANG, openApp } from "../testing/app";
+import type { ImportedOut } from "../client/types.gen";
+import { ANSWERS, openApp, PRINT_ANSWERS } from "../testing/app";
 
 const DONE: ImportedOut = {
   deck_id: 1,
@@ -24,7 +23,7 @@ async function bannerFor(done: ImportedOut, extra: Record<string, unknown> = {})
 test("one matchup, no checks", async () => {
   await bannerFor(DONE);
   expect(await screen.findByText("Imported 1 matchup. Ready to export.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Export PDF" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Download PDF" })).toBeVisible();
   expect(screen.queryByText(/never sided/)).toBeNull();
   expect(screen.queryByText("Import notes")).toBeNull();
 });
@@ -38,38 +37,14 @@ test.each([
   [{ matchups: "waiting", matchups_created: 0 }, /not imported yet/],
   [{ matchups: "none_in_export", matchups_created: 0 }, /no matchups yet/],
   [{ matchups: "imported", matchups_created: 0 }, /No matchups were imported/],
-] as const)("without matchups to print there is no Export PDF (%j)", async (change, text) => {
+] as const)("without matchups to print there is no Download PDF (%j)", async (change, text) => {
   await bannerFor({ ...DONE, ...change });
   expect(await screen.findByText(text)).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Export PDF" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Download PDF" })).toBeNull();
 });
 
-test("Export PDF says why it can't print", async () => {
-  const failed: ErrorOut = { error: { code: "nothing_to_print", message: "Nothing to print." } };
-  await bannerFor(DONE, {
-    "/api/decks/1/pdf": Response.json(failed, { status: 422 }),
-    "/api/decks/1": deckPage(FANG),
-  });
-  await userEvent.click(await screen.findByRole("button", { name: "Export PDF" }));
-  expect(await screen.findByText("Nothing to print.")).toBeVisible();
-});
-
-test("Export PDF downloads the file", async () => {
-  URL.createObjectURL = () => "blob:x";
-  URL.revokeObjectURL = () => undefined;
-  let asked = false;
-  await bannerFor(DONE, {
-    "/api/decks/1/pdf": () => {
-      asked = true;
-      return new Response("%PDF", {
-        headers: {
-          "content-type": "application/pdf",
-          "content-disposition": "attachment; filename*=UTF-8''D%C3%A9j%C3%A0.pdf",
-        },
-      });
-    },
-  });
-  await userEvent.click(await screen.findByRole("button", { name: "Export PDF" }));
-  await waitFor(() => expect(asked).toBe(true));
-  expect(screen.queryByText(/went wrong|does not answer/)).toBeNull();
+test("Download PDF leads to the Print tab with the download asked for", async () => {
+  await bannerFor(DONE, PRINT_ANSWERS);
+  const link = await screen.findByRole("link", { name: "Download PDF" });
+  expect(link).toHaveAttribute("href", "/decks/1/print?download=true");
 });

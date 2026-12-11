@@ -1,7 +1,6 @@
 """Deck repository: create, find, list and delete decks, add and load versions.
 
 Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``,
-``get_print_needs_attention`` / ``set_print_needs_attention``,
 ``get_pitch_warning`` / ``set_pitch_warning``,
 ``get_hero_nicknames`` / ``set_hero_nicknames`` and
 ``get_pdf_layout`` / ``set_pdf_layout`` / ``delete_pdf_layout``).
@@ -73,9 +72,6 @@ if TYPE_CHECKING:
 
 PITCH_DISPLAY_SETTING = "pitch_display"
 """``AppSetting.name`` of the pitch display (a ``PitchDisplay`` value)."""
-
-PRINT_NEEDS_ATTENTION_SETTING = "pdf_needs_attention"
-"""``AppSetting.name`` of the PDF's NEEDS ATTENTION switch (``true``/``false``)."""
 
 SHOW_UNRELEASED_SETTING = "show_unreleased_heroes"
 """``AppSetting.name`` of the Unreleased list's switch (``true``/``false``)."""
@@ -707,34 +703,6 @@ def set_pitch_display(session: Session, display: PitchDisplay) -> None:
         msg = f"display must be a PitchDisplay, got {display!r}"
         raise TypeError(msg)
     _set_setting(session, PITCH_DISPLAY_SETTING, display.value)
-
-
-def get_print_needs_attention(session: Session) -> bool:
-    """Return whether the PDF prints NEEDS ATTENTION; ``True`` until turned off.
-
-    An unknown stored value is logged and read as ``True``: it is a display
-    choice only.
-    """
-    stored = _setting(session, PRINT_NEEDS_ATTENTION_SETTING)
-    if stored is None or stored == "true":
-        return True
-    if stored == "false":
-        return False
-    _LOG.warning("Unknown NEEDS ATTENTION setting %r, using on", stored)
-    return True
-
-
-def set_print_needs_attention(session: Session, *, on: bool) -> None:
-    """Store whether the PDF prints NEEDS ATTENTION (app-wide); flush, never commit.
-
-    Raises:
-        TypeError: ``on`` is not a ``bool``.
-
-    """
-    if not isinstance(on, bool):
-        msg = f"on must be a bool, got {on!r}"
-        raise TypeError(msg)
-    _set_setting(session, PRINT_NEEDS_ATTENTION_SETTING, "true" if on else "false")
 
 
 def get_pitch_warning(session: Session) -> PitchWarningSettings:

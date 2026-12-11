@@ -21,6 +21,7 @@ from fab_sideboard_companion.pdf.settings import (
     MAX_MARGIN_MM,
     MIN_FONT_PT,
     PageSize,
+    PdfPitch,
     PdfSettings,
     SheetField,
 )
@@ -47,6 +48,8 @@ _SETTING_KEYS = {
     "font_pt": "pdf_font",
     "columns": "pdf_columns",
     "margin_mm": "pdf_margin",
+    "pitch": "pdf_pitch",
+    "needs_attention": "pdf_attention",
 }
 """The widget key of each ``PdfSettings`` field (the checkboxes: ``_field_key``)."""
 
@@ -97,6 +100,8 @@ def _load(settings: PdfSettings) -> None:
         "font_pt": float(settings.font_pt),
         "columns": settings.columns,
         "margin_mm": float(settings.margin_mm),
+        "pitch": settings.pitch,
+        "needs_attention": settings.needs_attention,
     }
     for name, value in values.items():
         st.session_state[_SETTING_KEYS[name]] = value
@@ -140,6 +145,21 @@ def _layout() -> None:
             on_change=_save,
             args=("margin_mm",),
         )
+        st.radio(
+            "Pitch",
+            list(PdfPitch),
+            format_func=export_views.PITCH_LABELS.__getitem__,
+            horizontal=True,
+            key=_SETTING_KEYS["pitch"],
+            on_change=_save,
+            args=("pitch",),
+        )
+        st.toggle(
+            "Print NEEDS ATTENTION",
+            key=_SETTING_KEYS["needs_attention"],
+            on_change=_save,
+            args=("needs_attention",),
+        )
         st.markdown("Print")
         with st.container(horizontal=True):
             for field in SheetField:
@@ -172,7 +192,6 @@ def _form() -> PdfSettings:
         args=("footer",),
     )
     _layout()
-    st.caption(export_views.app_settings_text(settings))
     return settings
 
 

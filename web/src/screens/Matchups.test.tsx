@@ -59,6 +59,7 @@ const line = (name: string, extra: Partial<EditorLineOut> = {}): EditorLineOut =
   start: 3,
   min_now: 0,
   changed: false,
+  shared: "",
   ...extra,
 });
 

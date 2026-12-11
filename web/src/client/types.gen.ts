@@ -472,6 +472,10 @@ export type EditorLineOut = {
      * Changed
      */
     changed: boolean;
+    /**
+     * Shared
+     */
+    shared: string;
 };
 
 /**
@@ -694,6 +698,112 @@ export type FormatNeededBody = {
  */
 export type FormatNeededOut = {
     error: FormatNeededBody;
+};
+
+/**
+ * GridColumnOut
+ *
+ * One plan of the grid (``GridColumn``).
+ */
+export type GridColumnOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Deck Size
+     */
+    deck_size: number;
+};
+
+/**
+ * GridGroupOut
+ *
+ * A class, talent or tag of the column heroes (``GridGroup``).
+ */
+export type GridGroupOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Plans
+     */
+    plans: Array<PlanOut>;
+};
+
+/**
+ * GridOut
+ *
+ * The grid (``GridView``); ``message`` replaces the rest.
+ */
+export type GridOut = {
+    /**
+     * Columns
+     */
+    columns: Array<GridColumnOut>;
+    /**
+     * Rows
+     */
+    rows: Array<GridRowOut>;
+    /**
+     * Swaps
+     */
+    swaps: Array<SharedSwapOut>;
+    /**
+     * Groups
+     */
+    groups: Array<GridGroupOut>;
+    /**
+     * Message
+     */
+    message: string | null;
+    /**
+     * Deck Target
+     */
+    deck_target: number;
+};
+
+/**
+ * GridRowOut
+ *
+ * One deck card of the grid (``GridRow``); ``now`` and ``shared`` run by column.
+ */
+export type GridRowOut = {
+    card: CardOut;
+    /**
+     * Main
+     */
+    main: number;
+    /**
+     * Side
+     */
+    side: number;
+    /**
+     * Start
+     */
+    start: number;
+    /**
+     * Floor
+     */
+    floor: number;
+    /**
+     * Most
+     */
+    most: number;
+    /**
+     * Now
+     */
+    now: Array<number>;
+    /**
+     * Shared
+     */
+    shared: Array<number>;
 };
 
 /**
@@ -1473,6 +1583,62 @@ export type SavedOut = {
      * Version Added
      */
     version_added: boolean;
+};
+
+/**
+ * ShareIn
+ *
+ * Share ``change`` copies of ``card`` (from the default) with ``plans``.
+ *
+ * ``again`` instead names a shared swap: it is shared again with ``change``
+ * in the plans it is on in, and ``plans`` is ignored.
+ */
+export type ShareIn = {
+    /**
+     * Card
+     */
+    card: string;
+    /**
+     * Pitch
+     */
+    pitch: number;
+    /**
+     * Change
+     */
+    change: number;
+    /**
+     * Plans
+     */
+    plans: Array<PlanIn>;
+    /**
+     * Again
+     */
+    again?: string | null;
+};
+
+/**
+ * SharedSwapOut
+ *
+ * A shared swap (``SharedSwapView``): where it is on, by plan.
+ */
+export type SharedSwapOut = {
+    /**
+     * Id
+     */
+    id: string;
+    card: CardOut;
+    /**
+     * Change
+     */
+    change: number;
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+    /**
+     * Plans
+     */
+    plans: Array<PlanOut>;
 };
 
 /**
@@ -3102,3 +3268,87 @@ export type ArchiveHeroesResponses = {
 };
 
 export type ArchiveHeroesResponse = ArchiveHeroesResponses[keyof ArchiveHeroesResponses];
+
+export type MatchupGridData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups/grid';
+};
+
+export type MatchupGridErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MatchupGridError = MatchupGridErrors[keyof MatchupGridErrors];
+
+export type MatchupGridResponses = {
+    /**
+     * Successful Response
+     */
+    200: GridOut;
+};
+
+export type MatchupGridResponse = MatchupGridResponses[keyof MatchupGridResponses];
+
+export type ShareSwapData = {
+    body: ShareIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-swaps';
+};
+
+export type ShareSwapErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ShareSwapError = ShareSwapErrors[keyof ShareSwapErrors];
+
+export type ShareSwapResponses = {
+    /**
+     * Successful Response
+     */
+    200: GridOut;
+};
+
+export type ShareSwapResponse = ShareSwapResponses[keyof ShareSwapResponses];

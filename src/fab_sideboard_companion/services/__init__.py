@@ -165,6 +165,15 @@ from fab_sideboard_companion.services.decks import (
 from fab_sideboard_companion.services.decks import (
     set_pdf_split_mode as set_pdf_split_mode,
 )
+from fab_sideboard_companion.services.grid import (
+    matchup_grid as matchup_grid,
+)
+from fab_sideboard_companion.services.grid import (
+    share_swap as share_swap,
+)
+from fab_sideboard_companion.services.grid import (
+    share_swap_again as share_swap_again,
+)
 from fab_sideboard_companion.services.import_box import (
     MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
 )

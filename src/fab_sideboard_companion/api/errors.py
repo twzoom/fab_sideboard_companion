@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException
 
 from fab_sideboard_companion.changes.matchup_lifecycle import NotSuggestedError
 from fab_sideboard_companion.changes.review import ReviewPendingError
+from fab_sideboard_companion.changes.suggestion_apply import StaleSuggestionError
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
     StaleSyncError,
@@ -26,7 +27,7 @@ from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededEr
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.services import PdfUnavailableError
 from fab_sideboard_companion.services.drafts import DraftNotFoundError
-from fab_sideboard_companion.store.plans import MatchupNotFoundError
+from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
 
 if TYPE_CHECKING:
@@ -215,6 +216,8 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StaleSyncError, _deck_changed)
     app.add_exception_handler(ValueError, _refused)
     app.add_exception_handler(MatchupNotFoundError, _not_found("matchup_not_found"))
+    app.add_exception_handler(RuleNotFoundError, _not_found("rule_not_found"))
+    app.add_exception_handler(StaleSuggestionError, _conflict)
     app.add_exception_handler(NotSuggestedError, _conflict)
     app.add_exception_handler(LoadoutChoiceNeededError, _conflict)
     app.add_exception_handler(DeckUnreadableError, _conflict)

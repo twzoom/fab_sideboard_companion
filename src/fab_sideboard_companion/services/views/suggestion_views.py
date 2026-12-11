@@ -51,6 +51,11 @@ class SuggestionRow:
     text: tuple[Span, ...]
     heroes: str
 
+    @property
+    def key(self) -> str:
+        """The suggestion's pattern key (``suggestion_key``)."""
+        return suggestion_key(self.suggestion)
+
 
 @dataclass(frozen=True)
 class SideView:

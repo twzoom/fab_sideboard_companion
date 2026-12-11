@@ -328,16 +328,6 @@ def test_sibling_with_half_a_tag_swap_is_not_rewritten(db: CardDatabase) -> None
     assert (found.in_pattern, found.default_keep) == (False, True)
 
 
-def shared_swap_rule(number: int, line: Line, *heroes: CardKey) -> Rule:
-    return Rule(
-        id=rule_id(number),
-        scope=GENERAL,
-        condition=Condition(heroes=frozenset(heroes)),
-        lines=(line,),
-        priority=0,
-    )
-
-
 def repeated(deck: DeckInputs, db: CardDatabase, card: CardKey) -> RepeatedSwap:
     return next(
         s

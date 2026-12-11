@@ -19,6 +19,7 @@ from fab_sideboard_companion.api.routes import (
     decks_router,
     status_router,
 )
+from fab_sideboard_companion.api.rule_routes import rules_router
 from fab_sideboard_companion.api.web import WEB_DIST, serve_web
 from fab_sideboard_companion.services.drafts import DraftStore
 
@@ -46,6 +47,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
     app.include_router(decks_router)
     app.include_router(matchups_router)
     app.include_router(print_router)
+    app.include_router(rules_router)
     app.state.drafts = DraftStore()
     serve_web(app, web_dist)
     return app

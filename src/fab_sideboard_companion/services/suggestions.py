@@ -111,3 +111,39 @@ def apply_suggestion(deck_id: int, shown: Preview, keep: frozenset[PlanKey]) -> 
             today=core.today(),
         )
         session.commit()
+
+
+def preview_by_key(
+    deck_id: int, key: str, rule_id: str, tag_name: str | None
+) -> tuple[Preview, suggestion_views.PreviewView] | None:
+    """Return the engine preview with its view for the suggestion with ``key``.
+
+    ``None`` when no suggestion has that key any more. The engine preview is what
+    ``apply_suggestion`` takes back.
+
+    Raises:
+        ValueError: a missing-tag name that is blank or built in.
+        LoadoutChoiceNeededError: the default loadout needs a choice.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    found = next(
+        (r.suggestion for r in suggestions(deck_id) if r.key == key),
+        None,
+    )
+    if found is None:
+        return None
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        try:
+            inputs = load_inputs(session, deck_id, cards)
+        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+            return None
+        namer = _hero_namer(session, deck.format, cards)
+        default = deck.turn_order_default
+    plan = suggestion_plan.plan_suggestion(
+        inputs, found, cards, rule_id=rule_id, tag_name=tag_name
+    )
+    shown = suggestion_plan.preview(inputs, plan, cards, today=core.today())
+    return shown, suggestion_views.preview_view(shown, cards, default, namer)

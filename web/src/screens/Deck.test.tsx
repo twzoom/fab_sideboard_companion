@@ -96,3 +96,11 @@ test("the scroll position stays when switching places and coming back", async ()
   await screen.findByText("Main Cards");
   expect(content.scrollTop).toBe(300);
 });
+
+test("equipment shows its icon, other cards their pitch", async () => {
+  open();
+  const aside = within(await screen.findByRole("complementary"));
+  expect(await aside.findByRole("img", { name: "head" })).toBeVisible();
+  const main = within(screen.getByRole("region", { name: "Main" }));
+  expect(main.queryByRole("img")).toBeNull();
+});

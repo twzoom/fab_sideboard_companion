@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
 import type { DeckOut, FlagOut, ZoneOut } from "../client/types.gen";
+import { Icon } from "../frame/Icon";
 import { PITCH_COLORS } from "../frame/PitchBar";
 import classes from "./Deck.module.css";
 
@@ -81,11 +82,15 @@ function Zone({ zone }: { zone: ZoneOut }) {
       {zone.lines.map((line) => (
         <div key={`${line.key.name}|${line.key.pitch}`} className={classes.line}>
           <span className={classes.count}>{line.count}</span>
-          <i
-            className={classes.pitch}
-            style={{ background: PITCH_COLORS[line.key.pitch]?.color }}
-            aria-hidden
-          />
+          {line.icon !== "" ? (
+            <Icon name={line.icon} />
+          ) : (
+            <i
+              className={classes.pitch}
+              style={{ background: PITCH_COLORS[line.key.pitch]?.color }}
+              aria-hidden
+            />
+          )}
           <span>{line.key.name}</span>
         </div>
       ))}

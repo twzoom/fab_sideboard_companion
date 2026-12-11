@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { deck, decks, type Options, status } from '../sdk.gen';
-import type { DeckData, DeckError, DeckResponse, DecksData, DecksError, DecksResponse, StatusData, StatusResponse } from '../types.gen';
+import { deck, decks, icons, type Options, status } from '../sdk.gen';
+import type { DeckData, DeckError, DeckResponse, DecksData, DecksError, DecksResponse, IconsData, IconsResponse, StatusData, StatusResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -57,6 +57,26 @@ export const statusOptions = (options?: Options<StatusData>) => queryOptions<Sta
         return data;
     },
     queryKey: statusQueryKey(options)
+});
+
+export const iconsQueryKey = (options?: Options<IconsData>) => createQueryKey('icons', options);
+
+/**
+ * Icon Art
+ *
+ * Return the icon art, which needs no database (always 200).
+ */
+export const iconsOptions = (options?: Options<IconsData>) => queryOptions<IconsResponse, DefaultError, IconsResponse, ReturnType<typeof iconsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await icons({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: iconsQueryKey(options)
 });
 
 export const decksQueryKey = (options?: Options<DecksData>) => createQueryKey('decks', options);

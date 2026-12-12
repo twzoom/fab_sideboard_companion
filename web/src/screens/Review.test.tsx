@@ -1,0 +1,152 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import type { CauseOut, ReviewOut, UpdatedOut } from "../client/types.gen";
+import { ANSWERS, deckPage, IRA, openApp } from "../testing/app";
+
+const RED = { name: "Red card", pitch: 1 as const };
+
+const ROW: CauseOut["rows"][number] = {
+  plan: { hero: "Fang, Dracai of Blades", kind: "plain", name: "" },
+  label: "Fang",
+  change: "In: 1 Red card",
+  offered: ["follow", "preserve"],
+  chosen: "follow",
+  error: null,
+  follow_only: false,
+};
+
+const CAUSE: CauseOut = {
+  ref: "c1",
+  title: "Added to the main deck: Red card +1 main",
+  default: "follow",
+  can_preserve_all: true,
+  rows: [ROW],
+};
+
+const REVIEW: ReviewOut = {
+  state: "review",
+  name: "Blitz Ira",
+  changes: ["1 Red card added"],
+  breaks: [
+    {
+      rule_id: "r1",
+      card: RED,
+      text: "Rule: Red card was cut from the decklist",
+      fixes: [{ kind: "drop", card: null, text: "Drop the rule" }],
+      chosen: null,
+      heroes: ["Fang"],
+    },
+  ],
+  causes: [CAUSE],
+  matchups: 1,
+  preserving: 0,
+  blockers: [],
+  problem: null,
+  can_apply: true,
+};
+
+const PENDING = { ...ANSWERS, "/api/decks/2": deckPage(IRA) };
+
+test("choices are saved at once and Finish review opens Matchups with a banner", async () => {
+  const sent: unknown[] = [];
+  const done: UpdatedOut = {
+    deck_id: 2,
+    deck_name: "Blitz Ira",
+    pending: false,
+    version_added: true,
+    matchups_created: 0,
+    matchups_waiting: false,
+    warnings: [],
+  };
+  const { history } = openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": REVIEW,
+    "/api/decks/2/review/choice": async (request: Request) => {
+      sent.push(await request.json());
+      return {
+        ...REVIEW,
+        preserving: 1,
+        causes: [{ ...CAUSE, rows: [{ ...ROW, chosen: "preserve" }] }],
+      };
+    },
+    "/api/decks/2/review/apply": done,
+  });
+  expect(await screen.findByText("Rules this update breaks · 1")).toBeVisible();
+  expect(
+    screen.getByText("Added to the main deck: Red card +1 main · default apply"),
+  ).toBeVisible();
+  await userEvent.click(screen.getByText("Ignore"));
+  await waitFor(() =>
+    expect(sent).toEqual([
+      {
+        ref: "c1",
+        plan: { hero: "Fang, Dracai of Blades", kind: "plain", name: "" },
+        choice: "preserve",
+      },
+    ]),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Finish review" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/2/matchups"));
+  expect(await screen.findByText("Deck updated.")).toBeVisible();
+});
+
+test("a fix is chosen and cleared", async () => {
+  const sent: unknown[] = [];
+  openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": REVIEW,
+    "/api/decks/2/review/fix": async (request: Request) => {
+      sent.push(await request.json());
+      return REVIEW;
+    },
+  });
+  await userEvent.click(await screen.findByRole("radio", { name: "Drop the rule" }));
+  await waitFor(() =>
+    expect(sent).toEqual([{ rule_id: "r1", card: RED, kind: "drop", replacement: null }]),
+  );
+});
+
+test("Finish review waits while an Ignore has an error", async () => {
+  openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": { ...REVIEW, can_apply: false, blockers: ["Fang: no luck"] },
+  });
+  expect(await screen.findByRole("button", { name: "Finish review" })).toBeDisabled();
+  expect(screen.getByText(/Fang: no luck: switch it to Apply/)).toBeVisible();
+});
+
+test("a deck without a review goes back to Matchups", async () => {
+  const { history } = openApp("/decks/1/review", {
+    ...ANSWERS,
+    "/api/decks/1/review": () =>
+      Response.json({ error: { code: "no_review", message: "none" } }, { status: 404 }),
+  });
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/1/matchups"));
+});
+
+test("a sync that waits for a loadout pick says so and offers Discard", async () => {
+  const { history } = openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": {
+      ...REVIEW,
+      state: "needs_pick",
+      breaks: [],
+      causes: [],
+      changes: [],
+    },
+    "/api/decks/2/review/": () => new Response(null, { status: 204 }),
+  });
+  expect(await screen.findByText("This update waits for a default loadout pick")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Finish review" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(await screen.findByText("Discard this review?")).toBeVisible();
+  expect(history.location.pathname).toBe("/decks/2/review");
+});
+
+test("a deck with a pending review shows the banner and disables Update", async () => {
+  openApp("/decks/2/matchups", { ...PENDING, "/api/decks/2/matchups": { rows: [] } });
+  expect(await screen.findByText("Review pending")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Update from Fabrary" })).toBeDisabled();
+  expect(screen.getByRole("link", { name: "Open review" })).toBeVisible();
+});

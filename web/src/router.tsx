@@ -5,7 +5,7 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router";
-import type { ImportedOut, PlanKind } from "./client/types.gen";
+import type { ImportedOut, PlanKind, UpdatedOut } from "./client/types.gen";
 import { DeckFrame } from "./frame/DeckFrame";
 import { Frame } from "./frame/Frame";
 import { Deck } from "./screens/Deck";
@@ -14,6 +14,7 @@ import { Matchups } from "./screens/Matchups";
 import { MatchupsAll } from "./screens/MatchupsAll";
 import { NotFound } from "./screens/NotFound";
 import { Print } from "./screens/Print";
+import { Review } from "./screens/Review";
 import { SharedRules } from "./screens/SharedRules";
 
 const root = createRootRoute({ component: Frame, notFoundComponent: NotFound });
@@ -103,10 +104,16 @@ const print = createRoute({
   }),
 });
 
+/** The pending change review of an update; there only while the deck has one. */
+const review = createRoute({
+  getParentRoute: () => deck,
+  path: "/review",
+  component: Review,
+});
 const routeTree = root.addChildren([
   home,
   decks,
-  deck.addChildren([deckHome, deckTab, matchups, matchupsAll, matchupsRules, print]),
+  deck.addChildren([deckHome, deckTab, matchups, matchupsAll, matchupsRules, print, review]),
 ]);
 
 export function createAppRouter(history?: RouterHistory) {
@@ -116,9 +123,10 @@ export function createAppRouter(history?: RouterHistory) {
 export type AppRouter = ReturnType<typeof createAppRouter>;
 
 declare module "@tanstack/react-router" {
-  /** What a page is opened with: the import a deck was just made by. */
+  /** What a page is opened with: the import or update that was just made. */
   interface HistoryState {
     imported?: ImportedOut;
+    updated?: UpdatedOut;
   }
 
   interface Register {

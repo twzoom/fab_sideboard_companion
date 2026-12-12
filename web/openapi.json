@@ -9487,6 +9487,10 @@
       },
       "UpdatedOut": {
         "properties": {
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
           "deck_name": {
             "type": "string",
             "title": "Deck Name"
@@ -9517,6 +9521,7 @@
         },
         "type": "object",
         "required": [
+          "deck_id",
           "deck_name",
           "pending",
           "version_added",

@@ -91,6 +91,7 @@ def _updated(
     done: Confirmed, *, waiting: bool, warnings: tuple[str, ...]
 ) -> UpdatedOut:
     return UpdatedOut(
+        deck_id=done.deck_id,
         deck_name=done.deck_name,
         pending=done.pending,
         version_added=done.version_added,

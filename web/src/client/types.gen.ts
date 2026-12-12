@@ -2803,6 +2803,10 @@ export type UpdateViewOut = {
  */
 export type UpdatedOut = {
     /**
+     * Deck Id
+     */
+    deck_id: number;
+    /**
      * Deck Name
      */
     deck_name: string;

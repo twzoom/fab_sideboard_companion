@@ -12,6 +12,7 @@ import { RuleEditDialog } from "./RuleEditDialog";
 import classes from "./SharedRules.module.css";
 import { SuggestionLine } from "./SuggestionLine";
 import { SuggestionPreview } from "./SuggestionPreview";
+import { UpdateBanner } from "./UpdateBanner";
 import { useDismissed } from "./useDismissed";
 import { useSharedRuleEdits } from "./useSharedRules";
 import { ViewToggle } from "./ViewToggle";
@@ -49,6 +50,7 @@ export function SharedRules() {
     <div className={matchupClasses.screen}>
       <div className={matchupClasses.banner}>
         <ImportBanner deckId={id} />
+        <UpdateBanner deckId={id} />
       </div>
       <div className={matchupClasses.toggle}>
         <ViewToggle deckId={id} value="rules" />

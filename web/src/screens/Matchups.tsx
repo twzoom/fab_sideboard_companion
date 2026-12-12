@@ -15,10 +15,10 @@ import { UpdateBanner } from "./UpdateBanner";
 import { type PlanRef, planRef } from "./usePlanEdits";
 import { ViewToggle } from "./ViewToggle";
 
+/**
  * The matchups tab: the plans and the heroes without one on the left, the open plan in the
  * middle and the suggestions and the link to the PDF preview on the right. Each column scrolls on
  * its own. The open plan is in the address; without one the first of the list is open.
- * the address; without one the first of the list is open.
  */
 export function Matchups() {
   const { deckId } = useParams({ from: "/decks/$deckId" });

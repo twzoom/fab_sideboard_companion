@@ -1985,6 +1985,22 @@ export type PdfSettingsModel = {
 export type PdfSplitMode = 'infer' | 'keep';
 
 /**
+ * PdfSupportOut
+ *
+ * How "Install PDF support" ended; ``message`` says why when it didn't work.
+ */
+export type PdfSupportOut = {
+    /**
+     * Installed
+     */
+    installed: boolean;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
  * PickIn
  *
  * The hero a matchup without a hero moves to.
@@ -2133,6 +2149,10 @@ export type PrintViewOut = {
      * Unavailable
      */
     unavailable: string | null;
+    /**
+     * Can Install
+     */
+    can_install: boolean;
 };
 
 /**
@@ -6829,6 +6849,29 @@ export type CardDataProgressResponses = {
 };
 
 export type CardDataProgressResponse = CardDataProgressResponses[keyof CardDataProgressResponses];
+
+export type InstallPdfSupportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/pdf-support/install';
+};
+
+export type InstallPdfSupportErrors = {
+    /**
+     * A download is already running
+     */
+    409: unknown;
+};
+
+export type InstallPdfSupportResponses = {
+    /**
+     * Successful Response
+     */
+    200: PdfSupportOut;
+};
+
+export type InstallPdfSupportResponse = InstallPdfSupportResponses[keyof InstallPdfSupportResponses];
 
 export type DismissCardUpdateData = {
     body?: never;

@@ -188,6 +188,7 @@ export const PRINT_VIEW: PrintViewOut = {
   archived: 2,
   message: null,
   unavailable: null,
+  can_install: false,
 };
 
 export const PRINT_STATS: StatsOut = {

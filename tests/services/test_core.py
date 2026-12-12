@@ -17,6 +17,7 @@ from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     HASH_FILE,
     LEGALITY_FILE,
+    CardDataMissingError,
     card_data_version,
     hash_file_content,
 )
@@ -437,3 +438,25 @@ def test_a_failed_upgrade_is_not_cached(
     assert services.core._upgraded(target) is None
     assert len(calls) == 2
     services.core._upgraded.clear()
+
+
+def test_the_first_update_works_before_any_card_data_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never() -> str:
+        msg = "no card data"
+        raise CardDataMissingError(msg)
+
+    versions = [never, lambda: "v1"]
+
+    def installed() -> str:
+        return versions.pop(0)()
+
+    monkeypatch.setattr(services.core, "installed_version", installed)
+    monkeypatch.setattr(services.core, "run_fetch", _exits(0))
+    found = services.update_card_data()
+    assert (found.status, found.version) == ("updated", "v1")
+    versions[:] = [never, never]
+    monkeypatch.setattr(services.core, "run_fetch", _exits(1, "fetch_cards: down\n"))
+    failed = services.update_card_data()
+    assert (failed.status, failed.version) == ("failed", "")

@@ -5,7 +5,7 @@
 ``run`` builds the app and starts the API, which serves it; ``dev`` starts the
 API (port 8000) and Vite, which reloads on every edit; both give their other
 arguments to the API. ``install`` installs the packages of the lockfile,
-``build`` builds, ``check`` runs Biome, the type check, the tests and the
+``build`` builds, ``wheel`` builds the app and a wheel that carries it (``dist/``), ``check`` runs Biome, the type check, the tests and the
 client check, ``format`` fixes what Biome can, ``client`` regenerates the API
 client. Every command installs the packages first when the lockfile changed.
 """
@@ -30,6 +30,8 @@ from fab_sideboard_companion.api.app import create_app
 text = json.dumps(create_app().openapi(), indent=2, ensure_ascii=False)
 Path(sys.argv[1]).write_text(text + "\\n", encoding="utf-8", newline="\\n")
 """
+BUNDLE = ROOT / "src" / "fab_sideboard_companion" / "api" / "webapp"
+"""Where the wheel build copies the built app (removed afterwards)."""
 NPM_SCRIPTS = ("build", "check", "format")
 """The commands that only run the npm script of that name."""
 
@@ -83,6 +85,28 @@ def run(web: Path, args: list[str]) -> int:
     return subprocess.run([*API, *args], check=False).returncode
 
 
+def wheel(web: Path, bundle: Path = BUNDLE) -> None:
+    """Build the app, then a wheel that carries it as ``api/webapp``.
+
+    The copy exists only while ``uv build`` runs: an installed app serves it,
+    a checkout always serves ``web/dist`` (``api/web.py``).
+    """
+    npm(web, "run", "build")
+    uv = shutil.which("uv")
+    if uv is None:
+        msg = "uv was not found on PATH"
+        raise WebError(msg)
+    shutil.rmtree(bundle, ignore_errors=True)
+    shutil.copytree(web / "dist", bundle)
+    try:
+        done = subprocess.run([uv, "build", "--wheel"], cwd=ROOT, check=False)
+    finally:
+        shutil.rmtree(bundle, ignore_errors=True)
+    if done.returncode != 0:
+        msg = "uv build failed"
+        raise WebError(msg)
+
+
 def dev(web: Path, args: list[str]) -> int:
     """Run the API and Vite until Vite ends."""
     api = subprocess.Popen([*API, *args])
@@ -100,7 +124,7 @@ def main(argv: list[str] | None = None, web: Path = WEB) -> int:
         description=__doc__.partition("\n")[0], allow_abbrev=False
     )
     parser.add_argument(
-        "command", choices=("install", *NPM_SCRIPTS, "client", "run", "dev")
+        "command", choices=("install", *NPM_SCRIPTS, "wheel", "client", "run", "dev")
     )
     args, rest = parser.parse_known_args(argv)
     if rest and args.command not in ("run", "dev"):
@@ -114,6 +138,8 @@ def main(argv: list[str] | None = None, web: Path = WEB) -> int:
                 return dev(web, rest)
             case "client":
                 write_client(web)
+            case "wheel":
+                wheel(web)
             case "install":
                 sys.stdout.write("web packages installed\n")
             case command:

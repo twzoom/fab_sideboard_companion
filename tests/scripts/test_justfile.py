@@ -36,7 +36,7 @@ def test_browser_test_recipe_opts_in() -> None:
 def test_web_recipes_run_commands_of_the_web_script() -> None:
     script = (ROOT / "scripts" / "web.py").read_text(encoding="utf-8")
     commands = re.findall(r"scripts/web\.py (\w+)", JUSTFILE)
-    assert len(commands) == 7
+    assert len(commands) == 8
     for command in commands:
         assert f'"{command}"' in script, command
 

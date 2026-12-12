@@ -91,9 +91,13 @@ class PrintViewOut(_Out):
     """Why nothing can print now (a default loadout needs a choice)."""
     unavailable: str | None
     """Set when the PDF libraries can't load: what is wrong and the fix."""
+    can_install: bool
+    """Whether the app can install the PDF libraries itself (Windows)."""
 
 
-def print_view_out(view: ExportView, unavailable: str | None) -> PrintViewOut:
+def print_view_out(
+    view: ExportView, unavailable: str | None, *, can_install: bool
+) -> PrintViewOut:
     """Return ``view`` with the PDF library problem, if any."""
     return PrintViewOut(
         deck_name=view.deck_name,
@@ -102,6 +106,7 @@ def print_view_out(view: ExportView, unavailable: str | None) -> PrintViewOut:
         archived=view.archived,
         message=view.message,
         unavailable=unavailable,
+        can_install=can_install,
     )
 
 

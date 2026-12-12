@@ -15,7 +15,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
 from fab_sideboard_companion.services.views.card_update_views import FetchStatus
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.services import JobProgress
+    from fab_sideboard_companion.services import JobProgress, PdfSupportOutcome
     from fab_sideboard_companion.services.views.card_update_views import (
         CappedList,
         FetchOutcome,
@@ -177,6 +177,18 @@ class ProgressOut(BaseModel):
             step=progress.step,
             total=progress.total,
         )
+
+
+class PdfSupportOut(BaseModel):
+    """How "Install PDF support" ended; ``message`` says why when it didn't work."""
+
+    installed: bool
+    message: str
+
+    @classmethod
+    def of(cls, outcome: PdfSupportOutcome) -> Self:
+        """Return the model of ``outcome``."""
+        return cls(installed=outcome.installed, message=outcome.message)
 
 
 class QuietOut(BaseModel):

@@ -20,6 +20,7 @@ from fab_sideboard_companion.api.settings_schemas import (
     FlaggedDeckOut,
     NicknameIn,
     NicknamesOut,
+    PdfSupportOut,
     ProgressOut,
     QuietOut,
     SettingsModel,
@@ -139,6 +140,17 @@ def update_card_data() -> FetchOutcomeOut:
 def card_data_progress() -> ProgressOut:
     """Return what the running download (card data or PDF support) reports."""
     return ProgressOut.of(services.card_data_progress())
+
+
+@card_data_router.post(
+    "/pdf-support/install",
+    operation_id="install_pdf_support",
+    response_model=PdfSupportOut,
+    responses={409: {"description": "A download is already running"}},
+)
+def install_pdf_support() -> PdfSupportOut:
+    """Download the PDF libraries (Windows; takes minutes) and say whether they load."""
+    return PdfSupportOut.of(services.install_pdf_support())
 
 
 @card_data_router.post(

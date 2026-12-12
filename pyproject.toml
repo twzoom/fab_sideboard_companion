@@ -27,6 +27,9 @@ api = [
     "uvicorn>=0.56.0",
 ]
 
+[project.scripts]
+fab-sideboard = "fab_sideboard_companion.cli:entry"
+
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
@@ -131,6 +134,9 @@ runtime-evaluated-decorators = [
 ]
 "src/fab_sideboard_companion/services/review_db.py" = [
     "S603", # runs git (resolved with shutil.which) with fixed argument lists
+]
+"tests/scripts/test_check_wheel.py" = [
+    "S603", # runs uv build with a fixed argument list
 ]
 "tests/services/test_review_db.py" = [
     "S603", # runs git with fixed argument lists in temp repositories

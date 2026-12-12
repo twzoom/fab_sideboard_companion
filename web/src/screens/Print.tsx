@@ -26,6 +26,7 @@ import type {
   SheetField,
 } from "../client/types.gen";
 import { downloadPdf } from "./downloadPdf";
+import { InstallPdfSupport } from "./InstallPdfSupport";
 import classes from "./Print.module.css";
 import { PrintStats } from "./PrintStats";
 import { SETTLE_MS, usePrintSettings } from "./usePrintSettings";
@@ -145,6 +146,7 @@ export function Print() {
         {unavailable != null && (
           <Alert color="red" title="The PDF can't be made" role="alert">
             {unavailable}
+            {view.data?.can_install === true && <InstallPdfSupport />}
           </Alert>
         )}
         {view.data?.message != null && <Alert color="yellow">{view.data.message}</Alert>}

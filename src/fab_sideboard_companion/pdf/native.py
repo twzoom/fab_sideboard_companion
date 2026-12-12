@@ -1,6 +1,6 @@
 """Point WeasyPrint at the project-local Pango libraries on Windows.
 
-``scripts/setup_pango.py`` installs them into ``.tools/``. Call
+``fetch/pango.py`` installs them into ``.tools/`` (``paths.tools_dir``). Call
 ``configure_weasyprint`` before every ``import weasyprint``. Standard library
 only: this module must not import WeasyPrint.
 """

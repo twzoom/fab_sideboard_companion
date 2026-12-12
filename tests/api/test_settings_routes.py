@@ -235,3 +235,20 @@ def test_first_start_reports_missing_card_data_and_progress_while_fetching(
     assert client.post("/api/card-data/update").json()["status"] == "updated"
     assert seen[0]["stage"] == "Downloading"
     fetch_runner.set_progress(None)
+
+
+def test_pdf_support_install_outcome_and_refusal(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = services.PdfSupportOutcome(installed=False, message="Restart the app.")
+    monkeypatch.setattr(services, "install_pdf_support", lambda: outcome)
+    done = client.post("/api/pdf-support/install")
+    assert done.json() == {"installed": False, "message": "Restart the app."}
+
+    def busy() -> services.PdfSupportOutcome:
+        msg = "A download is already running."
+        raise services.CardUpdateRunningError(msg)
+
+    monkeypatch.setattr(services, "install_pdf_support", busy)
+    refused = client.post("/api/pdf-support/install")
+    assert refused.status_code == 409

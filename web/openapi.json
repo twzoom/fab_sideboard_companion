@@ -6430,6 +6430,28 @@
         }
       }
     },
+    "/api/pdf-support/install": {
+      "post": {
+        "summary": "Install Pdf Support",
+        "description": "Download the PDF libraries (Windows; takes minutes) and say whether they load.",
+        "operationId": "install_pdf_support",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfSupportOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A download is already running"
+          }
+        }
+      }
+    },
     "/api/card-data/dismiss": {
       "post": {
         "summary": "Dismiss Card Update",
@@ -9580,6 +9602,25 @@
         "title": "PdfSplitMode",
         "description": "How a deck's PDF re-sync treats the main/sideboard split (per deck)."
       },
+      "PdfSupportOut": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installed",
+          "message"
+        ],
+        "title": "PdfSupportOut",
+        "description": "How \"Install PDF support\" ended; ``message`` says why when it didn't work."
+      },
       "PickIn": {
         "properties": {
           "plan": {
@@ -9794,6 +9835,10 @@
               }
             ],
             "title": "Unavailable"
+          },
+          "can_install": {
+            "type": "boolean",
+            "title": "Can Install"
           }
         },
         "type": "object",
@@ -9803,7 +9848,8 @@
           "needs_attention",
           "archived",
           "message",
-          "unavailable"
+          "unavailable",
+          "can_install"
         ],
         "title": "PrintViewOut",
         "description": "What the Print screen knows of the deck, before any preview."

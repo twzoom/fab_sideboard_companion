@@ -3,6 +3,18 @@
 Companion tool for Flesh and Blood decks built on Fabrary: stores sideboard plans as rules, re-resolves
 them when the decklist changes, and prints matchup notes as a PDF. See `docs/spec.md`; work is tracked in GitHub issues.
 
+Testers install the released wheel with one command (`docs/install.md`). This file is for developers.
+
+**Where files live** (`paths.py`): in a checkout the card data is `data/cards`, the legality overrides
+`data/legality_overrides.toml` and the Pango libraries `.tools/`; installed, they are in the user data folder
+(`FAB_SIDEBOARD_HOME` names another root with `data/` and `.tools/` below it). The deck database is in the user data
+folder in both cases. **Release:** `just build-wheel` builds the web app and a wheel with it (`dist/*.whl`, checked by
+`scripts/check_wheel.py`); a tag `vX.Y.Z` equal to the `pyproject.toml` version runs `.github/workflows/release.yml`,
+which attaches the wheel to a GitHub release. The `wheel` CI job builds, checks, installs and starts it on every PR.
+`fab-sideboard` (`cli/`) is the installed command: it starts the app, `fetch-cards`, `setup-pdf` and `version`.
+The card data download and the Pango install live in `fetch/` (HTTP only there and in `scripts/`); the app runs
+them in process and reports their progress (`GET /api/card-data/progress`), the web app's first start shows it.
+
 ## Setup
 
 Dev commands are `just` recipes (`justfile`; `just` alone lists them). Get `just` with `uv tool install rust-just`
@@ -15,7 +27,7 @@ PowerShell, so no Unix shell is needed. An argument with spaces needs its own in
 just setup   # uv sync --all-extras, then fetch-cards
 ```
 
-The card data (`just fetch-cards`, or `uv run python scripts/fetch_cards.py`): vault CSV, ~34 MB, plus legality lists; gitignored.
+The card data (`just fetch-cards`, or `uv run fab-sideboard fetch-cards`): vault CSV, ~34 MB, plus legality lists; gitignored.
 
 The card data is Legend Story Studios' official card vault CSV ("Download Card Data" on cardvault.fabtcg.com).
 The URLs always serve the latest data, so nothing is pinned: each download becomes a version
@@ -46,7 +58,8 @@ and the model `src/fab_sideboard_companion/importers/fabrary/ocr/eng.traineddata
 pinned by `src/fab_sideboard_companion/importers/fabrary/ocr/model.sha256`, checked before every use. To restore it:
 `just fetch-ocr-model`.
 
-PDF rendering (WeasyPrint, `pdf` extra) needs the Pango libraries. On Windows install them once:
+PDF rendering (WeasyPrint, `pdf` extra) needs the Pango libraries. On Windows install them once (the installed app's
+Print page does it with a button):
 
 ```sh
 just setup-pango   # --dir PATH (new or empty, or made by the script), --force to reinstall
@@ -58,7 +71,8 @@ system-wide. `pdf.native.configure_weasyprint()` (call it before every `import w
 `WEASYPRINT_DLL_DIRECTORIES` to the first `.tools/msys64/ucrt64/bin` above the package that holds the Pango DLL and
 puts that folder first on the process's `PATH` (else another program's `harfbuzz.dll` there is loaded and rendering
 crashes), unless the variable is already set. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
-`.github/workflows/ci.yml`; macOS uses the system packages from WeasyPrint's docs. The full test suite renders a
+`.github/workflows/ci.yml`; macOS uses Homebrew's (`brew install pango`; `configure_weasyprint` adds its library folders to
+`DYLD_FALLBACK_LIBRARY_PATH`, not tested by the agents). The full test suite renders a
 PDF, so it needs Pango. Parallel runs and `py-check` (one command checks a worktree): `docs/testing.md`.
 
 The screenshots for the agent UI check need a browser, also installed once:

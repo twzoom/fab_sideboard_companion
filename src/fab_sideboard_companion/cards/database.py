@@ -66,7 +66,7 @@ VERSION_PATTERN = re.compile(r"vault-\d{4}-\d{2}-\d{2}-(?P<hash>[0-9a-f]{8})")
 _HASH_LINE = re.compile(r"(?P<sha256>[0-9a-f]{64}) [ *](?P<name>\S.*)")
 _MAX_SUGGESTIONS = 3
 _CUTOFF = 0.6
-_FETCH_AGAIN = "run `uv run python scripts/fetch_cards.py` to download it again"
+_FETCH_AGAIN = "run `fab-sideboard fetch-cards` to download it again"
 
 
 class CardDataMissingError(FileNotFoundError):
@@ -120,12 +120,12 @@ def installed_version(data_dir: Path | None = None) -> str:
     if not path.is_file():
         msg = (
             f"card data version not found at {path}; "
-            "run `uv run python scripts/fetch_cards.py` to download the card data"
+            "run `fab-sideboard fetch-cards` to download the card data"
         )
         raise CardDataMissingError(msg)
     version = path.read_text(encoding="utf-8").strip()
     if not version:
-        msg = f"{path} is empty; run `uv run python scripts/fetch_cards.py` again"
+        msg = f"{path} is empty; run `fab-sideboard fetch-cards` again"
         raise CardDataError(msg)
     return version
 
@@ -175,7 +175,7 @@ def check_card_data(data_dir: Path, version: str) -> Path:
     if not (folder / CARD_FILE).is_file():
         msg = (
             f"card data not found at {folder / CARD_FILE}; "
-            "run `uv run python scripts/fetch_cards.py` to download it"
+            "run `fab-sideboard fetch-cards` to download it"
         )
         raise CardDataMissingError(msg)
     hashes = read_hash_file(folder / HASH_FILE)

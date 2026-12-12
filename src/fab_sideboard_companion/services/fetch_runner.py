@@ -9,12 +9,14 @@ One job at a time (``services.core`` holds the lock): the progress is one
 state, shared by the card data fetch and the PDF support install.
 """
 
+import functools
 import logging
 import subprocess
 import threading
 from dataclasses import dataclass
 
-from fab_sideboard_companion.fetch import cards_fetch
+from fab_sideboard_companion.fetch import cards_fetch, pango
+from fab_sideboard_companion.paths import data_dir, tools_dir
 
 _LOGGER = logging.getLogger(__name__)
 _FAILED = 1
@@ -52,6 +54,34 @@ def set_progress(progress: JobProgress | None) -> None:
     """Replace the progress (``None``: the job is over)."""
     with _State.lock:
         _State.current = progress
+
+
+PANGO_LOG = "pdf-support.log"
+"""The install's own output, in the data folder."""
+
+
+def run_pango_setup() -> None:
+    """Install the Pango libraries into the tools folder, reporting progress.
+
+    Raises:
+        pango.SetupError: a step failed (the details are in ``PANGO_LOG``).
+
+    """
+    log = data_dir() / PANGO_LOG
+    log.parent.mkdir(parents=True, exist_ok=True)
+    begin("pdf_support")
+    try:
+        pango.setup(
+            tools_dir(),
+            force=False,
+            get=pango.download,
+            run=functools.partial(pango.run_command, log=log),
+            progress=lambda stage, step, total: set_progress(
+                JobProgress("pdf_support", stage, step, total)
+            ),
+        )
+    finally:
+        set_progress(None)
 
 
 def run_fetch(command: list[str]) -> subprocess.CompletedProcess[str]:

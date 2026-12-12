@@ -113,10 +113,10 @@ test("Reset to defaults shows the defaults the API gives", async () => {
 test("missing PDF libraries are reported with the fix and nothing is previewed", async () => {
   const { answers, calls } = printAnswers({
     ...PRINT_VIEW,
-    unavailable: "WeasyPrint couldn't load Pango. Run setup_pango once.",
+    unavailable: "WeasyPrint couldn't load Pango. Use Install PDF support.",
   });
   openApp("/decks/1/print", answers);
-  expect(await screen.findByText(/Run setup_pango once/)).toBeVisible();
+  expect(await screen.findByText(/Use Install PDF support/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
   expect(calls.previews).toEqual([]);
 });
@@ -228,4 +228,52 @@ test("a download asked for is dropped when the PDF libraries are missing", async
   expect(await screen.findByText("No Pango.")).toBeVisible();
   await waitFor(() => expect(history.location.search).toBe(""));
   expect(calls.downloads).toBe(0);
+});
+
+test("missing PDF libraries on Windows are installed from the page", async () => {
+  let installed = false;
+  const { answers } = printAnswers(
+    { ...PRINT_VIEW, unavailable: "No Pango.", can_install: true },
+    {
+      "/api/decks/1/print": () => ({
+        ...PRINT_VIEW,
+        unavailable: installed ? null : "No Pango.",
+        can_install: true,
+      }),
+      "/api/pdf-support/install": () => {
+        installed = true;
+        return { installed: true, message: "" };
+      },
+      "/api/card-data/progress": {
+        running: true,
+        job: "pdf_support",
+        stage: "Installing PDF support: Pango install",
+        step: 4,
+        total: 4,
+      },
+    },
+  );
+  openApp("/decks/1/print", answers);
+  await userEvent.click(await screen.findByRole("button", { name: "Install PDF support" }));
+  await waitFor(() => expect(screen.queryByText("No Pango.")).toBeNull());
+  expect(screen.queryByRole("button", { name: "Install PDF support" })).toBeNull();
+});
+
+test("a failed install says why", async () => {
+  const { answers } = printAnswers(
+    { ...PRINT_VIEW, unavailable: "No Pango.", can_install: true },
+    {
+      "/api/pdf-support/install": { installed: false, message: "The download failed." },
+      "/api/card-data/progress": {
+        running: false,
+        job: null,
+        stage: null,
+        step: null,
+        total: null,
+      },
+    },
+  );
+  openApp("/decks/1/print", answers);
+  await userEvent.click(await screen.findByRole("button", { name: "Install PDF support" }));
+  expect(await screen.findByText("The download failed.")).toBeVisible();
 });

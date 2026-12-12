@@ -11,6 +11,7 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     MatchupStatus,
     Pitch,
+    PlanKind,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.flags import Flag
@@ -20,7 +21,7 @@ from fab_sideboard_companion.domain.loadout import (
     Loadout,
     derive_default,
 )
-from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     Condition,
@@ -460,3 +461,75 @@ def test_no_preference_wording() -> None:
     assert mv.turn_text(None, first) == "First (default)"
     assert mv.automatic_label(none, None) == "Automatic: No preference (deck default)"
     assert mv.automatic_label(none, first) == "Automatic: Go first (opponent tag)"
+
+
+def _facts(**changes: int | bool) -> mv.DeleteFacts:
+    base = {
+        "hero_rules": 0,
+        "pairs": 0,
+        "last": True,
+        "unreleased": False,
+        "is_target": False,
+        "plan_count": 1,
+    }
+    return mv.DeleteFacts(**(base | changes))  # type: ignore[arg-type]
+
+
+_FANG = PlanKey(CardKey("Fang"))
+_LAST = "Its notes, turn order, toggles and acknowledgments go with it"
+
+
+@pytest.mark.parametrize(
+    ("facts", "plan", "title", "confirm", "text"),
+    [
+        (
+            _facts(hero_rules=2, pairs=1),
+            _FANG,
+            "Delete the matchup against Fang?",
+            "Delete matchup",
+            (
+                f"{_LAST}, and so do its 2 hero rules. 1 acknowledged stacking "
+                "warning of those rules goes too. Fang goes back to Not started. "
+                "This can't be undone."
+            ),
+        ),
+        (
+            _facts(unreleased=True),
+            _FANG,
+            "Delete the matchup against Fang?",
+            "Delete matchup",
+            f"{_LAST}. Fang goes back to Unreleased. This can't be undone.",
+        ),
+        (
+            _facts(hero_rules=1, pairs=2, last=False, plan_count=2),
+            PlanKey(CardKey("Fang"), PlanKind.FIRST),
+            "Delete Fang — Going first?",
+            "Delete plan",
+            (
+                "Its note and settings are removed. 1 hero rule used by no other "
+                "plan is deleted too. 2 acknowledged stacking warnings of those "
+                "rules go too. This can't be undone."
+            ),
+        ),
+        (
+            _facts(hero_rules=3, is_target=True),
+            PlanKey(CardKey("@tag:Wall")),
+            "Delete the matchup against Wall?",
+            "Delete matchup",
+            f"{_LAST}, and so do its 3 rules. This can't be undone.",
+        ),
+        (
+            _facts(last=False, plan_count=2),
+            _FANG,
+            "Delete Fang?",
+            "Delete plan",
+            "Its note and settings are removed. This can't be undone.",
+        ),
+    ],
+)
+def test_delete_dialog_wording(
+    facts: mv.DeleteFacts, plan: PlanKey, title: str, confirm: str, text: str
+) -> None:
+    label = "Wall" if facts.is_target else "Fang"
+    dialog = mv.delete_dialog(plan, label, facts)
+    assert (dialog.title, dialog.confirm, dialog.text) == (title, confirm, text)

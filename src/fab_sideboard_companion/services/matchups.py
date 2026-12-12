@@ -675,3 +675,29 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         without_hero=matchup_views.without_hero(plan.hero),
         deck_target=rules.min_match_deck,
     )
+
+
+def matchup_delete_dialog(deck_id: int, plan: PlanKey) -> matchup_views.DeleteDialog:
+    """Return the delete confirmation of the matchup: title, text and button.
+
+    Raises:
+        MatchupNotFoundError: the deck has no matchup ``plan``.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    impact = matchup_delete_impact(deck_id, plan)
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        count = len(_hero_plans(session, deck, plan.hero))
+        label = _hero_namer(session, deck.format, cards).title(plan.hero.name)
+    target = parse_target(plan.hero.name)
+    facts = matchup_views.DeleteFacts(
+        impact.hero_rules,
+        impact.pairs,
+        impact.last,
+        impact.unreleased,
+        target is not None and target.kind is not TargetKind.NAME,
+        count,
+    )
+    return matchup_views.delete_dialog(plan, label, facts)

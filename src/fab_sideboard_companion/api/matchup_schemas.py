@@ -412,3 +412,75 @@ class ShareIn(BaseModel):
     change: int
     plans: list[PlanIn]
     again: str | None = Field(default=None, pattern=RULE_ID)
+
+
+# --- Plans and targets -------------------------------------------------------
+
+
+class VariantRuleOut(_Out):
+    """A hero rule a new plan can switch on (id and title)."""
+
+    id: str
+    title: str
+
+
+class VariantOptionsOut(_Out):
+    """What a new plan against a hero can be (``VariantOptions``)."""
+
+    label: str
+    kinds: list[PlanKind]
+    rules: list[VariantRuleOut]
+
+    @field_validator("kinds", mode="before")
+    @classmethod
+    def _kinds(cls, value: object) -> object:
+        return list(value) if isinstance(value, tuple) else value
+
+    @field_validator("rules", mode="before")
+    @classmethod
+    def _rules(cls, value: object) -> object:
+        if not isinstance(value, (list, tuple)):
+            return value
+        return [{"id": pair[0], "title": pair[1]} for pair in value]
+
+
+class VariantIn(BaseModel):
+    """Create ``plan`` with the hero rules ``use_rules`` switched on."""
+
+    plan: PlanIn
+    use_rules: list[str]
+
+
+class VariantNameIn(BaseModel):
+    """Rename the custom plan ``plan`` to ``name``."""
+
+    plan: PlanIn
+    name: str
+
+
+class DeleteDialogOut(_Out):
+    """The delete confirmation (``DeleteDialog``), ready to show."""
+
+    title: str
+    text: str
+    confirm: str
+
+
+class TargetOptionOut(_Out):
+    """A class, talent or tag that can get its first matchup (``TargetOption``)."""
+
+    name: str
+    label: str
+    heroes: list[str]
+    covers: str
+
+    @field_validator("heroes", mode="before")
+    @classmethod
+    def _heroes(cls, value: object) -> object:
+        return list(value) if isinstance(value, tuple) else value
+
+
+class TargetIn(BaseModel):
+    """The key name of a target (``@class:guardian``, ``@tag:Wall``)."""
+
+    name: str

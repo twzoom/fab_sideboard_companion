@@ -33,6 +33,7 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         },
         "/api/card-data": {"get": "card_data"},
         "/api/card-data/update": {"post": "update_card_data"},
+        "/api/card-data/progress": {"get": "card_data_progress"},
         "/api/card-data/dismiss": {"post": "dismiss_card_update"},
         "/api/card-data/quiet": {"post": "take_quiet_update"},
         "/api/icons": {"get": "icons"},

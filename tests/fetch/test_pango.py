@@ -1,7 +1,6 @@
-"""Tests for the Pango setup script (no network, no MSYS2: both are faked)."""
+"""Tests for the Pango setup (no network, no MSYS2: both are faked)."""
 
 import hashlib
-import importlib.util
 import io
 import stat
 import sys
@@ -11,12 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-SCRIPT = Path(__file__).parents[2] / "scripts" / "setup_pango.py"
-_spec = importlib.util.spec_from_file_location("setup_pango", SCRIPT)
-assert _spec is not None
-assert _spec.loader is not None
-setup_pango = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(setup_pango)
+from fab_sideboard_companion.fetch import pango as setup_pango
 
 BASH = "msys64/usr/bin/bash.exe"
 DLL = "msys64/ucrt64/bin/libpango-1.0-0.dll"
@@ -89,7 +83,7 @@ def _install(directory: Path) -> Path:
 def test_imports() -> None:
     assert setup_pango.URL.endswith("/" + setup_pango.ARCHIVE)
     assert len(setup_pango.SHA256) == 64
-    assert SCRIPT.resolve().parents[1] / ".tools" == setup_pango.DEFAULT_DIR
+    assert setup_pango.DEFAULT_DIR.name == ".tools"
     assert Path("msys64", "ucrt64", "bin") == setup_pango.DLL_DIR
 
 

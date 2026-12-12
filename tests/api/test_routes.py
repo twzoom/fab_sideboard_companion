@@ -147,7 +147,7 @@ def test_status_reports_a_problem(
     problem = found.json()["problem"]
     assert problem["code"] == "card_data"
     assert problem["message"] == "No card data: run the fetch command"
-    assert set(problem) == {"code", "title", "message", "hint", "backup"}
+    assert set(problem) == {"code", "title", "message", "hint", "backup", "missing"}
 
 
 def test_decks_answer_503_with_the_problem(

@@ -10,6 +10,7 @@ const PROBLEM = {
   message: "It is missing.",
   hint: "Run the command.",
   backup: null,
+  missing: false,
 };
 
 async function tabs() {

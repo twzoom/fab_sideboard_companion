@@ -3,7 +3,6 @@
 import datetime as dt
 import hashlib
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -278,19 +277,10 @@ def _raises(error: Exception) -> _Run:
         ),
         (_exits(3, "fetch_cards: not updated\n"), "v2", "not_applied", ""),
         (
-            _raises(subprocess.TimeoutExpired("fetch", 900)),
-            "v1",
-            "failed",
-            f"{_NOT_UPDATED}the download did not finish within 15 minutes.{_UNCHANGED}",
-        ),
-        (
             _raises(OSError("no python")),
             "v1",
             "failed",
-            (
-                f"{_NOT_UPDATED}the fetch script could not be started: no python."
-                f"{_UNCHANGED}"
-            ),
+            (f"{_NOT_UPDATED}the fetch could not be started: no python.{_UNCHANGED}"),
         ),
         (
             _exits(2),
@@ -305,7 +295,6 @@ def _raises(error: Exception) -> _Run:
         "failed",
         "traceback",
         "exit-3",
-        "timeout",
         "not-started",
         "other-exit",
     ],
@@ -344,11 +333,7 @@ def test_update_card_data_passes_the_app_db(
         return subprocess.CompletedProcess(command, 0, "", "")
 
     _fetch(monkeypatch, run, "v1", "v1")
-    ((python, script, *options),) = commands
-    assert python == sys.executable
-    assert Path(script).name == "fetch_cards.py"
-    assert Path(script).is_file()
-    assert options == ["--db", str(db_path())]
+    assert commands == [["--db", str(db_path())]]
     users = store_db.resolve_db_path()
     assert (db_path() == users) is (not test_db)
 

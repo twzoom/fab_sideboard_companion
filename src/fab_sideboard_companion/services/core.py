@@ -5,8 +5,6 @@ The package docstring (``services/__init__.py``) describes the whole door.
 
 import datetime as dt
 import functools
-import subprocess
-import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,8 +26,8 @@ from fab_sideboard_companion.domain.hero_names import canonical_hero
 from fab_sideboard_companion.pdf.settings import load_layout
 from fab_sideboard_companion.services import review_db
 from fab_sideboard_companion.services.fetch_runner import (
-    FETCH_SCRIPT,
-    FETCH_TIMEOUT,
+    JobProgress,
+    current_progress,
     run_fetch,
 )
 from fab_sideboard_companion.services.options import AppOptions
@@ -290,7 +288,7 @@ _FETCHING = threading.Lock()
 
 
 def update_card_data() -> card_update_views.FetchOutcome:
-    """Run the fetch script for this app's deck library and say how it went.
+    """Run the card data fetch for this app's deck library and say how it went.
 
     Raises:
         CardUpdateRunningError: another update is still running (one at a time).
@@ -307,18 +305,21 @@ def update_card_data() -> card_update_views.FetchOutcome:
 
 def _fetch() -> card_update_views.FetchOutcome:
     before = installed_version()
-    command = [sys.executable, str(FETCH_SCRIPT), "--db", str(db_path())]
+    command = ["--db", str(db_path())]
     try:
         done = run_fetch(command)
-    except subprocess.TimeoutExpired:
-        reason = f"the download did not finish within {FETCH_TIMEOUT // 60} minutes"
     except OSError as error:
-        reason = f"the fetch script could not be started: {error}"
+        reason = f"the fetch could not be started: {error}"
     else:
         return card_update_views.fetch_outcome(
             done.returncode, done.stderr, before=before, after=installed_version()
         )
     return card_update_views.failed(reason, before=before, after=installed_version())
+
+
+def card_data_progress() -> JobProgress | None:
+    """Return what the running card data update reports, or ``None``."""
+    return current_progress()
 
 
 # --- Settings -----------------------------------------------------------------

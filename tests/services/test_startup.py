@@ -13,6 +13,7 @@ from sqlmodel import SQLModel
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.cards.legality import OverrideError
+from fab_sideboard_companion.cards.schema import CardDataError
 from fab_sideboard_companion.services import startup
 from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.services.startup import ProblemCode
@@ -219,3 +220,25 @@ def test_failed_review_database_is_named_a_copy(
     monkeypatch.setattr(services.core, "test_db_choice", choice)
     status = startup.app_status()
     assert (status.database, status.path) == ("copy", None)
+
+
+def test_only_never_downloaded_card_data_is_missing(
+    monkeypatch: pytest.MonkeyPatch, library: services.core.Library
+) -> None:
+    def never() -> None:
+        msg = "no card data"
+        raise CardDataMissingError(msg)
+
+    def broken() -> None:
+        msg = "bad hash"
+        raise CardDataError(msg)
+
+    monkeypatch.setattr(services.core, "load_card_data", never)
+    problem = startup.startup_problem()
+    assert problem is not None
+    assert problem.missing
+    monkeypatch.setattr(services.core, "load_card_data", broken)
+    problem = startup.startup_problem()
+    assert problem is not None
+    assert problem.code is ProblemCode.CARD_DATA
+    assert not problem.missing

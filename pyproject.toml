@@ -117,7 +117,7 @@ runtime-evaluated-decorators = [
     "S603", # runs uv with fixed argument lists
     "S607", # uv resolved from PATH on purpose (the uv the owner updates)
 ]
-"scripts/setup_pango.py" = [
+"src/fab_sideboard_companion/fetch/pango.py" = [
     "S603", # runs the downloaded MSYS2's bash with fixed argument lists
 ]
 "scripts/import_fixture.py" = [
@@ -128,9 +128,6 @@ runtime-evaluated-decorators = [
 ]
 "scripts/web.py" = [
     "S603", # runs npm (resolved with shutil.which) and this Python's API
-]
-"src/fab_sideboard_companion/services/fetch_runner.py" = [
-    "S603", # runs this Python's fetch script with a fixed argument list
 ]
 "src/fab_sideboard_companion/services/review_db.py" = [
     "S603", # runs git (resolved with shutil.which) with fixed argument lists

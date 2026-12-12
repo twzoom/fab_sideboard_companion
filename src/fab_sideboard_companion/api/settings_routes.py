@@ -20,6 +20,7 @@ from fab_sideboard_companion.api.settings_schemas import (
     FlaggedDeckOut,
     NicknameIn,
     NicknamesOut,
+    ProgressOut,
     QuietOut,
     SettingsModel,
 )
@@ -128,6 +129,16 @@ def card_data() -> CardDataOut:
 def update_card_data() -> FetchOutcomeOut:
     """Fetch the newest card data and apply it to every deck (takes minutes)."""
     return FetchOutcomeOut.of(services.update_card_data())
+
+
+@card_data_router.get(
+    "/card-data/progress",
+    operation_id="card_data_progress",
+    response_model=ProgressOut,
+)
+def card_data_progress() -> ProgressOut:
+    """Return what the running download (card data or PDF support) reports."""
+    return ProgressOut.of(services.card_data_progress())
 
 
 @card_data_router.post(

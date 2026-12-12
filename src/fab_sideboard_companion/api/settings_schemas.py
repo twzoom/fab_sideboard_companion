@@ -15,6 +15,7 @@ from fab_sideboard_companion.domain.pitch_warning import (
 from fab_sideboard_companion.services.views.card_update_views import FetchStatus
 
 if TYPE_CHECKING:
+    from fab_sideboard_companion.services import JobProgress
     from fab_sideboard_companion.services.views.card_update_views import (
         CappedList,
         FetchOutcome,
@@ -152,6 +153,29 @@ class FetchOutcomeOut(BaseModel):
         """Return the model of ``outcome``."""
         return cls(
             status=outcome.status, version=outcome.version, message=outcome.message
+        )
+
+
+class ProgressOut(BaseModel):
+    """What the running download reports; ``running`` is false when none runs."""
+
+    running: bool
+    job: str | None
+    stage: str | None
+    step: int | None
+    total: int | None
+
+    @classmethod
+    def of(cls, progress: JobProgress | None) -> Self:
+        """Return the model of ``progress`` (``None``: nothing runs)."""
+        if progress is None:
+            return cls(running=False, job=None, stage=None, step=None, total=None)
+        return cls(
+            running=True,
+            job=progress.job,
+            stage=progress.stage,
+            step=progress.step,
+            total=progress.total,
         )
 
 

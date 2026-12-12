@@ -6,6 +6,7 @@ import { errorMessage } from "../api";
 import { statusOptions } from "../client/@tanstack/react-query.gen";
 import { Busy } from "./Busy";
 import { DatabaseBanner } from "./DatabaseBanner";
+import { FirstStart } from "./FirstStart";
 import classes from "./Frame.module.css";
 import { TopBar } from "./TopBar";
 
@@ -21,7 +22,8 @@ export function Frame() {
       {status === undefined && error !== null && (
         <Problem title="The app can't be reached." message={errorMessage(error)} />
       )}
-      {status?.problem && (
+      {status?.problem?.missing && <FirstStart />}
+      {status?.problem && !status.problem.missing && (
         <Problem title={status.problem.title} message={status.problem.message}>
           <Text>{status.problem.hint}</Text>
           {status.problem.backup !== null && (

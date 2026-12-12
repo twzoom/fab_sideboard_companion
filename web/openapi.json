@@ -6411,6 +6411,25 @@
         }
       }
     },
+    "/api/card-data/progress": {
+      "get": {
+        "summary": "Card Data Progress",
+        "description": "Return what the running download (card data or PDF support) reports.",
+        "operationId": "card_data_progress",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/card-data/dismiss": {
       "post": {
         "summary": "Dismiss Card Update",
@@ -9828,6 +9847,10 @@
               }
             ],
             "title": "Backup"
+          },
+          "missing": {
+            "type": "boolean",
+            "title": "Missing"
           }
         },
         "type": "object",
@@ -9836,10 +9859,73 @@
           "title",
           "message",
           "hint",
-          "backup"
+          "backup",
+          "missing"
         ],
         "title": "ProblemOut",
         "description": "Why the decks can't be used (``StartupProblem``)."
+      },
+      "ProgressOut": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "job",
+          "stage",
+          "step",
+          "total"
+        ],
+        "title": "ProgressOut",
+        "description": "What the running download reports; ``running`` is false when none runs."
       },
       "QuietOut": {
         "properties": {

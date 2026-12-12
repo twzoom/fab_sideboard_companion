@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.cards.legality import OverrideError
 from fab_sideboard_companion.services import core, review_db
 from fab_sideboard_companion.services.core import _process_cache, _upgraded
@@ -68,6 +69,8 @@ class StartupProblem:
     hint: str
     backup: Path | None = None
     """The file an upgrade, done or failed, kept."""
+    missing: bool = False
+    """The card data has never been downloaded (the first start fetches it)."""
 
 
 @dataclass(frozen=True)
@@ -141,6 +144,7 @@ def _card_data_problem(error: Exception, backup: Path | None) -> StartupProblem:
         message=str(error),
         hint=f"Decks can't be read or imported without it. {fix}, then reload this page.",
         backup=backup,
+        missing=isinstance(error, CardDataMissingError),
     )
 
 

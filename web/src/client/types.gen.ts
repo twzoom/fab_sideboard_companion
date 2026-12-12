@@ -2165,6 +2165,38 @@ export type ProblemOut = {
      * Backup
      */
     backup: string | null;
+    /**
+     * Missing
+     */
+    missing: boolean;
+};
+
+/**
+ * ProgressOut
+ *
+ * What the running download reports; ``running`` is false when none runs.
+ */
+export type ProgressOut = {
+    /**
+     * Running
+     */
+    running: boolean;
+    /**
+     * Job
+     */
+    job: string | null;
+    /**
+     * Stage
+     */
+    stage: string | null;
+    /**
+     * Step
+     */
+    step: number | null;
+    /**
+     * Total
+     */
+    total: number | null;
 };
 
 /**
@@ -6781,6 +6813,22 @@ export type UpdateCardDataResponses = {
 };
 
 export type UpdateCardDataResponse = UpdateCardDataResponses[keyof UpdateCardDataResponses];
+
+export type CardDataProgressData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/card-data/progress';
+};
+
+export type CardDataProgressResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProgressOut;
+};
+
+export type CardDataProgressResponse = CardDataProgressResponses[keyof CardDataProgressResponses];
 
 export type DismissCardUpdateData = {
     body?: never;

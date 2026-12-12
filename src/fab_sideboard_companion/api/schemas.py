@@ -131,6 +131,7 @@ class ProblemOut(_Out):
     message: str
     hint: str
     backup: Path | None
+    missing: bool
 
 
 class StatusOut(_Out):

@@ -364,8 +364,8 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
           </tbody>
         </table>
         {view.hidden > 0 && (
-          <Button size="compact-sm" variant="subtle" m="sm" onClick={() => setAll(true)}>
-            Show all {view.hidden} more main deck cards
+          <Button size="compact-sm" variant="subtle" m="sm" onClick={() => setAll(!all)}>
+            {all ? "Show fewer main deck cards" : `Show all ${view.hidden} more main deck cards`}
           </Button>
         )}
       </div>
@@ -425,7 +425,8 @@ interface Layout {
 function layout(data: GridOut | undefined, all: boolean): Layout {
   const side = (data?.rows ?? []).filter((row) => row.main === 0);
   const main = (data?.rows ?? []).filter((row) => row.main > 0);
-  const shown = all ? main : main.filter((row, place) => place < MAIN_ROWS || changedAnywhere(row));
+  const short = main.filter((row, place) => place < MAIN_ROWS || changedAnywhere(row));
+  const shown = all ? main : short;
   const rows = [...side, ...shown];
   return {
     groups: [
@@ -434,6 +435,6 @@ function layout(data: GridOut | undefined, all: boolean): Layout {
     ],
     index: new Map(rows.map((row, place) => [row, place])),
     rows,
-    hidden: main.length - shown.length,
+    hidden: main.length - short.length,
   };
 }

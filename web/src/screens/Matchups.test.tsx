@@ -220,6 +220,9 @@ test("only a few main deck cards show until Show all", async () => {
   expect(screen.queryByText("Card 11")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Show all" }));
   expect(screen.getByText("Card 11")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+  expect(screen.queryByText("Card 11")).toBeNull();
+  expect(screen.getByText("4 more main deck cards")).toBeVisible();
 });
 
 test("equipment: a click wears the item; a refusal says so", async () => {

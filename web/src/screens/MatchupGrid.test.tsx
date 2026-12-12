@@ -395,3 +395,16 @@ test("going back to the default of a shared cell asks again, even after everywhe
   await userEvent.keyboard("{+}{+}");
   expect(await screen.findByRole("button", { name: "Everywhere" })).toBeDisabled();
 });
+
+test("Show all main deck cards can be undone with Show fewer", async () => {
+  const many = Array.from({ length: 12 }, (_, at) => row(`Card ${at}`));
+  const { answers } = api(grid({ rows: many }));
+  openApp(PATH, answers);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Show all 4 more main deck cards" }),
+  );
+  expect(screen.getByText("Card 11")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show fewer main deck cards" }));
+  expect(screen.queryByText("Card 11")).toBeNull();
+  expect(screen.getByRole("button", { name: "Show all 4 more main deck cards" })).toBeVisible();
+});

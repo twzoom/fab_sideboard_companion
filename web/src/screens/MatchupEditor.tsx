@@ -406,10 +406,9 @@ function Cards({
   const [all, setAll] = useState(false);
   const editor = page.editor;
   if (editor === null) return null;
-  const shownRows = all
-    ? editor.main
-    : editor.main.slice(0, Math.max(MAIN_ROWS, changed(editor.main)));
-  const hidden = editor.main.length - shownRows.length;
+  const short = Math.max(MAIN_ROWS, changed(editor.main));
+  const shownRows = all ? editor.main : editor.main.slice(0, short);
+  const hidden = editor.main.length - short;
   return (
     <div className={classes.editorColumns}>
       <div className={classes.cards}>
@@ -447,10 +446,12 @@ function Cards({
           {hidden > 0 && (
             <div className={classes.row}>
               <Text className={classes.name} c="dimmed">
-                {hidden} more main deck {hidden === 1 ? "card" : "cards"}
+                {all
+                  ? "All main deck cards shown"
+                  : `${hidden} more main deck ${hidden === 1 ? "card" : "cards"}`}
               </Text>
-              <Button size="compact-xs" variant="subtle" onClick={() => setAll(true)}>
-                Show all
+              <Button size="compact-xs" variant="subtle" onClick={() => setAll(!all)}>
+                {all ? "Show fewer" : "Show all"}
               </Button>
             </div>
           )}

@@ -269,7 +269,8 @@ a default loadout pick can only be discarded there: the web app doesn't offer th
 1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. The deck is created at
    once, without a review, and opens on its Matchups tab with the dismissible import banner (the split line, split
    notes, import warnings, the import log). With a PDF, the tool infers main vs sideboard
-   from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes
+   from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; an untouched equipment card
+   rivaling a cut one for a head, chest, arms or legs slot is sideboard; the matchup sizes
    cross-check the result). Without a PDF everything starts in main. A new deck's PDF split mode is *keep*. Its PDF's
    matchups import at once (see Matchup import from Fabrary below). A new deck whose default loadout
    needs a pick is saved without it; you pick on the Deck tab, and the matchups wait for that and import when the pick

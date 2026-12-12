@@ -7,8 +7,10 @@ short with "..." are resolved by card data (``resolve_sheet_line``).
 
 Main vs sideboard is inferred from the PDF's matchups: a card a matchup adds was
 in the sideboard (side = the most copies any one matchup adds), and the matchup
-sizes cross-check the result. Without a PDF everything is main, or, for a text
-sync (or a decklist registration pdf sync of a deck that keeps its split, ``keep_split``), the
+sizes cross-check the result. A loadout card no matchup touches that rivals a
+cut one for a one-item zone is sideboard too (``_side_rival_equipment``).
+Without a PDF everything is main, or, for a text sync (or a decklist
+registration pdf sync of a deck that keeps its split, ``keep_split``), the
 previous split carries over. Cards then go to zones by card data.
 """
 
@@ -20,8 +22,13 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.loadout import (
+    NeedsChoice,
+    derive_default,
+    is_loadout_item,
+)
 from fab_sideboard_companion.importers.fabrary.matchups import suggest_plan
 from fab_sideboard_companion.importers.fabrary.name_images import (
     normalize_name,
@@ -797,6 +804,52 @@ def _infer_sides(
     return matchups, side
 
 
+def _side_rival_equipment(
+    hero: CardKey,
+    matchups: tuple[FabraryMatchup, ...],
+    totals: Mapping[CardKey, int],
+    side: Counter[CardKey],
+    database: CardDatabase,
+) -> None:
+    """Move to ``side`` the loadout cards no matchup touches that rival a cut one.
+
+    Only a card a matchup adds is inferred as sideboard, so two boots with
+    one cut by a matchup are both main and the loadout needs a choice. A zone
+    holds one item: the card a matchup cuts is the main one, and a rival no
+    matchup adds or cuts is sideboard (all its copies). Only overfull zones:
+    hands and modular items hold several, an untouched card there may be main.
+    Which of several cut rivals is main stays the user's choice.
+    """
+    cut: set[CardKey] = set()
+    touched: set[CardKey] = set()
+    for matchup in matchups:
+        adds, removes = _per_matchup(matchup)
+        cut |= set(removes)
+        touched |= set(adds) | set(removes)
+    if not cut:
+        return
+    main: Counter[CardKey] = Counter()
+    for key, total in totals.items():
+        card = database.get(key)
+        if (
+            card.counts_toward_decklist
+            and is_loadout_item(card)
+            and not card.is_demi_hero
+        ):
+            main[key] = total - side[key]
+    derived = derive_default(+main, database, hero)
+    if not isinstance(derived, NeedsChoice):
+        return
+    zones = {zone.value for zone in EquipZone}
+    for conflict in derived.options:
+        if conflict.subject not in zones:
+            continue
+        candidates = set(conflict.candidates)
+        if candidates & cut:
+            for key in candidates - touched:
+                side[key] = totals[key]
+
+
 def _sizes(
     matchups: tuple[FabraryMatchup, ...],
     totals: Mapping[CardKey, int],
@@ -1078,6 +1131,8 @@ def deck_from_exports(
     if pdf is not None:
         checked = tuple(_checked(m, totals, database) for m in pdf.matchups)
         matchups, side = _infer_sides(_without_demi_heroes(checked, database), totals)
+        if not keep_split:
+            _side_rival_equipment(hero.key, matchups, totals, side, database)
         if matchups and not keep_split:
             notes = _size_notes(matchups, totals, side, database)
             unsided = _unsided_report(matchups, totals, side, database)

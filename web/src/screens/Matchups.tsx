@@ -63,7 +63,6 @@ export function Matchups() {
               )
             ) : page.data !== undefined ? (
               <>
-                <SuggestionHint deckId={id} hero={page.data.plan.hero} />
                 <MatchupEditor
                   key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
                   deckId={id}
@@ -77,7 +76,12 @@ export function Matchups() {
             ) : null}
           </section>
           <aside className={classes.paper} aria-label="How it prints">
-            {page.data !== undefined && <MatchupPaper page={page.data} />}
+            {page.data !== undefined && (
+              <>
+                <SuggestionHint deckId={id} hero={page.data.plan.hero} />
+                <MatchupPaper page={page.data} />
+              </>
+            )}
           </aside>
         </div>
       )}

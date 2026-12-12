@@ -9,7 +9,7 @@ import { useDismissed } from "./useDismissed";
 import { useSharedRuleEdits } from "./useSharedRules";
 
 /**
- * The rule suggestions whose pattern includes this opponent, on top of its plan. A failed
+ * The rule suggestions whose pattern includes this opponent, beside its plan, above the printed sheet. A failed
  * fetch shows nothing: a suggestion never blocks the plan.
  */
 export function SuggestionHint({ deckId, hero }: { deckId: number; hero: string }) {

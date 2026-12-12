@@ -1,4 +1,4 @@
-import { Button, Group, Text } from "@mantine/core";
+import { Button, Group, Stack, Text } from "@mantine/core";
 import type { SuggestionOut } from "../client/types.gen";
 import classes from "./SharedRules.module.css";
 
@@ -16,8 +16,8 @@ export function SuggestionLine({
 }) {
   return (
     <div className={classes.suggestion}>
-      <Group wrap="nowrap" gap="sm" align="flex-start">
-        <Text size="sm" style={{ flex: 1 }}>
+      <Stack gap="xs">
+        <Text size="sm">
           {suggestion.text.map((span, index) =>
             span.strong ? (
               // The pieces of a sentence never reorder.
@@ -29,13 +29,15 @@ export function SuggestionLine({
             ),
           )}
         </Text>
-        <Button size="compact-sm" onClick={onPreview}>
-          Preview
-        </Button>
-        <Button size="compact-sm" variant="subtle" color="gray" onClick={onDismiss}>
-          Dismiss
-        </Button>
-      </Group>
+        <Group gap="xs">
+          <Button size="compact-sm" onClick={onPreview}>
+            Preview
+          </Button>
+          <Button size="compact-sm" variant="subtle" color="gray" onClick={onDismiss}>
+            Dismiss
+          </Button>
+        </Group>
+      </Stack>
       {showHeroes && (
         <Text size="xs" c="dimmed" mt={2}>
           {suggestion.heroes}

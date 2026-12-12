@@ -3,7 +3,6 @@
 import datetime as dt
 import hashlib
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -18,6 +17,7 @@ from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     HASH_FILE,
     LEGALITY_FILE,
+    CardDataMissingError,
     card_data_version,
     hash_file_content,
 )
@@ -274,29 +274,20 @@ def _raises(error: Exception) -> _Run:
             _exits(1, "Traceback (most recent call last):\n  boom\n"),
             "v1",
             "failed",
-            f"{_NOT_UPDATED}the fetch script failed (exit code 1).{_UNCHANGED}",
+            f"{_NOT_UPDATED}the download failed (exit code 1).{_UNCHANGED}",
         ),
         (_exits(3, "fetch_cards: not updated\n"), "v2", "not_applied", ""),
-        (
-            _raises(subprocess.TimeoutExpired("fetch", 900)),
-            "v1",
-            "failed",
-            f"{_NOT_UPDATED}the download did not finish within 15 minutes.{_UNCHANGED}",
-        ),
         (
             _raises(OSError("no python")),
             "v1",
             "failed",
-            (
-                f"{_NOT_UPDATED}the fetch script could not be started: no python."
-                f"{_UNCHANGED}"
-            ),
+            (f"{_NOT_UPDATED}the fetch could not be started: no python.{_UNCHANGED}"),
         ),
         (
             _exits(2),
             "v1",
             "failed",
-            f"{_NOT_UPDATED}the fetch script ended with exit code 2.{_UNCHANGED}",
+            f"{_NOT_UPDATED}the download ended with exit code 2.{_UNCHANGED}",
         ),
     ],
     ids=[
@@ -305,7 +296,6 @@ def _raises(error: Exception) -> _Run:
         "failed",
         "traceback",
         "exit-3",
-        "timeout",
         "not-started",
         "other-exit",
     ],
@@ -344,11 +334,7 @@ def test_update_card_data_passes_the_app_db(
         return subprocess.CompletedProcess(command, 0, "", "")
 
     _fetch(monkeypatch, run, "v1", "v1")
-    ((python, script, *options),) = commands
-    assert python == sys.executable
-    assert Path(script).name == "fetch_cards.py"
-    assert Path(script).is_file()
-    assert options == ["--db", str(db_path())]
+    assert commands == [["--db", str(db_path())]]
     users = store_db.resolve_db_path()
     assert (db_path() == users) is (not test_db)
 
@@ -452,3 +438,25 @@ def test_a_failed_upgrade_is_not_cached(
     assert services.core._upgraded(target) is None
     assert len(calls) == 2
     services.core._upgraded.clear()
+
+
+def test_the_first_update_works_before_any_card_data_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never() -> str:
+        msg = "no card data"
+        raise CardDataMissingError(msg)
+
+    versions = [never, lambda: "v1"]
+
+    def installed() -> str:
+        return versions.pop(0)()
+
+    monkeypatch.setattr(services.core, "installed_version", installed)
+    monkeypatch.setattr(services.core, "run_fetch", _exits(0))
+    found = services.update_card_data()
+    assert (found.status, found.version) == ("updated", "v1")
+    versions[:] = [never, never]
+    monkeypatch.setattr(services.core, "run_fetch", _exits(1, "fetch_cards: down\n"))
+    failed = services.update_card_data()
+    assert (failed.status, failed.version) == ("failed", "")

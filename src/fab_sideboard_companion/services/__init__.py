@@ -34,6 +34,9 @@ from fab_sideboard_companion.services.core import (
     CardUpdateRunningError as CardUpdateRunningError,
 )
 from fab_sideboard_companion.services.core import (
+    PdfSupportOutcome as PdfSupportOutcome,
+)
+from fab_sideboard_companion.services.core import (
     PdfUnavailableError as PdfUnavailableError,
 )
 from fab_sideboard_companion.services.core import (
@@ -41,6 +44,12 @@ from fab_sideboard_companion.services.core import (
 )
 from fab_sideboard_companion.services.core import (
     auto_archive as auto_archive,
+)
+from fab_sideboard_companion.services.core import (
+    can_install_pdf_support as can_install_pdf_support,
+)
+from fab_sideboard_companion.services.core import (
+    card_data_progress as card_data_progress,
 )
 from fab_sideboard_companion.services.core import (
     card_data_version as card_data_version,
@@ -140,6 +149,9 @@ from fab_sideboard_companion.services.decks import (
 )
 from fab_sideboard_companion.services.decks import (
     set_pdf_split_mode as set_pdf_split_mode,
+)
+from fab_sideboard_companion.services.fetch_runner import (
+    JobProgress as JobProgress,
 )
 from fab_sideboard_companion.services.grid import (
     matchup_grid as matchup_grid,
@@ -242,6 +254,9 @@ from fab_sideboard_companion.services.pdf_export import (
 )
 from fab_sideboard_companion.services.pdf_export import (
     export_view as export_view,
+)
+from fab_sideboard_companion.services.pdf_export import (
+    install_pdf_support as install_pdf_support,
 )
 from fab_sideboard_companion.services.pdf_export import (
     move_stat_tag as move_stat_tag,

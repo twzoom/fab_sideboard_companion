@@ -29,6 +29,7 @@ PATCHED_IN_CORE = {
     "library",
     "load_old_card_data",
     "run_fetch",
+    "run_pango_setup",
     "today",
     "upgrade_database",
 }

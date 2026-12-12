@@ -3,9 +3,9 @@
 The package docstring (``services/__init__.py``) describes the whole door.
 """
 
+import contextlib
 import datetime as dt
 import functools
-import subprocess
 import sys
 import threading
 from dataclasses import dataclass
@@ -28,9 +28,12 @@ from fab_sideboard_companion.domain.hero_names import canonical_hero
 from fab_sideboard_companion.pdf.settings import load_layout
 from fab_sideboard_companion.services import review_db
 from fab_sideboard_companion.services.fetch_runner import (
-    FETCH_SCRIPT,
-    FETCH_TIMEOUT,
+    JobProgress,
+    current_progress,
     run_fetch,
+)
+from fab_sideboard_companion.services.fetch_runner import (
+    run_pango_setup as _run_pango_setup,
 )
 from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.services.views import card_update_views, nickname_views
@@ -43,7 +46,7 @@ from fab_sideboard_companion.store.db import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Hashable
+    from collections.abc import Callable, Hashable, Iterator
 
     from sqlalchemy import Engine
     from sqlmodel import Session
@@ -58,7 +61,8 @@ CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
 
 PDF_UNAVAILABLE_MESSAGE = (
     "The PDF can't be made: WeasyPrint couldn't load its Pango libraries. On "
-    "Windows run `uv run scripts/setup_pango.py` once, then restart the app."
+    'Windows use "Install PDF support" on the Print page (or run `fab-sideboard '
+    "setup-pdf`); on macOS run `brew install pango`. Then reload the page."
 )
 
 
@@ -289,8 +293,19 @@ class CardUpdateRunningError(RuntimeError):
 _FETCHING = threading.Lock()
 
 
+@contextlib.contextmanager
+def one_download(busy: str) -> Iterator[None]:
+    """Hold the one download lock; raise ``CardUpdateRunningError(busy)`` if taken."""
+    if not _FETCHING.acquire(blocking=False):
+        raise CardUpdateRunningError(busy)
+    try:
+        yield
+    finally:
+        _FETCHING.release()
+
+
 def update_card_data() -> card_update_views.FetchOutcome:
-    """Run the fetch script for this app's deck library and say how it went.
+    """Run the card data fetch for this app's deck library and say how it went.
 
     Raises:
         CardUpdateRunningError: another update is still running (one at a time).
@@ -305,20 +320,49 @@ def update_card_data() -> card_update_views.FetchOutcome:
         _FETCHING.release()
 
 
+def _version_or_none() -> str:
+    """Return the installed card data version, or ``""`` before the first download."""
+    try:
+        return installed_version()
+    except CardDataMissingError:
+        return ""
+
+
 def _fetch() -> card_update_views.FetchOutcome:
-    before = installed_version()
-    command = [sys.executable, str(FETCH_SCRIPT), "--db", str(db_path())]
+    before = _version_or_none()
+    command = ["--db", str(db_path())]
     try:
         done = run_fetch(command)
-    except subprocess.TimeoutExpired:
-        reason = f"the download did not finish within {FETCH_TIMEOUT // 60} minutes"
     except OSError as error:
-        reason = f"the fetch script could not be started: {error}"
+        reason = f"the fetch could not be started: {error}"
     else:
         return card_update_views.fetch_outcome(
-            done.returncode, done.stderr, before=before, after=installed_version()
+            done.returncode, done.stderr, before=before, after=_version_or_none()
         )
-    return card_update_views.failed(reason, before=before, after=installed_version())
+    return card_update_views.failed(reason, before=before, after=_version_or_none())
+
+
+@dataclass(frozen=True, slots=True)
+class PdfSupportOutcome:
+    """How "Install PDF support" ended: whether PDFs can be made now, and why not."""
+
+    installed: bool
+    message: str
+
+
+def run_pango_setup() -> None:
+    """Install the Pango libraries (Windows); tests replace this name."""
+    _run_pango_setup()
+
+
+def can_install_pdf_support() -> bool:
+    """Return whether this system installs the PDF libraries itself (Windows only)."""
+    return sys.platform == "win32"
+
+
+def card_data_progress() -> JobProgress | None:
+    """Return what the running card data update reports, or ``None``."""
+    return current_progress()
 
 
 # --- Settings -----------------------------------------------------------------

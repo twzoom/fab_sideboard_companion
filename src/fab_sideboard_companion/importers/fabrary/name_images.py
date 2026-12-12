@@ -9,8 +9,8 @@ single-line mode) and stores the reading in ``PdfCardLine.image_text``.
 Card data then accepts the reading only when it equals exactly one
 candidate name after ``normalize_name`` (``deck.py``); it never guesses.
 
-The recognition model is pinned like the card data: ``data/ocr/<file>``,
-checked against the SHA-256 in ``data/ocr/model.sha256`` (the one place the
+The recognition model is pinned like the card data: ``ocr/<file>``,
+checked against the SHA-256 in ``ocr/model.sha256`` (the one place the
 hash is pinned; ``scripts/fetch_ocr_model.py`` reads it too) before every
 use. A missing or changed model, a Tesseract that can't start or a reading
 of nothing never fails the parse: the line keeps ``image_problem`` and the
@@ -22,16 +22,14 @@ import importlib
 import io
 import re
 import unicodedata
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pdfplumber
 from PIL import Image
 
-from fab_sideboard_companion.cards.database import DEFAULT_DATA_DIR
-
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
     import tesserocr
     from pdfplumber.page import Page
@@ -44,10 +42,10 @@ if TYPE_CHECKING:
 
     type _Picture = PdfCardLine | PicturedChange
 
-OCR_DIR = DEFAULT_DATA_DIR.parent / "ocr"
-"""``data/ocr`` of the project checkout: the model and its pin."""
+OCR_DIR = Path(__file__).resolve().parent / "ocr"
+"""``ocr/`` beside this module (shipped in the wheel): the model and its pin."""
 MODEL_POINTER = "model.sha256"
-"""File in ``data/ocr`` pinning the model: ``<sha256>  <file name>``."""
+"""File in ``ocr/`` pinning the model: ``<sha256>  <file name>``."""
 MODEL_LANGUAGE = "eng"
 """Tesseract language of the pinned model (``eng.traineddata``)."""
 RESOLUTION = 576

@@ -1,16 +1,17 @@
 """Tests of serving the built web app (``api/web.py``)."""
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 
+from fab_sideboard_companion.api import web
 from fab_sideboard_companion.api.app import create_app
 from fab_sideboard_companion.api.web import NOT_BUILT
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 PAGE = "<!doctype html><title>App</title>"
 
@@ -65,3 +66,14 @@ def test_an_app_not_built_says_so(client: TestClient) -> None:
         assert answer.status_code == 404
         assert answer.json()["error"]["message"] == NOT_BUILT
     assert client.get("/api/status").status_code == 200
+
+
+def test_a_checkout_serves_web_dist_and_an_install_the_bundled_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = tmp_path / "repo"
+    monkeypatch.setattr(web, "checkout_root", lambda: checkout)
+    assert web.default_dist() == checkout / "web" / "dist"
+    monkeypatch.setattr(web, "checkout_root", lambda: None)
+    assert web.default_dist().name == "webapp"
+    assert web.default_dist().parent == Path(web.__file__).parent

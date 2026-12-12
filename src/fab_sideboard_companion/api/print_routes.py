@@ -71,7 +71,9 @@ def print_view(deck_id: DeckId) -> PrintViewOut:
         services.check_pdf_libraries()
     except services.PdfUnavailableError as error:
         unavailable = str(error)
-    return print_view_out(view, unavailable)
+    return print_view_out(
+        view, unavailable, can_install=services.can_install_pdf_support()
+    )
 
 
 @print_router.post(

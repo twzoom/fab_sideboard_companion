@@ -16,13 +16,28 @@ from fastapi import status
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 
+from fab_sideboard_companion.paths import checkout_root
+
 if TYPE_CHECKING:
     from fastapi import FastAPI
     from starlette.responses import Response
     from starlette.types import Receive, Scope, Send
 
-WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
-"""Where ``just build-web`` puts the app."""
+
+def default_dist() -> Path:
+    """Return the built app: ``web/dist`` in a checkout, the wheel's copy when installed.
+
+    Trap: a checkout never serves the copy (``just build-wheel`` removes it):
+    it would show an old app after every ``just build-web``.
+    """
+    root = checkout_root()
+    if root is not None:
+        return root / "web" / "dist"
+    return Path(__file__).resolve().parent / "webapp"
+
+
+WEB_DIST = default_dist()
+"""Where the app is built (``just build-web``) or bundled (the wheel)."""
 INDEX = "index.html"
 NOT_BUILT = "The web app is not built. Run: just build-web"
 _NO_FALLBACK = ("api", "assets")

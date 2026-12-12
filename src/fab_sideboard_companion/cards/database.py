@@ -23,7 +23,6 @@ import difflib
 import hashlib
 import re
 from dataclasses import replace
-from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from fab_sideboard_companion.cards.legality import (
@@ -34,18 +33,20 @@ from fab_sideboard_companion.cards.legality import (
 from fab_sideboard_companion.cards.mapping import map_cards
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.cards.schema import CardDataError, load_raw_cards
+from fab_sideboard_companion.paths import data_dir
 
 if TYPE_CHECKING:
     import datetime as dt
     from collections.abc import Iterable, Iterator, Mapping
+    from pathlib import Path
 
     from fab_sideboard_companion.cards.overrides import LegalityOverrides
     from fab_sideboard_companion.cards.schema import RawCard
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.enums import Format
 
-DEFAULT_DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "cards"
-"""``data/cards`` of the project checkout (the package uses a src layout)."""
+DEFAULT_DATA_DIR = data_dir() / "cards"
+"""``cards/`` of the app's data folder (``paths.data_dir``)."""
 
 CARD_FILE = "public_card_data.csv"
 """The card data file in ``data/cards/<version>/``."""
@@ -65,7 +66,7 @@ VERSION_PATTERN = re.compile(r"vault-\d{4}-\d{2}-\d{2}-(?P<hash>[0-9a-f]{8})")
 _HASH_LINE = re.compile(r"(?P<sha256>[0-9a-f]{64}) [ *](?P<name>\S.*)")
 _MAX_SUGGESTIONS = 3
 _CUTOFF = 0.6
-_FETCH_AGAIN = "run `uv run python scripts/fetch_cards.py` to download it again"
+_FETCH_AGAIN = "run `fab-sideboard fetch-cards` to download it again"
 
 
 class CardDataMissingError(FileNotFoundError):
@@ -119,12 +120,12 @@ def installed_version(data_dir: Path | None = None) -> str:
     if not path.is_file():
         msg = (
             f"card data version not found at {path}; "
-            "run `uv run python scripts/fetch_cards.py` to download the card data"
+            "run `fab-sideboard fetch-cards` to download the card data"
         )
         raise CardDataMissingError(msg)
     version = path.read_text(encoding="utf-8").strip()
     if not version:
-        msg = f"{path} is empty; run `uv run python scripts/fetch_cards.py` again"
+        msg = f"{path} is empty; run `fab-sideboard fetch-cards` again"
         raise CardDataError(msg)
     return version
 
@@ -174,7 +175,7 @@ def check_card_data(data_dir: Path, version: str) -> Path:
     if not (folder / CARD_FILE).is_file():
         msg = (
             f"card data not found at {folder / CARD_FILE}; "
-            "run `uv run python scripts/fetch_cards.py` to download it"
+            "run `fab-sideboard fetch-cards` to download it"
         )
         raise CardDataMissingError(msg)
     hashes = read_hash_file(folder / HASH_FILE)

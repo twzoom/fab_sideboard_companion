@@ -71,7 +71,7 @@ LEGALITY_FILE = "legality.json"
 _LL_FIELDS = frozenset({("policy", "ll_banned"), ("policy", "ll_restricted")})
 _PREDATES_LL = (
     "the legality lists were made before Living Legend support; run "
-    "`uv run python scripts/fetch_cards.py` to download the card data again"
+    "`fab-sideboard fetch-cards` to download the card data again"
 )
 
 Status = Literal["legal", "banned", "not legal"]

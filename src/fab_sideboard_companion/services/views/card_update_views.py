@@ -258,10 +258,10 @@ def fetch_outcome(
     if exit_code == _FETCH_NOT_APPLIED:
         return FetchOutcome(FetchStatus.NOT_APPLIED, after)
     if exit_code == _FETCH_FAILED:
-        reason = failure_reason(stderr) or "the fetch script failed (exit code 1)"
+        reason = failure_reason(stderr) or "the download failed (exit code 1)"
         return failed(reason, before=before, after=after)
     if exit_code != 0:
-        reason = f"the fetch script ended with exit code {exit_code}"
+        reason = f"the download ended with exit code {exit_code}"
         return failed(reason, before=before, after=after)
     if before != after:
         return FetchOutcome(FetchStatus.UPDATED, after)

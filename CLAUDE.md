@@ -23,11 +23,12 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
   or prek, even in quotes or heredocs: write such a commit message to a file and use `git commit -F <file>`. Its
   `ruff_after_edit` hook neither fixes nor reports F401, F821 and F841; `py-check` and prek still fail on them. Its
   `guard_worktree_cd` hook blocks `cd` into a worktree in the main session.
-- **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf -> `services` (the services
-  and their view models, plain text) -> the `api` (FastAPI, routes and schemas only, and the built app); never the
-  other way round (`test_layering.py`). `web/` (React, Mantine) is the UI and reaches the app only through its
-  generated API client. The API calls the library's actions and reads its data only through `services`; library
-  types, constants and errors may be imported directly. The PDF renderer only reads resolved matchups.
+- **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf, fetch (the downloads) ->
+  `services` (the services and their view models, plain text) -> the `api` (FastAPI, routes and schemas only, and the
+  built app); never the other way round (`test_layering.py`). `web/` (React, Mantine) is the UI and reaches the app
+  only through its generated API client. The API calls the library's actions and reads its data only through
+  `services`; library types, constants and errors may be imported directly. The PDF renderer only reads resolved
+  matchups.
 - **Storage:** schema changes only via Alembic migrations (`store/migrations/`). Store intent, compute results: rules
   are the truth, resolved configurations are never persisted, nothing stored points at a deck version.
 - **Spelling:** American; quotes of card data and Fabrary text keep theirs (add the word to `_typos.toml`).
@@ -55,7 +56,7 @@ plugin (public `twzoom/claude-mods`: issues and changes to them go there).
 ## Boundaries
 
 - **Fabrary:** import only the card list txt and/or the decklist registration pdf, never its API (`docs/fabrary.md`);
-  HTTP (httpx) only in `scripts/`.
+  HTTP (httpx) only in `fetch/` and `scripts/` (owner decision: the installed app downloads the card data itself).
 - **Privacy:** registration pdfs hold personal data on page 1: never store or commit it. Fixtures
   (`tests/fixtures/fabrary/`) are redacted with the placeholder id `01ARZ3NDEKTSV4RRFFQ69G5FAV`; never commit captures
   or real deck links or ids.

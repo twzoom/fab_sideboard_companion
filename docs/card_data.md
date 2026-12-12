@@ -8,7 +8,7 @@ data is never edited by hand; legality is corrected in a local override file.
 ## Fetching
 
 ```sh
-uv run python scripts/fetch_cards.py   # --db PATH (another deck library), --no-apply (only download),
+uv run fab-sideboard fetch-cards   # --db PATH (another deck library), --no-apply (only download),
                                        # --full-products (the whole products list, ignoring the cache)
 ```
 

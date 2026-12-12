@@ -10,6 +10,8 @@ from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.hero_names import HeroNamer
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.fetch.pango import SetupError
+from fab_sideboard_companion.paths import data_dir
 from fab_sideboard_companion.pdf.render import PrintInfo, load_weasyprint, make_pdf
 from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.services import core
@@ -20,6 +22,7 @@ from fab_sideboard_companion.services.core import (
     _id,
     _session,
 )
+from fab_sideboard_companion.services.fetch_runner import PANGO_LOG
 from fab_sideboard_companion.services.tags import _synced
 from fab_sideboard_companion.services.views import export_views, matchup_views
 from fab_sideboard_companion.store import plans, repo
@@ -127,6 +130,35 @@ def check_pdf_libraries() -> None:
         load_weasyprint()
     except OSError as error:
         raise PdfUnavailableError(PDF_UNAVAILABLE_MESSAGE) from error
+
+
+def install_pdf_support() -> core.PdfSupportOutcome:
+    """Download the PDF libraries (Windows) and say whether they now load.
+
+    Raises:
+        core.CardUpdateRunningError: a download is still running (one at a time).
+
+    """
+    outcome = core.PdfSupportOutcome
+    if not core.can_install_pdf_support():
+        return outcome(installed=False, message=PDF_UNAVAILABLE_MESSAGE)
+    with core.one_download("A download is already running."):
+        try:
+            core.run_pango_setup()
+        except SetupError as error:
+            message = f"The PDF libraries could not be installed: {error}. "
+            return outcome(
+                installed=False, message=f"{message}Details: {data_dir() / PANGO_LOG}"
+            )
+        except OSError as error:
+            message = f"The PDF libraries could not be installed: {error}."
+            return outcome(installed=False, message=message)
+    try:
+        check_pdf_libraries()
+    except PdfUnavailableError:
+        message = "The PDF libraries are installed. Restart the app to use them."
+        return outcome(installed=False, message=message)
+    return outcome(installed=True, message="")
 
 
 def export_pdf(deck_id: int, settings: PdfSettings) -> export_views.ExportResult:

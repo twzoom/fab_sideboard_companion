@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from fab_sideboard_companion import paths
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     DATA_FILES,
@@ -168,6 +169,14 @@ def test_hash_file_content_covers_both_files_in_order() -> None:
     assert lines[0] == f"{hashlib.sha256(SAMPLE_CSV).hexdigest()}  {CARD_FILE}"
 
 
+def test_default_data_dir_follows_the_app_data_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Fixed at import: the folder of a run without FAB_SIDEBOARD_HOME.
+    monkeypatch.delenv(paths.HOME_VARIABLE)
+    assert paths.data_dir() / "cards" == DEFAULT_DATA_DIR
+
+
 def _write_card_data(data_dir: Path) -> Path:
     """Write ``<VERSION>/``: the CSV, ``legality.json`` and their hash file."""
     folder = data_dir / VERSION
@@ -194,7 +203,7 @@ def test_load_rejects_edited_files(tmp_path: Path, name: str) -> None:
     """A truncated or edited file fails before it is parsed."""
     folder = _write_card_data(tmp_path)
     (folder / name).write_bytes(FILES[name][:-10])
-    with pytest.raises(CardDataError, match=rf"{name}: SHA-256 .*fetch_cards\.py"):
+    with pytest.raises(CardDataError, match=rf"{name}: SHA-256 .*fetch-cards"):
         CardDatabase.load(VERSION, base_dir=tmp_path)
 
 
@@ -236,7 +245,7 @@ def test_load_rejects_malformed_versions(tmp_path: Path, version: str) -> None:
         pytest.param(HASH_FILE, "hash file not found", id="hash-file"),
         pytest.param(
             LEGALITY_FILE,
-            r"legality\.json is missing .*fetch_cards",
+            r"legality\.json is missing .*fetch-cards",
             id="legality-lists-fetched-before-their-build",
         ),
     ],
@@ -287,13 +296,13 @@ def test_malformed_legality_file_fails(tmp_path: Path) -> None:
 def test_load_of_data_from_before_living_legend_fails(tmp_path: Path) -> None:
     version = write_pre_living_legend_data(tmp_path)
     with pytest.raises(
-        LegalityError, match=r"made before Living Legend support.*fetch_cards\.py"
+        LegalityError, match=r"made before Living Legend support.*fetch-cards"
     ):
         CardDatabase.load(version, base_dir=tmp_path)
 
 
 def test_missing_file_error(tmp_path: Path) -> None:
-    with pytest.raises(CardDataMissingError, match=r"scripts/fetch_cards\.py"):
+    with pytest.raises(CardDataMissingError, match=r"fab-sideboard fetch-cards"):
         CardDatabase.load(VERSION, base_dir=tmp_path)
     with pytest.raises(CardDataMissingError, match="not found"):
         CardDatabase.from_path(tmp_path / CARD_FILE, FIXTURES / "legality_sample.json")
@@ -313,7 +322,7 @@ def test_installed_version_reads_the_version_file(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("content", "error", "message"),
     [
-        pytest.param(None, CardDataMissingError, "fetch_cards", id="no-file"),
+        pytest.param(None, CardDataMissingError, "fetch-cards", id="no-file"),
         pytest.param("  \n", CardDataError, "empty", id="blank-file"),
     ],
 )

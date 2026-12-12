@@ -48,7 +48,7 @@ def test_missing_card_data_names_the_fetch_script(
         lambda: installed_version(tmp_path),
     )
     assert render_sample_pdfs.main(["--out", str(tmp_path / "out")]) == 1
-    assert "scripts/fetch_cards.py" in capsys.readouterr().err
+    assert "fab-sideboard fetch-cards" in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
 
 

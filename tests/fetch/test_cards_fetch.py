@@ -3,7 +3,6 @@
 import datetime as dt
 import functools
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -36,6 +35,7 @@ from fab_sideboard_companion.cards.review import UnreviewedTerms
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.fetch import cards_fetch as fetch_cards
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
     get_engine,
@@ -48,12 +48,6 @@ from tests.factories import NEW_TERMS_CARD, csv_with_new_terms
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-SCRIPT = Path(__file__).parents[2] / "scripts" / "fetch_cards.py"
-_spec = importlib.util.spec_from_file_location("fetch_cards", SCRIPT)
-assert _spec is not None
-assert _spec.loader is not None
-fetch_cards = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(fetch_cards)
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 CONTENT = (FIXTURES / "cards_sample.csv").read_bytes()
@@ -1162,3 +1156,43 @@ def test_main_prints_nothing_when_all_is_reviewed(
     _replace_fetch(monkeypatch, tmp_path / "cards", FakeGet(), TODAY)
     assert fetch_cards.main(["--no-apply"]) == 0
     assert "not reviewed yet" not in capsys.readouterr().out
+
+
+def test_run_sends_messages_to_the_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        msg = "the vault is down"
+        raise fetch_cards.FetchError(msg)
+
+    monkeypatch.setattr(fetch_cards, "fetch", fail)
+    out: list[str] = []
+    err: list[str] = []
+    output = fetch_cards.Output(
+        out=out.append, err=err.append, progress=lambda *_args: None
+    )
+    assert fetch_cards.run(["--no-apply"], output) == 1
+    assert err == ["fetch_cards: the vault is down\n"]
+    assert not out
+
+
+def test_a_full_fetch_reports_every_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stages: list[tuple[str, int | None]] = []
+    output = fetch_cards.Output(
+        out=lambda _text: None,
+        err=lambda _text: None,
+        progress=lambda stage, step, _total: stages.append((stage, step)),
+    )
+    token = fetch_cards._OUTPUT.set(output)
+    try:
+        _fetch(tmp_path)
+    finally:
+        fetch_cards._OUTPUT.reset(token)
+    names = [stage for stage, _ in stages]
+    assert names[0] == "Downloading the card data"
+    assert "Reading the legality lists" in names
+    assert "Checking the card data" in names
+    pages = [step for stage, step in stages if stage.startswith("Reading the products")]
+    assert pages == [1, 2]

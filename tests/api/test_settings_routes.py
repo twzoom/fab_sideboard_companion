@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
+from fab_sideboard_companion.services import JobProgress, fetch_runner
 from fab_sideboard_companion.services.about import LSS_NOTICE
 from fab_sideboard_companion.services.views.card_update_views import (
     CappedList,
@@ -184,3 +185,70 @@ def test_quiet_update_returns_its_lines(
     lines = ("Card data updated", "now v2", "1 new hero")
     monkeypatch.setattr(services, "take_quiet_card_update", lambda: lines)
     assert client.post("/api/card-data/quiet").json() == {"lines": list(lines)}
+
+
+def test_card_data_progress_is_idle_then_reports_the_running_job(
+    client: TestClient,
+) -> None:
+    idle = client.get("/api/card-data/progress").json()
+    assert idle == {
+        "running": False,
+        "job": None,
+        "stage": None,
+        "step": None,
+        "total": None,
+    }
+    fetch_runner.set_progress(JobProgress("card_data", "Reading", 2, 9))
+    try:
+        busy = client.get("/api/card-data/progress").json()
+    finally:
+        fetch_runner.set_progress(None)
+    assert busy == {
+        "running": True,
+        "job": "card_data",
+        "stage": "Reading",
+        "step": 2,
+        "total": 9,
+    }
+
+
+def test_first_start_reports_missing_card_data_and_progress_while_fetching(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never() -> None:
+        msg = "no card data"
+        raise CardDataMissingError(msg)
+
+    monkeypatch.setattr(services.core, "load_card_data", never)
+    assert client.get("/api/status").json()["problem"]["missing"] is True
+    seen: list[dict[str, object]] = []
+
+    def run(command: list[str]) -> subprocess.CompletedProcess[str]:
+        fetch_runner.set_progress(JobProgress("card_data", "Downloading", None, None))
+        seen.append(client.get("/api/card-data/progress").json())
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(services.core, "run_fetch", run)
+    monkeypatch.setattr(services.core, "installed_version", iter(("", "v1")).__next__)
+    assert client.post("/api/card-data/update").json()["status"] == "updated"
+    assert seen[0]["stage"] == "Downloading"
+    fetch_runner.set_progress(None)
+
+
+def test_pdf_support_install_outcome_and_refusal(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = services.PdfSupportOutcome(installed=False, message="Restart the app.")
+    monkeypatch.setattr(services, "install_pdf_support", lambda: outcome)
+    done = client.post("/api/pdf-support/install")
+    assert done.json() == {"installed": False, "message": "Restart the app."}
+
+    def busy() -> services.PdfSupportOutcome:
+        msg = "A download is already running."
+        raise services.CardUpdateRunningError(msg)
+
+    monkeypatch.setattr(services, "install_pdf_support", busy)
+    refused = client.post("/api/pdf-support/install")
+    assert refused.status_code == 409

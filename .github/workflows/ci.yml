@@ -118,3 +118,51 @@ jobs:
 
       - name: Browser test
         run: uv run pytest tests/browser -q --no-cov
+
+  # The wheel the release attaches: built the same way (scripts/web.py wheel), checked for
+  # what the installed app needs, installed with its extras into a throwaway tool folder
+  # with no repository around, and started once.
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: "3.15.2"
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Build the wheel
+        run: uv run python scripts/web.py wheel
+
+      - name: Check the wheel's contents
+        run: uv run python scripts/check_wheel.py dist/*.whl
+
+      - name: Install it and start it
+        env:
+          UV_TOOL_DIR: ${{ runner.temp }}/tools
+          UV_TOOL_BIN_DIR: ${{ runner.temp }}/bin
+          FAB_SIDEBOARD_HOME: ${{ runner.temp }}/home
+          FAB_SIDEBOARD_DB: ${{ runner.temp }}/home/library.db
+        run: |
+          wheel="$(realpath dist/*.whl)"
+          cd "$RUNNER_TEMP"
+          uv tool install "fab-sideboard-companion[api] @ file://${wheel}"
+          "$UV_TOOL_BIN_DIR/fab-sideboard" version
+          "$UV_TOOL_BIN_DIR/fab-sideboard" --no-browser --port 8765 &
+          pid=$!
+          for _ in $(seq 30); do
+            curl -sf http://127.0.0.1:8765/api/status && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8765/ | grep -q "<html"
+          kill "$pid"

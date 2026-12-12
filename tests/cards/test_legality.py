@@ -533,7 +533,7 @@ def test_old_legality_file_needs_fetch(missing: tuple[str, ...]) -> None:
         parse_legality_data(json.dumps(content).encode())
     assert str(info.value) == (
         "the legality lists were made before Living Legend support; run "
-        "`uv run python scripts/fetch_cards.py` to download the card data again"
+        "`fab-sideboard fetch-cards` to download the card data again"
     )
 
 

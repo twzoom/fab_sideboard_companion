@@ -6411,6 +6411,47 @@
         }
       }
     },
+    "/api/card-data/progress": {
+      "get": {
+        "summary": "Card Data Progress",
+        "description": "Return what the running download (card data or PDF support) reports.",
+        "operationId": "card_data_progress",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pdf-support/install": {
+      "post": {
+        "summary": "Install Pdf Support",
+        "description": "Download the PDF libraries (Windows; takes minutes) and say whether they load.",
+        "operationId": "install_pdf_support",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfSupportOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A download is already running"
+          }
+        }
+      }
+    },
     "/api/card-data/dismiss": {
       "post": {
         "summary": "Dismiss Card Update",
@@ -9561,6 +9602,25 @@
         "title": "PdfSplitMode",
         "description": "How a deck's PDF re-sync treats the main/sideboard split (per deck)."
       },
+      "PdfSupportOut": {
+        "properties": {
+          "installed": {
+            "type": "boolean",
+            "title": "Installed"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installed",
+          "message"
+        ],
+        "title": "PdfSupportOut",
+        "description": "How \"Install PDF support\" ended; ``message`` says why when it didn't work."
+      },
       "PickIn": {
         "properties": {
           "plan": {
@@ -9775,6 +9835,10 @@
               }
             ],
             "title": "Unavailable"
+          },
+          "can_install": {
+            "type": "boolean",
+            "title": "Can Install"
           }
         },
         "type": "object",
@@ -9784,7 +9848,8 @@
           "needs_attention",
           "archived",
           "message",
-          "unavailable"
+          "unavailable",
+          "can_install"
         ],
         "title": "PrintViewOut",
         "description": "What the Print screen knows of the deck, before any preview."
@@ -9828,6 +9893,10 @@
               }
             ],
             "title": "Backup"
+          },
+          "missing": {
+            "type": "boolean",
+            "title": "Missing"
           }
         },
         "type": "object",
@@ -9836,10 +9905,73 @@
           "title",
           "message",
           "hint",
-          "backup"
+          "backup",
+          "missing"
         ],
         "title": "ProblemOut",
         "description": "Why the decks can't be used (``StartupProblem``)."
+      },
+      "ProgressOut": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "running",
+          "job",
+          "stage",
+          "step",
+          "total"
+        ],
+        "title": "ProgressOut",
+        "description": "What the running download reports; ``running`` is false when none runs."
       },
       "QuietOut": {
         "properties": {

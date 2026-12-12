@@ -136,3 +136,34 @@ def test_other_commands_take_no_arguments(runs: FakeRun, web: Path) -> None:
     with pytest.raises(SystemExit):
         web_script.main(["build", "--test-db"], web)
     assert runs.calls == []
+
+
+def test_wheel_builds_the_app_then_a_wheel_with_a_temporary_copy(
+    runs: FakeRun, web: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (web / "dist").mkdir()
+    (web / "dist" / "index.html").write_text("<title>App</title>", encoding="utf-8")
+    bundle = tmp_path / "bundle"
+    seen: list[bool] = []
+
+    def build(command: list[str], **kwargs: object) -> SimpleNamespace:
+        seen.append((bundle / "index.html").is_file())
+        return runs(command, check=False)
+
+    monkeypatch.setattr(web_script.subprocess, "run", build)
+    web_script.wheel(web, bundle)
+    assert seen[-1] is True
+    assert not bundle.exists()
+    assert runs.calls[-1] == ["uv", "build", "--wheel"]
+
+
+def test_a_failed_wheel_build_is_an_error_and_leaves_no_copy(
+    runs: FakeRun, web: Path, tmp_path: Path
+) -> None:
+    (web / "dist").mkdir()
+    (web / "dist" / "index.html").write_text("x", encoding="utf-8")
+    bundle = tmp_path / "bundle"
+    runs.fail = "--wheel"
+    with pytest.raises(web_script.WebError, match="uv build failed"):
+        web_script.wheel(web, bundle)
+    assert not bundle.exists()

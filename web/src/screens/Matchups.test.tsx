@@ -717,3 +717,34 @@ test("a copy edit fetches the suggestions again", async () => {
     expect(seen.filter((call) => call.path === "rules").length).toBeGreaterThan(1),
   );
 });
+
+test("a new sideboard card suggested for the open plan shows as an info line with Dismiss", async () => {
+  const dismissed: unknown[] = [];
+  const { answers } = api({}, tab(), {
+    "/api/decks/1/matchup/new-cards": {
+      cards: [
+        {
+          key: { name: "Anothos", pitch: 0 },
+          matchups: [
+            {
+              plan: plan("Dorinthea"),
+              label: "Dorinthea",
+              reasons: ["a reason"],
+              flag: "New sideboard card Anothos: a reason.",
+            },
+          ],
+        },
+      ],
+    },
+    "/api/decks/1/new-cards/dismiss-matchup": async (request: Request) => {
+      dismissed.push(await request.json());
+      return new Response(null, { status: 204 });
+    },
+  });
+  open(answers);
+  expect(await screen.findByText("New sideboard card Anothos: a reason.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() =>
+    expect(dismissed).toEqual([{ card: { name: "Anothos", pitch: 0 }, plan: plan("Dorinthea") }]),
+  );
+});

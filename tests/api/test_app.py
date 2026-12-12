@@ -88,6 +88,12 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/decks/{deck_id}/suggestions/apply": {"post": "apply_suggestion"},
         "/api/imports": {"post": "import_deck"},
         "/api/imports/check": {"post": "check_import"},
+        "/api/decks/{deck_id}/new-cards": {"get": "new_cards"},
+        "/api/decks/{deck_id}/matchup/new-cards": {"get": "matchup_new_cards"},
+        "/api/decks/{deck_id}/new-cards/dismiss": {"post": "dismiss_new_card"},
+        "/api/decks/{deck_id}/new-cards/dismiss-matchup": {
+            "post": "dismiss_new_card_for_matchup"
+        },
         "/api/decks/{deck_id}/update": {"post": "stage_update"},
         "/api/decks/{deck_id}/update/split": {"post": "set_update_split"},
         "/api/decks/{deck_id}/update/confirm": {"post": "confirm_update"},

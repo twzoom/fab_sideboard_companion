@@ -513,6 +513,25 @@ export type DeckSummaryOut = {
 };
 
 /**
+ * DismissIn
+ *
+ * Dismiss this card.
+ */
+export type DismissIn = {
+    card: CardOut;
+};
+
+/**
+ * DismissMatchupIn
+ *
+ * Dismiss this card for one matchup.
+ */
+export type DismissMatchupIn = {
+    card: CardOut;
+    plan: PlanIn;
+};
+
+/**
  * EditIn
  *
  * An action on the open edit; ``draft`` is its id, ``None`` for the saved deck.
@@ -1598,6 +1617,52 @@ export type NameIn = {
      * Name
      */
     name: string;
+};
+
+/**
+ * NewCardMatchupOut
+ *
+ * A matchup suggested for a new card: why, and the matchup page's info text.
+ */
+export type NewCardMatchupOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Flag
+     */
+    flag: string;
+};
+
+/**
+ * NewCardOut
+ *
+ * A new sideboard card with the matchups suggested for it.
+ */
+export type NewCardOut = {
+    key: CardOut;
+    /**
+     * Matchups
+     */
+    matchups: Array<NewCardMatchupOut>;
+};
+
+/**
+ * NewCardsOut
+ *
+ * The new sideboard cards that have a matchup to suggest.
+ */
+export type NewCardsOut = {
+    /**
+     * Cards
+     */
+    cards: Array<NewCardOut>;
 };
 
 /**
@@ -4376,6 +4441,184 @@ export type ShareSwapResponses = {
 };
 
 export type ShareSwapResponse = ShareSwapResponses[keyof ShareSwapResponses];
+
+export type NewCardsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/new-cards';
+};
+
+export type NewCardsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type NewCardsError = NewCardsErrors[keyof NewCardsErrors];
+
+export type NewCardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NewCardsOut;
+};
+
+export type NewCardsResponse = NewCardsResponses[keyof NewCardsResponses];
+
+export type MatchupNewCardsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+        kind?: PlanKind;
+        /**
+         * Name
+         */
+        name?: string;
+    };
+    url: '/api/decks/{deck_id}/matchup/new-cards';
+};
+
+export type MatchupNewCardsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MatchupNewCardsError = MatchupNewCardsErrors[keyof MatchupNewCardsErrors];
+
+export type MatchupNewCardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NewCardsOut;
+};
+
+export type MatchupNewCardsResponse = MatchupNewCardsResponses[keyof MatchupNewCardsResponses];
+
+export type DismissNewCardData = {
+    body: DismissIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/new-cards/dismiss';
+};
+
+export type DismissNewCardErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DismissNewCardError = DismissNewCardErrors[keyof DismissNewCardErrors];
+
+export type DismissNewCardResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DismissNewCardResponse = DismissNewCardResponses[keyof DismissNewCardResponses];
+
+export type DismissNewCardForMatchupData = {
+    body: DismissMatchupIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/new-cards/dismiss-matchup';
+};
+
+export type DismissNewCardForMatchupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DismissNewCardForMatchupError = DismissNewCardForMatchupErrors[keyof DismissNewCardForMatchupErrors];
+
+export type DismissNewCardForMatchupResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DismissNewCardForMatchupResponse = DismissNewCardForMatchupResponses[keyof DismissNewCardForMatchupResponses];
 
 export type ResetPdfSettingsData = {
     body?: never;

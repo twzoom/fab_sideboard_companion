@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddGroupData, AddGroupErrors, AddGroupResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ApplyReviewData, ApplyReviewErrors, ApplyReviewResponses, ApplySuggestionData, ApplySuggestionErrors, ApplySuggestionResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CancelUpdateData, CancelUpdateErrors, CancelUpdateResponses, CheckImportData, CheckImportErrors, CheckImportResponses, ChooseReviewAllData, ChooseReviewAllErrors, ChooseReviewAllResponses, ChooseReviewFixData, ChooseReviewFixErrors, ChooseReviewFixResponses, ChooseReviewMatchupData, ChooseReviewMatchupErrors, ChooseReviewMatchupResponses, ConfirmUpdateData, ConfirmUpdateErrors, ConfirmUpdateResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DeckReviewData, DeckReviewErrors, DeckReviewResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, DeleteSharedRuleData, DeleteSharedRuleErrors, DeleteSharedRuleResponses, DiscardReviewData, DiscardReviewErrors, DiscardReviewResponses, EditSharedRuleData, EditSharedRuleErrors, EditSharedRuleResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, MoveSharedRuleData, MoveSharedRuleErrors, MoveSharedRuleResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PreviewSuggestionData, PreviewSuggestionErrors, PreviewSuggestionResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, RenameGroupData, RenameGroupErrors, RenameGroupResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetGroupHeroesData, SetGroupHeroesErrors, SetGroupHeroesResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSharedRuleOnData, SetSharedRuleOnErrors, SetSharedRuleOnResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, SetUpdateSplitData, SetUpdateSplitErrors, SetUpdateSplitResponses, SharedRuleReachData, SharedRuleReachErrors, SharedRuleReachResponses, SharedRulesData, SharedRulesErrors, SharedRulesResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StageUpdateData, StageUpdateErrors, StageUpdateResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddGroupData, AddGroupErrors, AddGroupResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ApplyReviewData, ApplyReviewErrors, ApplyReviewResponses, ApplySuggestionData, ApplySuggestionErrors, ApplySuggestionResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CancelUpdateData, CancelUpdateErrors, CancelUpdateResponses, CheckImportData, CheckImportErrors, CheckImportResponses, ChooseReviewAllData, ChooseReviewAllErrors, ChooseReviewAllResponses, ChooseReviewFixData, ChooseReviewFixErrors, ChooseReviewFixResponses, ChooseReviewMatchupData, ChooseReviewMatchupErrors, ChooseReviewMatchupResponses, ConfirmUpdateData, ConfirmUpdateErrors, ConfirmUpdateResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DeckReviewData, DeckReviewErrors, DeckReviewResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, DeleteSharedRuleData, DeleteSharedRuleErrors, DeleteSharedRuleResponses, DiscardReviewData, DiscardReviewErrors, DiscardReviewResponses, DismissNewCardData, DismissNewCardErrors, DismissNewCardForMatchupData, DismissNewCardForMatchupErrors, DismissNewCardForMatchupResponses, DismissNewCardResponses, EditSharedRuleData, EditSharedRuleErrors, EditSharedRuleResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupNewCardsData, MatchupNewCardsErrors, MatchupNewCardsResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, MoveSharedRuleData, MoveSharedRuleErrors, MoveSharedRuleResponses, NewCardsData, NewCardsErrors, NewCardsResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PreviewSuggestionData, PreviewSuggestionErrors, PreviewSuggestionResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, RenameGroupData, RenameGroupErrors, RenameGroupResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetGroupHeroesData, SetGroupHeroesErrors, SetGroupHeroesResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSharedRuleOnData, SetSharedRuleOnErrors, SetSharedRuleOnResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, SetUpdateSplitData, SetUpdateSplitErrors, SetUpdateSplitResponses, SharedRuleReachData, SharedRuleReachErrors, SharedRuleReachResponses, SharedRulesData, SharedRulesErrors, SharedRulesResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StageUpdateData, StageUpdateErrors, StageUpdateResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -445,6 +445,48 @@ export const matchupGrid = <ThrowOnError extends boolean = false>(options: Optio
  */
 export const shareSwap = <ThrowOnError extends boolean = false>(options: Options<ShareSwapData, ThrowOnError>): RequestResult<ShareSwapResponses, ShareSwapErrors, ThrowOnError> => (options.client ?? client).post<ShareSwapResponses, ShareSwapErrors, ThrowOnError>({
     url: '/api/decks/{deck_id}/shared-swaps',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * New Cards
+ *
+ * Return the new sideboard cards with the matchups suggested for each.
+ */
+export const newCards = <ThrowOnError extends boolean = false>(options: Options<NewCardsData, ThrowOnError>): RequestResult<NewCardsResponses, NewCardsErrors, ThrowOnError> => (options.client ?? client).get<NewCardsResponses, NewCardsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/new-cards', ...options });
+
+/**
+ * Matchup New Cards
+ *
+ * Return the new cards suggested for one matchup.
+ */
+export const matchupNewCards = <ThrowOnError extends boolean = false>(options: Options<MatchupNewCardsData, ThrowOnError>): RequestResult<MatchupNewCardsResponses, MatchupNewCardsErrors, ThrowOnError> => (options.client ?? client).get<MatchupNewCardsResponses, MatchupNewCardsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchup/new-cards', ...options });
+
+/**
+ * Dismiss New Card
+ *
+ * Drop the new card for good.
+ */
+export const dismissNewCard = <ThrowOnError extends boolean = false>(options: Options<DismissNewCardData, ThrowOnError>): RequestResult<DismissNewCardResponses, DismissNewCardErrors, ThrowOnError> => (options.client ?? client).post<DismissNewCardResponses, DismissNewCardErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/new-cards/dismiss',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Dismiss New Card For Matchup
+ *
+ * Stop suggesting the new card for one matchup.
+ */
+export const dismissNewCardForMatchup = <ThrowOnError extends boolean = false>(options: Options<DismissNewCardForMatchupData, ThrowOnError>): RequestResult<DismissNewCardForMatchupResponses, DismissNewCardForMatchupErrors, ThrowOnError> => (options.client ?? client).post<DismissNewCardForMatchupResponses, DismissNewCardForMatchupErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/new-cards/dismiss-matchup',
     ...options,
     headers: {
         'Content-Type': 'application/json',

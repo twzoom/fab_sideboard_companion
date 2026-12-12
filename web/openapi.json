@@ -6048,10 +6048,441 @@
           }
         }
       }
+    },
+    "/api/settings": {
+      "get": {
+        "summary": "Settings",
+        "description": "Return the app-wide settings.",
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsModel"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save Settings",
+        "description": "Save the app-wide settings; the answer is what was saved.",
+        "operationId": "save_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsModel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsModel"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nicknames": {
+      "get": {
+        "summary": "Nicknames",
+        "description": "Return the hero nicknames and the heroes that can still get one.",
+        "operationId": "nicknames",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NicknamesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save Nickname",
+        "description": "Add or replace a hero's nickname; a refused one is a 422.",
+        "operationId": "save_nickname",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NicknameIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NicknamesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove Nickname",
+        "description": "Remove a hero's nickname (the name is in the query: names have commas).",
+        "operationId": "remove_nickname",
+        "parameters": [
+          {
+            "name": "hero",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Hero"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NicknamesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/card-data": {
+      "get": {
+        "summary": "Card Data",
+        "description": "Return the card data version and the update summary not yet dismissed.",
+        "operationId": "card_data",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardDataOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/card-data/update": {
+      "post": {
+        "summary": "Update Card Data",
+        "description": "Fetch the newest card data and apply it to every deck (takes minutes).",
+        "operationId": "update_card_data",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchOutcomeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An update is already running"
+          }
+        }
+      }
+    },
+    "/api/card-data/dismiss": {
+      "post": {
+        "summary": "Dismiss Card Update",
+        "description": "Forget the pending update summary.",
+        "operationId": "dismiss_card_update",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/card-data/quiet": {
+      "post": {
+        "summary": "Take Quiet Update",
+        "description": "Remove a summary that flagged nothing and return its fading message.",
+        "operationId": "take_quiet_update",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/about": {
+      "get": {
+        "summary": "About",
+        "description": "Return the LSS notice and the icon credit (always 200).",
+        "operationId": "about",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AboutOut": {
+        "properties": {
+          "notice": {
+            "type": "string",
+            "title": "Notice"
+          },
+          "credit": {
+            "type": "string",
+            "title": "Credit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notice",
+          "credit"
+        ],
+        "title": "AboutOut",
+        "description": "The LSS notice and the icon credit."
+      },
       "ApplyIn": {
         "properties": {
           "draft": {
@@ -6286,6 +6717,31 @@
         "title": "BreakOut",
         "description": "A rule the update newly breaks."
       },
+      "CappedListOut": {
+        "properties": {
+          "shown": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Shown"
+          },
+          "rest": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shown",
+          "rest"
+        ],
+        "title": "CappedListOut",
+        "description": "The lines shown and the rest, which the page folds under \"and N more\"."
+      },
       "CardCoreIn": {
         "properties": {
           "name": {
@@ -6326,6 +6782,38 @@
         ],
         "title": "CardCountOut",
         "description": "Copies of one card."
+      },
+      "CardDataOut": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardUpdateOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "summary"
+        ],
+        "title": "CardDataOut",
+        "description": "The installed card data version (none when missing) and the pending summary."
       },
       "CardOut": {
         "properties": {
@@ -6414,6 +6902,65 @@
         ],
         "title": "CardTagRowOut",
         "description": "One card of the deck with its tags (``CardTagRow``)."
+      },
+      "CardUpdateOut": {
+        "properties": {
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "new_heroes": {
+            "$ref": "#/components/schemas/CappedListOut"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/CappedListOut"
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/CappedListOut"
+          },
+          "flagged": {
+            "items": {
+              "$ref": "#/components/schemas/FlaggedDeckOut"
+            },
+            "type": "array",
+            "title": "Flagged"
+          },
+          "unflagged": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unflagged"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heading",
+          "caption",
+          "new_heroes",
+          "changes",
+          "lifecycle",
+          "flagged",
+          "unflagged",
+          "notes"
+        ],
+        "title": "CardUpdateOut",
+        "description": "The summary of a card data update that is not yet dismissed."
       },
       "CauseOut": {
         "properties": {
@@ -6538,6 +7085,28 @@
         ],
         "title": "ChoiceIn",
         "description": "Choose Apply or Ignore of a cause for one matchup."
+      },
+      "ColorWarningModel": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "threshold": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Threshold"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled",
+          "threshold"
+        ],
+        "title": "ColorWarningModel",
+        "description": "One color's pitch warning switch and threshold, in cards."
       },
       "ConfirmIn": {
         "properties": {
@@ -7271,6 +7840,40 @@
         "title": "ErrorOut",
         "description": "Every error answer of the API."
       },
+      "FetchOutcomeOut": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/FetchStatus"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "message"
+        ],
+        "title": "FetchOutcomeOut",
+        "description": "How an update ended; ``message`` is set for every status but ``updated``."
+      },
+      "FetchStatus": {
+        "type": "string",
+        "enum": [
+          "updated",
+          "up_to_date",
+          "not_applied",
+          "failed"
+        ],
+        "title": "FetchStatus",
+        "description": "How the \"Update card data\" button's fetch ended."
+      },
       "FixIn": {
         "properties": {
           "rule_id": {
@@ -7449,6 +8052,29 @@
         ],
         "title": "FlagViewOut",
         "description": "One flag of the matchup page (``FlagView``); ``pair`` for stacking flags."
+      },
+      "FlaggedDeckOut": {
+        "properties": {
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lines": {
+            "$ref": "#/components/schemas/CappedListOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck_id",
+          "name",
+          "lines"
+        ],
+        "title": "FlaggedDeckOut",
+        "description": "A newly flagged deck and what is new on it."
       },
       "FlagsOut": {
         "properties": {
@@ -8716,6 +9342,78 @@
         "title": "NewFlagOut",
         "description": "A flag the matchup gains."
       },
+      "NicknameIn": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Hero"
+          },
+          "nickname": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Nickname"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hero",
+          "nickname"
+        ],
+        "title": "NicknameIn",
+        "description": "Add or replace a hero's nickname."
+      },
+      "NicknameRowOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "nickname": {
+            "type": "string",
+            "title": "Nickname"
+          },
+          "in_card_data": {
+            "type": "boolean",
+            "title": "In Card Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "nickname",
+          "in_card_data"
+        ],
+        "title": "NicknameRowOut",
+        "description": "One stored nickname; ``in_card_data`` is false for a hero gone from the data."
+      },
+      "NicknamesOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/NicknameRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "options"
+        ],
+        "title": "NicknamesOut",
+        "description": "The nicknames and the heroes that can still get one."
+      },
       "NoteIn": {
         "properties": {
           "plan": {
@@ -9142,6 +9840,30 @@
         ],
         "title": "ProblemOut",
         "description": "Why the decks can't be used (``StartupProblem``)."
+      },
+      "QuietOut": {
+        "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "QuietOut",
+        "description": "The lines of a quiet update's fading message; none when the summary stays."
       },
       "RankIn": {
         "properties": {
@@ -9611,6 +10333,43 @@
         ],
         "title": "SavedOut",
         "description": "What saving an edit did."
+      },
+      "SettingsModel": {
+        "properties": {
+          "show_unreleased": {
+            "type": "boolean",
+            "title": "Show Unreleased"
+          },
+          "auto_archive": {
+            "type": "boolean",
+            "title": "Auto Archive"
+          },
+          "pitch_warning_enabled": {
+            "type": "boolean",
+            "title": "Pitch Warning Enabled"
+          },
+          "red": {
+            "$ref": "#/components/schemas/ColorWarningModel"
+          },
+          "yellow": {
+            "$ref": "#/components/schemas/ColorWarningModel"
+          },
+          "blue": {
+            "$ref": "#/components/schemas/ColorWarningModel"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "show_unreleased",
+          "auto_archive",
+          "pitch_warning_enabled",
+          "red",
+          "yellow",
+          "blue"
+        ],
+        "title": "SettingsModel",
+        "description": "The app-wide settings, as saved and as sent."
       },
       "ShareIn": {
         "properties": {

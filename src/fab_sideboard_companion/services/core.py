@@ -339,8 +339,30 @@ def dismiss_card_update() -> None:
         session.commit()
 
 
+class CardUpdateRunningError(RuntimeError):
+    """A card data update is already running."""
+
+
+_FETCHING = threading.Lock()
+
+
 def update_card_data() -> card_update_views.FetchOutcome:
-    """Run the fetch script for this app's deck library and say how it went."""
+    """Run the fetch script for this app's deck library and say how it went.
+
+    Raises:
+        CardUpdateRunningError: another update is still running (one at a time).
+
+    """
+    if not _FETCHING.acquire(blocking=False):
+        msg = "The card data is already being updated."
+        raise CardUpdateRunningError(msg)
+    try:
+        return _fetch()
+    finally:
+        _FETCHING.release()
+
+
+def _fetch() -> card_update_views.FetchOutcome:
     before = installed_version()
     command = [sys.executable, str(FETCH_SCRIPT), "--db", str(db_path())]
     try:
@@ -437,6 +459,19 @@ def set_show_unreleased(*, on: bool) -> None:
     """Save whether the Matchups tab lists unreleased heroes."""
     with _session() as session:
         repo.set_show_unreleased(session, on=on)
+        session.commit()
+
+
+def auto_archive() -> bool:
+    """Return whether a card update archives illegal heroes itself (app-wide)."""
+    with _session() as session:
+        return repo.get_auto_archive(session)
+
+
+def set_auto_archive(*, on: bool) -> None:
+    """Save whether a card update archives illegal heroes itself."""
+    with _session() as session:
+        repo.set_auto_archive(session, on=on)
         session.commit()
 
 

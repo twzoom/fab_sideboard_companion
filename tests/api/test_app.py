@@ -24,6 +24,17 @@ def test_openapi_names_every_route(client: TestClient) -> None:
     }
     assert operations == {
         "/api/status": {"get": "status"},
+        "/api/about": {"get": "about"},
+        "/api/settings": {"get": "settings", "put": "save_settings"},
+        "/api/nicknames": {
+            "get": "nicknames",
+            "put": "save_nickname",
+            "delete": "remove_nickname",
+        },
+        "/api/card-data": {"get": "card_data"},
+        "/api/card-data/update": {"post": "update_card_data"},
+        "/api/card-data/dismiss": {"post": "dismiss_card_update"},
+        "/api/card-data/quiet": {"post": "take_quiet_update"},
         "/api/icons": {"get": "icons"},
         "/api/decks": {"get": "decks"},
         "/api/decks/{deck_id}": {"get": "deck", "delete": "delete_deck"},

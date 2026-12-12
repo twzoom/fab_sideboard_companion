@@ -30,7 +30,7 @@ from fab_sideboard_companion.changes.sync_stage import (
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers import ImportFailedError
-from fab_sideboard_companion.services import PdfUnavailableError
+from fab_sideboard_companion.services import CardUpdateRunningError, PdfUnavailableError
 from fab_sideboard_companion.services.drafts import DraftNotFoundError
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
 from fab_sideboard_companion.store.repo import DeckNotFoundError
@@ -171,6 +171,7 @@ async def _conflict(_request: Request, error: Exception) -> JSONResponse:
         DeckUnreadableError: "deck_unreadable",
         ReviewIncompleteError: "review_incomplete",
         PendingUnreadableError: "review_unreadable",
+        CardUpdateRunningError: "update_running",
     }
     code = codes.get(type(error), "conflict")
     message = str(error) or "This deck's list can't be read: see the Deck page."
@@ -234,6 +235,7 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DeckUnreadableError, _conflict)
     app.add_exception_handler(ReviewIncompleteError, _conflict)
     app.add_exception_handler(PendingUnreadableError, _conflict)
+    app.add_exception_handler(CardUpdateRunningError, _conflict)
     app.add_exception_handler(NoReviewError, _not_found("no_review"))
     app.add_exception_handler(NoPendingReviewError, _not_found("no_review"))
     app.add_exception_handler(IndexError, _refused)

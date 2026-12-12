@@ -8,8 +8,9 @@ import pytest
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.importers.fabrary.deck import (
     MAX_ROTATED_HEROES,
     FabraryDeckError,
@@ -639,6 +640,79 @@ def test_split_inferred_from_matchups(card_db: CardDatabase) -> None:
     assert deck.decklist.default_loadout == Counter({TALISHAR: 1})
     assert deck.decklist.match_deck_count == 5
     assert not deck.split_notes
+
+
+HEAD = CardKey("Teklo Base Head")
+HEAD_B = CardKey("Spare Head B")
+HEAD_C = CardKey("Spare Head C")
+DECK_LINES = [line for line in SHEET if line[2] is not SheetColumn.EQUIPMENT]
+
+
+def rival_db(card_db: CardDatabase, copies: tuple[CardKey, ...] = ()) -> CardDatabase:
+    """Return the sample database plus two spare heads and spare one-handed weapons."""
+    cards = [copy_card(card_db, HEAD, key) for key in (HEAD_B, HEAD_C)]
+    cards += [copy_card(card_db, PARRY, key) for key in copies]
+    return with_cards(card_db, *cards)
+
+
+def rivals(
+    card_db: CardDatabase,
+    heads: dict[CardKey, int],
+    *changes: MatchupChange,
+    extra: tuple[CardKey, ...] = (),
+    copies: tuple[CardKey, ...] = (),
+) -> DeckList:
+    """Import a PDF-only deck with head pieces (one zone) and one matchup."""
+    lines = [(count, key.name, SheetColumn.EQUIPMENT) for key, count in heads.items()]
+    lines += [(1, key.name, SheetColumn.EQUIPMENT) for key in (*extra, *copies)]
+    pdf = pdf_export(matchup("Kano", 8, *changes), lines=[*lines, *DECK_LINES])
+    return deck_from_exports(rival_db(card_db, copies), pdf=pdf).decklist
+
+
+def test_untouched_rival_equipment_goes_to_side(card_db: CardDatabase) -> None:
+    """The head a matchup cuts is main; the untouched one is not (one slot)."""
+    deck = rivals(card_db, {HEAD: 1, HEAD_B: 1}, change(-1, HEAD))
+    assert deck.default_loadout == Counter({HEAD: 1})
+    assert deck.side_equipment == Counter({HEAD_B: 1})
+    derived = derive_default(deck.default_loadout, rival_db(card_db), deck.hero)
+    assert isinstance(derived, DerivedLoadout)
+    assert derived.loadout.zone(EquipZone.HEAD) == HEAD
+
+
+def test_untouched_rivals_without_evidence_stay_main(card_db: CardDatabase) -> None:
+    deck = rivals(card_db, {HEAD: 1, HEAD_B: 1}, change(-1, SINK))
+    assert deck.default_loadout == Counter({HEAD: 1, HEAD_B: 1})
+    assert not deck.side_equipment
+
+
+def test_cut_rivals_stay_main(card_db: CardDatabase) -> None:
+    deck = rivals(
+        card_db, {HEAD: 1, HEAD_B: 1, HEAD_C: 1}, change(-1, HEAD), change(-1, HEAD_B)
+    )
+    assert deck.default_loadout == Counter({HEAD: 1, HEAD_B: 1})
+    assert deck.side_equipment == Counter({HEAD_C: 1})
+
+
+def test_rival_equipment_all_untouched_and_copies_go_to_side(
+    card_db: CardDatabase,
+) -> None:
+    deck = rivals(card_db, {HEAD: 1, HEAD_B: 2, HEAD_C: 1}, change(-1, HEAD))
+    assert deck.default_loadout == Counter({HEAD: 1})
+    assert deck.side_equipment == Counter({HEAD_B: 2, HEAD_C: 1})
+
+
+def test_added_equipment_keeps_its_inferred_side(card_db: CardDatabase) -> None:
+    deck = rivals(card_db, {HEAD: 1, HEAD_B: 1}, change(+1, HEAD_B))
+    assert deck.default_loadout == Counter({HEAD: 1})
+    assert deck.side_equipment == Counter({HEAD_B: 1})
+
+
+def test_hands_conflict_is_left_alone(card_db: CardDatabase) -> None:
+    """Hands hold several items: an untouched weapon may be main."""
+    spare = (CardKey("Spare Blade B"), CardKey("Spare Blade C"))
+    deck = rivals(card_db, {}, change(-1, spare[0]), extra=(PARRY,), copies=spare)
+    assert not deck.side_equipment
+    assert sum(deck.default_loadout.values()) == 3
 
 
 def test_unused_sideboard_gap_reported(card_db: CardDatabase) -> None:

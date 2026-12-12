@@ -417,6 +417,24 @@ from fab_sideboard_companion.services.rules import (
 from fab_sideboard_companion.services.rules import (
     save_rule as save_rule,
 )
+from fab_sideboard_companion.services.shared_rules import (
+    Who as Who,
+)
+from fab_sideboard_companion.services.shared_rules import (
+    delete_shared_rule as delete_shared_rule,
+)
+from fab_sideboard_companion.services.shared_rules import (
+    edit_shared_rule as edit_shared_rule,
+)
+from fab_sideboard_companion.services.shared_rules import (
+    reach_of as reach_of,
+)
+from fab_sideboard_companion.services.shared_rules import (
+    set_shared_rule_enabled as set_shared_rule_enabled,
+)
+from fab_sideboard_companion.services.shared_rules import (
+    shared_rules_view as shared_rules_view,
+)
 from fab_sideboard_companion.services.startup import (
     app_status as app_status,
 )
@@ -425,6 +443,9 @@ from fab_sideboard_companion.services.startup import (
 )
 from fab_sideboard_companion.services.suggestions import (
     apply_suggestion as apply_suggestion,
+)
+from fab_sideboard_companion.services.suggestions import (
+    preview_by_key as preview_by_key,
 )
 from fab_sideboard_companion.services.suggestions import (
     preview_suggestion as preview_suggestion,

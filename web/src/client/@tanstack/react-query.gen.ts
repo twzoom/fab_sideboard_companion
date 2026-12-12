@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acknowledgeFlag, acknowledgePair, addPdfStat, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, movePdfStat, moveRankedCard, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, printView, removePdfStat, renameDeck, resetPdfSettings, resetRow, saveEdit, savePdfSettings, setCardCore, setCardTags, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSplitMode, setTurnOrder, shareSwap, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PrintViewData, PrintViewError, PrintViewResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
+import { acknowledgeFlag, acknowledgePair, addGroup, addPdfStat, applySuggestion, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, deleteSharedRule, editSharedRule, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, movePdfStat, moveRankedCard, moveSharedRule, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, previewSuggestion, printView, removePdfStat, renameDeck, renameGroup, resetPdfSettings, resetRow, saveEdit, savePdfSettings, setCardCore, setCardTags, setGroupHeroes, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSharedRuleOn, setSplitMode, setTurnOrder, sharedRuleReach, sharedRules, shareSwap, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddGroupData, AddGroupError, AddGroupResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, ApplySuggestionData, ApplySuggestionError, ApplySuggestionResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, DeleteSharedRuleData, DeleteSharedRuleError, DeleteSharedRuleResponse, EditSharedRuleData, EditSharedRuleError, EditSharedRuleResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, MoveSharedRuleData, MoveSharedRuleError, MoveSharedRuleResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PreviewSuggestionData, PreviewSuggestionError, PreviewSuggestionResponse, PrintViewData, PrintViewError, PrintViewResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, RenameGroupData, RenameGroupError, RenameGroupResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetGroupHeroesData, SetGroupHeroesError, SetGroupHeroesResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSharedRuleOnData, SetSharedRuleOnError, SetSharedRuleOnResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, SharedRuleReachData, SharedRuleReachError, SharedRuleReachResponse, SharedRulesData, SharedRulesError, SharedRulesResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -916,6 +916,216 @@ export const movePdfStatMutation = (options?: Partial<Options<MovePdfStatData>>)
     const mutationOptions: UseMutationOptions<MovePdfStatResponse, MovePdfStatError, Options<MovePdfStatData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await movePdfStat({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const sharedRulesQueryKey = (options: Options<SharedRulesData>) => createQueryKey('sharedRules', options);
+
+/**
+ * Shared Rules
+ *
+ * Return the deck's general rules, its rule suggestions and its groups.
+ */
+export const sharedRulesOptions = (options: Options<SharedRulesData>) => queryOptions<SharedRulesResponse, SharedRulesError, SharedRulesResponse, ReturnType<typeof sharedRulesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await sharedRules({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: sharedRulesQueryKey(options)
+});
+
+/**
+ * Delete Shared Rule
+ *
+ * Delete a rule (and its switches and acknowledgments).
+ */
+export const deleteSharedRuleMutation = (options?: Partial<Options<DeleteSharedRuleData>>): UseMutationOptions<DeleteSharedRuleResponse, DeleteSharedRuleError, Options<DeleteSharedRuleData>> => {
+    const mutationOptions: UseMutationOptions<DeleteSharedRuleResponse, DeleteSharedRuleError, Options<DeleteSharedRuleData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteSharedRule({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Edit Shared Rule
+ *
+ * Change whom a rule applies to and its lines' counts; a refusal says why.
+ */
+export const editSharedRuleMutation = (options?: Partial<Options<EditSharedRuleData>>): UseMutationOptions<EditSharedRuleResponse, EditSharedRuleError, Options<EditSharedRuleData>> => {
+    const mutationOptions: UseMutationOptions<EditSharedRuleResponse, EditSharedRuleError, Options<EditSharedRuleData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await editSharedRule({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Shared Rule Reach
+ *
+ * Return the legal heroes a condition matches, before it is saved.
+ */
+export const sharedRuleReachMutation = (options?: Partial<Options<SharedRuleReachData>>): UseMutationOptions<SharedRuleReachResponse, SharedRuleReachError, Options<SharedRuleReachData>> => {
+    const mutationOptions: UseMutationOptions<SharedRuleReachResponse, SharedRuleReachError, Options<SharedRuleReachData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await sharedRuleReach({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Move Shared Rule
+ *
+ * Move a rule one place up or down in the general order.
+ */
+export const moveSharedRuleMutation = (options?: Partial<Options<MoveSharedRuleData>>): UseMutationOptions<MoveSharedRuleResponse, MoveSharedRuleError, Options<MoveSharedRuleData>> => {
+    const mutationOptions: UseMutationOptions<MoveSharedRuleResponse, MoveSharedRuleError, Options<MoveSharedRuleData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await moveSharedRule({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Shared Rule On
+ *
+ * Switch a rule on or off in one matchup.
+ */
+export const setSharedRuleOnMutation = (options?: Partial<Options<SetSharedRuleOnData>>): UseMutationOptions<SetSharedRuleOnResponse, SetSharedRuleOnError, Options<SetSharedRuleOnData>> => {
+    const mutationOptions: UseMutationOptions<SetSharedRuleOnResponse, SetSharedRuleOnError, Options<SetSharedRuleOnData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setSharedRuleOn({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Add Group
+ *
+ * Make a group (an opponent tag) of the heroes.
+ */
+export const addGroupMutation = (options?: Partial<Options<AddGroupData>>): UseMutationOptions<AddGroupResponse, AddGroupError, Options<AddGroupData>> => {
+    const mutationOptions: UseMutationOptions<AddGroupResponse, AddGroupError, Options<AddGroupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await addGroup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Group Heroes
+ *
+ * Give the group exactly these heroes; with none the group is gone.
+ */
+export const setGroupHeroesMutation = (options?: Partial<Options<SetGroupHeroesData>>): UseMutationOptions<SetGroupHeroesResponse, SetGroupHeroesError, Options<SetGroupHeroesData>> => {
+    const mutationOptions: UseMutationOptions<SetGroupHeroesResponse, SetGroupHeroesError, Options<SetGroupHeroesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setGroupHeroes({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Rename Group
+ *
+ * Rename a group on its heroes and in every rule that names it.
+ */
+export const renameGroupMutation = (options?: Partial<Options<RenameGroupData>>): UseMutationOptions<RenameGroupResponse, RenameGroupError, Options<RenameGroupData>> => {
+    const mutationOptions: UseMutationOptions<RenameGroupResponse, RenameGroupError, Options<RenameGroupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await renameGroup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Preview Suggestion
+ *
+ * Show what accepting the suggestion would change; nothing is saved.
+ */
+export const previewSuggestionMutation = (options?: Partial<Options<PreviewSuggestionData>>): UseMutationOptions<PreviewSuggestionResponse, PreviewSuggestionError, Options<PreviewSuggestionData>> => {
+    const mutationOptions: UseMutationOptions<PreviewSuggestionResponse, PreviewSuggestionError, Options<PreviewSuggestionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await previewSuggestion({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Apply Suggestion
+ *
+ * Apply a previewed suggestion; the listed matchups are kept as they are.
+ */
+export const applySuggestionMutation = (options?: Partial<Options<ApplySuggestionData>>): UseMutationOptions<ApplySuggestionResponse, ApplySuggestionError, Options<ApplySuggestionData>> => {
+    const mutationOptions: UseMutationOptions<ApplySuggestionResponse, ApplySuggestionError, Options<ApplySuggestionData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await applySuggestion({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

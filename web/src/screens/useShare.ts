@@ -4,7 +4,7 @@ import { shareSwap } from "../client/sdk.gen";
 import type { CardOut, GridOut, PlanOut } from "../client/types.gen";
 import { MUTATION } from "./usePlanEdits";
 
-const MATCHUP_CALLS = new Set(["matchup", "matchups", "matchupGrid"]);
+const MATCHUP_CALLS = new Set(["matchup", "matchups", "matchupGrid", "sharedRules"]);
 
 /**
  * Mark everything the matchups tab shows of this deck as old. The screens that are open fetch

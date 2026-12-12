@@ -29,6 +29,7 @@ from fab_sideboard_companion.engine.suggestion_plan import (
 )
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
+    RepeatedSwap,
     SharedCardTag,
     SharedOpponentTag,
 )
@@ -325,3 +326,46 @@ def test_sibling_with_half_a_tag_swap_is_not_rewritten(db: CardDatabase) -> None
     entries = {e.plan: e for e in preview(deck, plan, db, today=TODAY).entries}
     found = entries[sibling.key]
     assert (found.in_pattern, found.default_keep) == (False, True)
+
+
+def repeated(deck: DeckInputs, db: CardDatabase, card: CardKey) -> RepeatedSwap:
+    return next(
+        s
+        for s in deck_suggestions(deck, db)
+        if isinstance(s, RepeatedSwap) and s.card == card
+    )
+
+
+def test_repeated_swap_in_makes_one_shared_swap(db: CardDatabase) -> None:
+    rules = [hero_rule(n, h, *swap()) for n, h in enumerate(HEROES[:3], 1)]
+    deck = inputs(db, rules, heroes=HEROES)
+    plan = plan_suggestion(deck, repeated(deck, db, IN), db, rule_id=NEW_ID)
+    assert plan.rule.condition == Condition(heroes=frozenset(HEROES[:3]))
+    assert plan.rule.lines == deck_swap(ins={IN: 1})
+    assert [r.changed for r in plan.rewrites] == [
+        (rules[n].replace(lines=deck_swap(outs={CUT: 1})),) for n in range(3)
+    ]
+    found = preview(deck, plan, db, today=TODAY)
+    assert not [e for e in found.entries if e.default_keep]
+    assert found.unchanged == tuple(PlanKey(h) for h in HEROES[:3])
+
+
+def test_repeated_swap_cut_matching_count_is_not_surplus(db: CardDatabase) -> None:
+    rules = [hero_rule(n, h, *swap()) for n, h in enumerate(HEROES[:3], 1)]
+    deck = inputs(db, rules, heroes=HEROES)
+    plan = plan_suggestion(deck, repeated(deck, db, CUT), db, rule_id=NEW_ID)
+    assert plan.rule.lines == deck_swap(outs={CUT: 1})
+    assert not any(r.surplus for r in plan.rewrites)
+    assert [r.changed for r in plan.rewrites] == [
+        (rules[n].replace(lines=deck_swap(ins={IN: 1})),) for n in range(3)
+    ]
+    assert not preview(deck, plan, db, today=TODAY).entries
+
+
+def test_repeated_swap_leaves_out_a_hero_with_another_count(db: CardDatabase) -> None:
+    rules = [hero_rule(1, BRAVO, *swap()), hero_rule(2, DORI, *swap())]
+    rules += [hero_rule(3, GRAVY, *swap()), hero_rule(4, KAYO, *swap(2))]
+    deck = inputs(db, rules, heroes=HEROES)
+    plan = plan_suggestion(deck, repeated(deck, db, CUT), db, rule_id=NEW_ID)
+    assert [r.surplus for r in plan.rewrites] == [False, False, False]
+    assert plan.rewrite_of(PlanKey(KAYO)) is None

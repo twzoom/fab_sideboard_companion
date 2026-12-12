@@ -69,6 +69,23 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/decks/{deck_id}/matchup/acknowledge-pair": {"post": "acknowledge_pair"},
         "/api/decks/{deck_id}/matchup/withdraw-pair": {"post": "withdraw_pair"},
         "/api/decks/{deck_id}/matchup/hero": {"post": "pick_hero"},
+        "/api/decks/{deck_id}/shared-rules": {"get": "shared_rules"},
+        "/api/decks/{deck_id}/shared-rules/reach": {"post": "shared_rule_reach"},
+        "/api/decks/{deck_id}/shared-rules/{rule_id}": {
+            "put": "edit_shared_rule",
+            "delete": "delete_shared_rule",
+        },
+        "/api/decks/{deck_id}/shared-rules/{rule_id}/move": {
+            "post": "move_shared_rule"
+        },
+        "/api/decks/{deck_id}/shared-rules/{rule_id}/plans": {
+            "put": "set_shared_rule_on"
+        },
+        "/api/decks/{deck_id}/groups": {"post": "add_group"},
+        "/api/decks/{deck_id}/groups/{name}/heroes": {"put": "set_group_heroes"},
+        "/api/decks/{deck_id}/groups/{name}/name": {"put": "rename_group"},
+        "/api/decks/{deck_id}/suggestions/preview": {"post": "preview_suggestion"},
+        "/api/decks/{deck_id}/suggestions/apply": {"post": "apply_suggestion"},
         "/api/imports": {"post": "import_deck"},
         "/api/imports/check": {"post": "check_import"},
     }

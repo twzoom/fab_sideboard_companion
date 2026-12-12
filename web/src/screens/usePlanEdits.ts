@@ -1,6 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { matchupQueryKey, matchupsQueryKey } from "../client/@tanstack/react-query.gen";
+import {
+  matchupQueryKey,
+  matchupsQueryKey,
+  sharedRulesQueryKey,
+} from "../client/@tanstack/react-query.gen";
 import {
   acknowledgeFlag,
   acknowledgePair,
@@ -68,6 +72,8 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: [MUTATION, deckId] }) <= 1) {
         void queryClient.invalidateQueries({ queryKey: matchupsQueryKey({ path }) });
+        // A swap can make or end a pattern the suggestions on the plans show.
+        void queryClient.invalidateQueries({ queryKey: sharedRulesQueryKey({ path }) });
       }
     },
   });

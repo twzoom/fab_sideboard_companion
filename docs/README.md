@@ -301,6 +301,15 @@ deck's cards, with the shared swaps and the classes, talents and tags of those h
 the plans it is on in; both answer with the fresh grid, and a swap that can't be shared is a 422 with its reason.
 The editor's lines carry `shared`, the id of the shared swap the plan reads for the card.
 
+The shared rules routes (`api/rule_routes.py`): `GET .../shared-rules` is the page (the general rules in order, each
+with the matchups it reaches and its on/off there, the rule suggestions with a pattern `key`, the opponent groups and the
+choice lists). Every edit answers with the fresh page: `PUT .../shared-rules/{rule_id}` (whom it applies to and the
+lines' counts; a 422 with the reasons), `POST .../{rule_id}/move`, `DELETE .../{rule_id}`, `PUT .../{rule_id}/plans`
+(on or off in one plan), `POST .../groups`, `PUT .../groups/{name}/heroes|name`. `POST .../shared-rules/reach` says how
+many heroes a condition not saved yet reaches. `POST .../suggestions/preview` (a `key`, and a `tag_name` for a
+missing-tag one) keeps the previewed suggestion in the drafts store and `POST .../suggestions/apply` takes its `draft`
+and the plans to keep as they are (a 409 when the rules changed since). A gone suggestion is a 409 `not_suggested`.
+
 ## Credits
 
 The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under

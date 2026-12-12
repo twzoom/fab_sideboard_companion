@@ -7,10 +7,12 @@ Texts are plain: the screens escape them. A suggestion's text is a tuple of
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
+from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
+    RepeatedSwap,
     SharedCardTag,
     SharedOpponentTag,
 )
@@ -48,6 +50,11 @@ class SuggestionRow:
     suggestion: Suggestion
     text: tuple[Span, ...]
     heroes: str
+
+    @property
+    def key(self) -> str:
+        """The suggestion's pattern key (``suggestion_key``)."""
+        return suggestion_key(self.suggestion)
 
 
 @dataclass(frozen=True)
@@ -104,7 +111,7 @@ def suggestion_text(
                 Span(str(suggestion.card), strong=True),
                 Span(f" against all {len(suggestion.heroes)} heroes tagged "),
                 Span(suggestion.tag, strong=True),
-                Span(". Make it a general rule?"),
+                Span(". Make it one rule?"),
             )
         case SharedCardTag():
             count = suggestion.lines[0].count
@@ -130,8 +137,40 @@ def suggestion_text(
                     "share no tag. Tag them together?"
                 ),
             )
+        case RepeatedSwap():
+            verb = "bring in" if suggestion.side is Side.ADD else "take out"
+            return (
+                Span(f"You {verb} {suggestion.count} "),
+                Span(str(suggestion.card), strong=True),
+                Span(f" in {len(suggestion.heroes)} matchups. Make it one rule?"),
+            )
         case _:
             assert_never(suggestion)
+
+
+def suggestion_key(suggestion: Suggestion) -> str:
+    """Return a string that names the suggestion's pattern, for picking it again.
+
+    It holds the kind, tags, card (name and pitch), side, count and heroes, so a
+    changed pattern gives a new key; no two suggestions of a deck share one.
+    """
+
+    def card(key: CardKey) -> str:
+        return f"{key.name}#{int(key.pitch)}"
+
+    heroes = "\u001f".join(h.name for h in suggestion.heroes)
+    match suggestion:
+        case SharedOpponentTag():
+            what = f"{suggestion.tag}|{card(suggestion.card)}"
+        case SharedCardTag():
+            what = f"{suggestion.tag}|{suggestion.cut_tag}|{suggestion.add_tag}"
+        case MissingTag():
+            what = card(suggestion.card)
+        case RepeatedSwap():
+            what = f"{card(suggestion.card)}|{suggestion.side}|{suggestion.count}"
+        case _:
+            assert_never(suggestion)
+    return f"{type(suggestion).__name__}|{what}|{heroes}"
 
 
 def suggestion_rows(
@@ -160,6 +199,8 @@ def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:
     if isinstance(plan.suggestion, MissingTag):
         count = len(plan.suggestion.heroes)
         return f"Tag {count} heroes together, then: {what}"
+    if isinstance(plan.suggestion, RepeatedSwap):
+        return f"Make it one rule: {what}"
     return f"New general rule: vs {tags}, {what}"
 
 

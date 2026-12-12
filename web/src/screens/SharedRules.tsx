@@ -1,0 +1,196 @@
+import { Alert, Button, Group, Modal, Text } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
+import { useState } from "react";
+import { errorMessage } from "../api";
+import { sharedRulesOptions } from "../client/@tanstack/react-query.gen";
+import type { SharedRuleOut, SuggestionOut } from "../client/types.gen";
+import { GroupsPanel } from "./GroupsPanel";
+import { ImportBanner } from "./ImportBanner";
+import matchupClasses from "./Matchups.module.css";
+import { RuleEditDialog } from "./RuleEditDialog";
+import classes from "./SharedRules.module.css";
+import { SuggestionLine } from "./SuggestionLine";
+import { SuggestionPreview } from "./SuggestionPreview";
+import { useDismissed } from "./useDismissed";
+import { useSharedRuleEdits } from "./useSharedRules";
+import { ViewToggle } from "./ViewToggle";
+
+function Reach({ rule }: { rule: SharedRuleOut }) {
+  const on = rule.reach.filter((r) => r.on).length;
+  return (
+    <Text size="xs" c="dimmed">
+      {rule.condition}
+      {rule.reach.length > 0 && ` · on in ${on} of ${rule.reach.length}`}
+    </Text>
+  );
+}
+
+/**
+ * The matchups tab's third view: the rule suggestions, the deck's shared rules in the order
+ * they apply, and the opponent groups.
+ */
+export function SharedRules() {
+  const { deckId } = useParams({ from: "/decks/$deckId" });
+  const id = Number(deckId);
+  const query = useQuery(sharedRulesOptions({ path: { deck_id: id } }));
+  const edits = useSharedRuleEdits(id);
+  const { dismissed, dismiss, restore } = useDismissed(id);
+  const [error, setError] = useState<unknown>(undefined);
+  const [previewing, setPreviewing] = useState<SuggestionOut | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<SharedRuleOut | null>(null);
+  const page = query.data;
+  const shown = page?.suggestions.filter((s) => !dismissed.has(s.key)) ?? [];
+  const hidden = (page?.suggestions.length ?? 0) - shown.length;
+  const editRule = page?.rules.find((r) => r.rule_id === editing);
+
+  return (
+    <div className={matchupClasses.screen}>
+      <div className={matchupClasses.banner}>
+        <ImportBanner deckId={id} />
+      </div>
+      <div className={matchupClasses.toggle}>
+        <ViewToggle deckId={id} value="rules" />
+      </div>
+      {query.error !== null && page === undefined && (
+        <Alert color="red" m="md" role="alert">
+          {errorMessage(query.error)}
+        </Alert>
+      )}
+      {page !== undefined && (
+        <div className={classes.page}>
+          <section className={classes.main} aria-label="Shared rules">
+            <Text fw={600} mb={6}>
+              Suggestions
+            </Text>
+            {shown.length === 0 && (
+              <Text size="sm" c="dimmed" mb="sm">
+                No suggestions right now.
+              </Text>
+            )}
+            {shown.map((suggestion) => (
+              <SuggestionLine
+                key={suggestion.key}
+                suggestion={suggestion}
+                onPreview={() => setPreviewing(suggestion)}
+                onDismiss={() => dismiss(suggestion.key)}
+              />
+            ))}
+            {hidden > 0 && (
+              <Text size="xs" c="dimmed">
+                {hidden} dismissed ·{" "}
+                <Button variant="subtle" size="compact-xs" onClick={restore}>
+                  show them again
+                </Button>
+              </Text>
+            )}
+
+            <Text fw={600} mt="lg">
+              Shared rules
+            </Text>
+            <Text size="xs" c="dimmed" mb={6}>
+              Applied in this order, before each matchup's own changes. Later rules win when two
+              touch the same card.
+            </Text>
+            {page.rules.length === 0 && (
+              <Text size="sm" c="dimmed">
+                No shared rules yet. Use a swap in more matchups, or accept a suggestion.
+              </Text>
+            )}
+            {page.rules.map((rule, index) => (
+              <div key={rule.rule_id} className={classes.rule}>
+                <Group gap={2} wrap="nowrap">
+                  <Button
+                    size="compact-xs"
+                    variant="default"
+                    aria-label={`Move ${rule.title} up`}
+                    disabled={index === 0 || edits.pending}
+                    onClick={() => void edits.move(rule.rule_id, -1).catch(setError)}
+                  >
+                    ▲
+                  </Button>
+                  <Button
+                    size="compact-xs"
+                    variant="default"
+                    aria-label={`Move ${rule.title} down`}
+                    disabled={index === page.rules.length - 1 || edits.pending}
+                    onClick={() => void edits.move(rule.rule_id, 1).catch(setError)}
+                  >
+                    ▼
+                  </Button>
+                </Group>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Text size="sm">{rule.title}</Text>
+                  <Reach rule={rule} />
+                </div>
+                <Button
+                  size="compact-sm"
+                  variant="default"
+                  aria-label={`Edit ${rule.title}`}
+                  onClick={() => setEditing(rule.rule_id)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  size="compact-sm"
+                  variant="subtle"
+                  color="red"
+                  aria-label={`Delete ${rule.title}`}
+                  onClick={() => setDeleting(rule)}
+                >
+                  Delete
+                </Button>
+              </div>
+            ))}
+            {error !== undefined && (
+              <Alert color="red" mt="sm" role="alert">
+                {errorMessage(error)}
+              </Alert>
+            )}
+          </section>
+          <aside className={classes.side} aria-label="Opponent groups">
+            <GroupsPanel page={page} edits={edits} />
+          </aside>
+        </div>
+      )}
+      {previewing !== null && (
+        <SuggestionPreview
+          deckId={id}
+          suggestion={previewing}
+          edits={edits}
+          onClose={() => setPreviewing(null)}
+        />
+      )}
+      {page !== undefined && editRule !== undefined && (
+        <RuleEditDialog
+          deckId={id}
+          rule={editRule}
+          page={page}
+          edits={edits}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      <Modal opened={deleting !== null} onClose={() => setDeleting(null)} title="Delete this rule?">
+        <Text size="sm">
+          {deleting?.title} is removed from every matchup. Matchups keep their own changes.
+        </Text>
+        <Group justify="flex-end" mt="md">
+          <Button variant="default" onClick={() => setDeleting(null)}>
+            Cancel
+          </Button>
+          <Button
+            color="red"
+            onClick={() => {
+              if (deleting === null) return;
+              setError(undefined);
+              edits.remove(deleting.rule_id).then(() => setDeleting(null), setError);
+            }}
+          >
+            Delete rule
+          </Button>
+        </Group>
+      </Modal>
+    </div>
+  );
+}

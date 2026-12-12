@@ -3421,10 +3421,976 @@
           }
         }
       }
+    },
+    "/api/decks/{deck_id}/shared-rules": {
+      "get": {
+        "summary": "Shared Rules",
+        "description": "Return the deck's general rules, its rule suggestions and its groups.",
+        "operationId": "shared_rules",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/shared-rules/{rule_id}": {
+      "put": {
+        "summary": "Edit Shared Rule",
+        "description": "Change whom a rule applies to and its lines' counts; a refusal says why.",
+        "operationId": "edit_shared_rule",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRuleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Shared Rule",
+        "description": "Delete a rule (and its switches and acknowledgments).",
+        "operationId": "delete_shared_rule",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/shared-rules/reach": {
+      "post": {
+        "summary": "Shared Rule Reach",
+        "description": "Return the legal heroes a condition matches, before it is saved.",
+        "operationId": "shared_rule_reach",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReachIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReachedOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/shared-rules/{rule_id}/move": {
+      "post": {
+        "summary": "Move Shared Rule",
+        "description": "Move a rule one place up or down in the general order.",
+        "operationId": "move_shared_rule",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveRuleIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/shared-rules/{rule_id}/plans": {
+      "put": {
+        "summary": "Set Shared Rule On",
+        "description": "Switch a rule on or off in one matchup.",
+        "operationId": "set_shared_rule_on",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RulePlanIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/groups": {
+      "post": {
+        "summary": "Add Group",
+        "description": "Make a group (an opponent tag) of the heroes.",
+        "operationId": "add_group",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/groups/{name}/heroes": {
+      "put": {
+        "summary": "Set Group Heroes",
+        "description": "Give the group exactly these heroes; with none the group is gone.",
+        "operationId": "set_group_heroes",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupHeroesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/groups/{name}/name": {
+      "put": {
+        "summary": "Rename Group",
+        "description": "Rename a group on its heroes and in every rule that names it.",
+        "operationId": "rename_group",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupNameIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/suggestions/preview": {
+      "post": {
+        "summary": "Preview Suggestion",
+        "description": "Show what accepting the suggestion would change; nothing is saved.",
+        "operationId": "preview_suggestion",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/suggestions/apply": {
+      "post": {
+        "summary": "Apply Suggestion",
+        "description": "Apply a previewed suggestion; the listed matchups are kept as they are.",
+        "operationId": "apply_suggestion",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedRulesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ApplyIn": {
+        "properties": {
+          "draft": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Draft"
+          },
+          "keep": {
+            "items": {
+              "$ref": "#/components/schemas/PlanIn"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Keep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "keep"
+        ],
+        "title": "ApplyIn",
+        "description": "Apply a previewed suggestion; ``keep`` are the matchups to leave as they are."
+      },
       "ArchiveSuggestionOut": {
         "properties": {
           "hero": {
@@ -3758,6 +4724,29 @@
         ],
         "title": "CopiesIn",
         "description": "Play ``count`` copies of ``card`` in ``plan``."
+      },
+      "CountIn": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Index"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 99.0,
+            "minimum": 1.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "count"
+        ],
+        "title": "CountIn",
+        "description": "A new count for the line at ``index``."
       },
       "Counted": {
         "items": {
@@ -4096,6 +5085,54 @@
         "title": "EditOut",
         "description": "The Deck screen's edit (``EditView``); ``draft`` is set while it differs."
       },
+      "EditRuleIn": {
+        "properties": {
+          "heroes": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Heroes"
+          },
+          "opponent_tags": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Opponent Tags"
+          },
+          "classes_talents": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Classes Talents"
+          },
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/CountIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Counts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heroes",
+          "opponent_tags",
+          "classes_talents",
+          "counts"
+        ],
+        "title": "EditRuleIn",
+        "description": "An edit of a rule: whom it applies to and the lines' new counts."
+      },
       "EditorLineOut": {
         "properties": {
           "key": {
@@ -4176,6 +5213,42 @@
         ],
         "title": "EditorOut",
         "description": "What the editor lists (``PlanEditorView``)."
+      },
+      "EntryOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "in_pattern": {
+            "type": "boolean",
+            "title": "In Pattern"
+          },
+          "default_keep": {
+            "type": "boolean",
+            "title": "Default Keep"
+          },
+          "now": {
+            "$ref": "#/components/schemas/SideOut"
+          },
+          "after": {
+            "$ref": "#/components/schemas/SideOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "in_pattern",
+          "default_keep",
+          "now",
+          "after"
+        ],
+        "title": "EntryOut",
+        "description": "A matchup of the preview."
       },
       "EquipSlotOut": {
         "properties": {
@@ -4634,6 +5707,87 @@
         "title": "GridRowOut",
         "description": "One deck card of the grid (``GridRow``); ``now`` and ``shared`` run by column."
       },
+      "GroupHeroesIn": {
+        "properties": {
+          "heroes": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heroes"
+        ],
+        "title": "GroupHeroesIn",
+        "description": "The heroes a group has from now on (none: the group is gone)."
+      },
+      "GroupIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          },
+          "heroes": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "heroes"
+        ],
+        "title": "GroupIn",
+        "description": "A new group: its name and at least one hero."
+      },
+      "GroupNameIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "GroupNameIn",
+        "description": "A group's new name."
+      },
+      "GroupOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "heroes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "heroes"
+        ],
+        "title": "GroupOut",
+        "description": "An opponent group (tag) with its heroes."
+      },
       "HeroOut": {
         "properties": {
           "hero": {
@@ -4898,6 +6052,39 @@
         ],
         "title": "LeaveEmptyIn",
         "description": "Answer a pending equipment group with nothing."
+      },
+      "LineOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "text",
+          "side",
+          "count",
+          "editable"
+        ],
+        "title": "LineOut",
+        "description": "One line of a rule; only an ``editable`` one can change its count."
       },
       "LoadoutLineOut": {
         "properties": {
@@ -5424,6 +6611,22 @@
         "title": "MoveIn",
         "description": "Move one copy of a deck card."
       },
+      "MoveRuleIn": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step"
+        ],
+        "title": "MoveRuleIn",
+        "description": "Move a rule one place: -1 up, 1 down."
+      },
       "NameIn": {
         "properties": {
           "name": {
@@ -5437,6 +6640,24 @@
         ],
         "title": "NameIn",
         "description": "The deck's own name."
+      },
+      "NewFlagOut": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/FlagLevel"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "message"
+        ],
+        "title": "NewFlagOut",
+        "description": "A flag the matchup gains."
       },
       "NoteIn": {
         "properties": {
@@ -5455,6 +6676,25 @@
         ],
         "title": "NoteIn",
         "description": "Save ``text`` as the plan's note, exactly as typed."
+      },
+      "OptionOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "OptionOut",
+        "description": "A choice: the stored ``name`` and the ``label`` shown."
       },
       "PageSize": {
         "type": "string",
@@ -5676,6 +6916,70 @@
         ],
         "title": "PlanTurnOrderIn",
         "description": "Save the plan's turn order; ``None`` leaves it to the tag or the deck default."
+      },
+      "PreviewIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Key"
+          },
+          "tag_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "PreviewIn",
+        "description": "Preview a suggestion; ``tag_name`` names the group of a missing-tag one."
+      },
+      "PreviewOut": {
+        "properties": {
+          "draft": {
+            "type": "string",
+            "title": "Draft"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "blocked": {
+            "type": "string",
+            "title": "Blocked"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "title",
+          "caption",
+          "blocked",
+          "entries"
+        ],
+        "title": "PreviewOut",
+        "description": "What accepting a suggestion would change; ``draft`` goes back to apply it."
       },
       "PrintViewOut": {
         "properties": {
@@ -5901,6 +7205,85 @@
         "title": "RankingRowOut",
         "description": "One ranked card (``RankingRow``)."
       },
+      "ReachIn": {
+        "properties": {
+          "heroes": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Heroes"
+          },
+          "opponent_tags": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Opponent Tags"
+          },
+          "classes_talents": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Classes Talents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heroes",
+          "opponent_tags",
+          "classes_talents"
+        ],
+        "title": "ReachIn",
+        "description": "A condition not saved yet, to see whom it reaches."
+      },
+      "ReachOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "on"
+        ],
+        "title": "ReachOut",
+        "description": "A matchup a rule applies to; ``on`` is false where it is switched off."
+      },
+      "ReachedOut": {
+        "properties": {
+          "heroes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "heroes"
+        ],
+        "title": "ReachedOut",
+        "description": "The heroes a condition matches."
+      },
       "ResultOut": {
         "properties": {
           "outs": {
@@ -5992,6 +7375,24 @@
         "title": "RulePairOut",
         "description": "The two rules of a stacking flag (``RulePair``)."
       },
+      "RulePlanIn": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "on"
+        ],
+        "title": "RulePlanIn",
+        "description": "Switch a rule on or off in one matchup."
+      },
       "SavedOut": {
         "properties": {
           "message": {
@@ -6060,6 +7461,132 @@
         "title": "ShareIn",
         "description": "Share ``change`` copies of ``card`` (from the default) with ``plans``.\n\n``again`` instead names a shared swap: it is shared again with ``change``\nin the plans it is on in, and ``plans`` is ignored."
       },
+      "SharedRuleOut": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "heroes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Heroes"
+          },
+          "opponent_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Opponent Tags"
+          },
+          "classes_talents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Classes Talents"
+          },
+          "reach": {
+            "items": {
+              "$ref": "#/components/schemas/ReachOut"
+            },
+            "type": "array",
+            "title": "Reach"
+          },
+          "is_swap": {
+            "type": "boolean",
+            "title": "Is Swap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "title",
+          "condition",
+          "lines",
+          "heroes",
+          "opponent_tags",
+          "classes_talents",
+          "reach",
+          "is_swap"
+        ],
+        "title": "SharedRuleOut",
+        "description": "A general rule (``SharedRuleView``)."
+      },
+      "SharedRulesOut": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/SharedRuleOut"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionOut"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "hero_options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionOut"
+            },
+            "type": "array",
+            "title": "Hero Options"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupOut"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "group_hero_options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Group Hero Options"
+          },
+          "class_options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Class Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rules",
+          "suggestions",
+          "hero_options",
+          "groups",
+          "group_hero_options",
+          "class_options"
+        ],
+        "title": "SharedRulesOut",
+        "description": "The shared rules page: rules, suggestions, groups and the choice lists."
+      },
       "SharedSwapOut": {
         "properties": {
           "id": {
@@ -6111,6 +7638,45 @@
         "title": "SheetField",
         "description": "A part of a matchup block that can be left out (the hero always prints)."
       },
+      "Side": {
+        "type": "string",
+        "enum": [
+          "add",
+          "remove"
+        ],
+        "title": "Side",
+        "description": "Which way a line moves its target: into the match deck or out of it."
+      },
+      "SideOut": {
+        "properties": {
+          "outs": {
+            "$ref": "#/components/schemas/Counted"
+          },
+          "ins": {
+            "$ref": "#/components/schemas/Counted"
+          },
+          "match_deck_count": {
+            "type": "integer",
+            "title": "Match Deck Count"
+          },
+          "new_flags": {
+            "items": {
+              "$ref": "#/components/schemas/NewFlagOut"
+            },
+            "type": "array",
+            "title": "New Flags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outs",
+          "ins",
+          "match_deck_count",
+          "new_flags"
+        ],
+        "title": "SideOut",
+        "description": "One side of a previewed matchup."
+      },
       "SlotRowOut": {
         "properties": {
           "group": {
@@ -6147,6 +7713,25 @@
         ],
         "title": "SlotRowOut",
         "description": "One slot row of the default loadout (``SlotRow``)."
+      },
+      "SpanOut": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "strong": {
+            "type": "boolean",
+            "title": "Strong"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "strong"
+        ],
+        "title": "SpanOut",
+        "description": "A piece of a suggestion's text; ``strong`` ones are shown bold."
       },
       "SplitModeIn": {
         "properties": {
@@ -6387,6 +7972,46 @@
         ],
         "title": "StatusOut",
         "description": "The app's database, card data and startup problem (``AppStatus``)."
+      },
+      "SuggestionOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "text": {
+            "items": {
+              "$ref": "#/components/schemas/SpanOut"
+            },
+            "type": "array",
+            "title": "Text"
+          },
+          "heroes": {
+            "type": "string",
+            "title": "Heroes"
+          },
+          "hero_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hero Names"
+          },
+          "needs_name": {
+            "type": "boolean",
+            "title": "Needs Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "text",
+          "heroes",
+          "hero_names",
+          "needs_name"
+        ],
+        "title": "SuggestionOut",
+        "description": "A rule suggestion (``SuggestionRow``): ``key`` names its pattern."
       },
       "TagsOut": {
         "properties": {

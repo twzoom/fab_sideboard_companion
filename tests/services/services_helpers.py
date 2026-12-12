@@ -12,7 +12,7 @@ from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -294,3 +294,36 @@ def moved(staged_list: DeckList, db: CardDatabase) -> DeckList:
         side_cards=side,
         default_loadout=staged_list.default_loadout,
     )
+
+
+def swap_deck(library: services.core.Library) -> int:
+    """Save the clean deck with a matchup of three heroes, each swapping fillers.
+
+    Each hero's own rule cuts the first filler and brings in the first side
+    filler, so every one of those swaps repeats in three matchups.
+    """
+    deck_id = _clean_deck_in(library)
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        for number, name in enumerate((BRAVO_NAME, DORI_NAME, KAYO_NAME), 1):
+            plans.create_matchup(session, deck, Matchup(hero=CardKey(name)))
+            plans.save_rule(
+                session,
+                deck,
+                Rule(
+                    id=f"00000000-0000-4000-8000-{number:012d}",
+                    scope=HeroScope(hero=CardKey(name)),
+                    lines=deck_swap({FILLERS[0]: 1}, {SIDE_FILLERS[0]: 1}),
+                    priority=0,
+                ),
+            )
+        session.commit()
+    return deck_id
+
+
+def filler_tag_draft(name: str, tag: str = "aggro") -> rule_views.RuleDraft:
+    """Return a draft of a rule for opponent tag ``tag`` that cuts the first filler."""
+    draft = rule_views.RuleDraft(name=name, opponent_tags=(tag,))
+    draft = rule_views.add_line(draft, Side.REMOVE)
+    key = FILLERS[0]
+    return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=key))

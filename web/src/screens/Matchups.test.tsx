@@ -46,7 +46,11 @@ test("lists the plans with their status and Not started heroes", async () => {
   expect(await list.findByText("Dorinthea")).toBeVisible();
   expect(list.getByText("4 short of 60")).toBeVisible();
   expect(list.getByText("Not started (2)")).toBeVisible();
-  expect(list.getByText("Azalea")).toBeVisible();
+  expect(list.getByRole("button", { name: "Not started (2)" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  expect(list.getByText("Azalea")).not.toBeVisible();
   // The first plan is open.
   expect(await screen.findByRole("heading", { name: "Dorinthea" })).toBeVisible();
 });
@@ -406,6 +410,7 @@ test("a Not started hero creates its matchup and opens it", async () => {
       return after;
     },
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Not started (2)" }));
   await userEvent.click(await screen.findByRole("button", { name: /^Azalea/ }));
   await waitFor(() => expect(history.location.search).toContain("hero=Azalea"));
   expect(seen[0]?.body).toEqual({ heroes: ["Azalea"] });

@@ -172,6 +172,7 @@ test("Add plan on a Not started hero makes only the chosen plan", async () => {
       rules: [],
     },
   });
+  await userEvent.click(await screen.findByRole("button", { name: "Not started (2)" }));
   await userEvent.click(await screen.findByRole("button", { name: "Add plan for Azalea" }));
   const dialog = within(await screen.findByRole("dialog"));
   await userEvent.click(await dialog.findByRole("radio", { name: "Going second" }));
@@ -249,11 +250,11 @@ const sections = () =>
     ],
   });
 
-test("Unreleased, Covered and Archived start closed and open on a click", async () => {
+test("Not started, Unreleased, Covered and Archived start closed and open on a click", async () => {
   const { answers } = api(sections());
   open(answers);
   const list = within(await screen.findByRole("complementary", { name: "Matchups" }));
-  for (const title of ["Unreleased (1)", "Covered (1)", "Archived (2)"]) {
+  for (const title of ["Not started (2)", "Unreleased (1)", "Covered (1)", "Archived (2)"]) {
     const toggle = await list.findByRole("button", { name: title });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   }
@@ -262,6 +263,8 @@ test("Unreleased, Covered and Archived start closed and open on a click", async 
   expect(list.getByText("Covered by Wall, Guardian")).toBeVisible();
   await userEvent.click(list.getByRole("button", { name: "Unreleased (1)" }));
   expect(list.getByText("Out 2027-01-15")).toBeVisible();
+  await userEvent.click(list.getByRole("button", { name: "Not started (2)" }));
+  expect(list.getByText("Azalea")).toBeVisible();
   await userEvent.click(list.getByRole("button", { name: "Not started (2)" }));
   expect(list.getByText("Azalea")).not.toBeVisible();
 });

@@ -63,6 +63,11 @@ test *args:
 test-full *args:
     uv run pytest -m "slow or not slow" -n auto {{ args }}
 
+# Run the browser test on the built web app (just build-web first; just install-browser once).
+[env("FAB_BROWSER_TEST", "1")]
+test-browser *args:
+    uv run pytest tests/browser {{ args }}
+
 # Card data: download the vault and legality lists (--full-products, --no-apply, --db PATH).
 fetch-cards *args:
     uv run python scripts/fetch_cards.py {{ args }}

@@ -69,7 +69,7 @@ just install-browser   # --force to reinstall
 
 It is a Chromium headless shell pinned by the locked Playwright version (a dev dependency), not the system browser,
 about 300 MB in the main checkout's git-ignored `.tools/ms-playwright/`, which worktrees share
-(`PLAYWRIGHT_BROWSERS_PATH`, when set, names another folder). CI installs only the Python package, no browser.
+(`PLAYWRIGHT_BROWSERS_PATH`, when set, names another folder). CI's `browser` job installs the same browser for the one browser test (`tests/browser`, `just test-browser`).
 Running it and writing its step files: `docs/ui_check.md`.
 
 ## Updating tools and dependencies (owner)
@@ -127,7 +127,7 @@ Imports and syncs go through `changes`: `sync_target.pick_target` (the deck hold
 picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
 `changes.deck_edit` stages a deck page edit as a plain `StagedChange`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
-`changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the app's deck page shows a pending review and `ui/screens/change_review.py` is its screen).
+`changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the web app's `Review` screen shows a pending review).
 An import with an inferred split carries an `UnsidedReport` (`ExportFacts.unsided`, `Confirmed.unsided`): main deck
 cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it against the deck as it is now and
 `move_to_sideboard` moves chosen copies like a split editor Save (flush, never commit).
@@ -212,18 +212,18 @@ stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open fl
 ## Running the app
 
 ```sh
-just run         # the Streamlit app
-just run-test-db   # try it on a throwaway database (`streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`)
+just run              # builds the web app, then http://127.0.0.1:8000; add --test-db or --review-db, --port N
+just run-test-db      # the same on a throwaway database
+just dev-web --test-db  # http://127.0.0.1:5173, reloading on every edit
 ```
 
-With `-- --test-db` (Streamlit passes what follows `--` to the app) the app runs on a new, empty database in a
-temp folder, made once per app start and shared by every tab; a banner on every page says so. It wins over
-`FAB_SIDEBOARD_DB`, never reads or changes your deck library, and its temp folder is deleted when the app stops.
-A killed run leaves its `fab-sideboard-test-db-*` folder behind; the next `--test-db` start removes such folders
-when they hold only the test database's own files and no running app is using them. Any other argument stops
-the app with a message.
+With `--test-db` the app runs on a new, empty database in a temp folder, made once per app start and shared by every
+tab; a banner on every page says so. It wins over `FAB_SIDEBOARD_DB`, never reads or changes your deck library, and its
+temp folder is deleted when the app stops. A killed run leaves its `fab-sideboard-test-db-*` folder behind; the next
+`--test-db` start removes such folders when they hold only the test database's own files and no running app is using
+them. Any other argument stops the app with a message.
 
-`-- --review-db` is for the owner's review of a branch (`pr-flow review`). It starts on a copy of your database
+`--review-db` is for the owner's review of a branch (`pr-flow review`). It starts on a copy of your database
 (`FAB_SIDEBOARD_DB` or the default file; read-only, then upgraded in the copy) in the same kind of temp folder, with
 a banner saying so. It uses an empty test database, with a note in the banner, when the branch changes database code
 (`DATABASE_CODE_PATHS` in `services/review_db.py`, compared with `origin/main`, uncommitted files included), git can't
@@ -231,32 +231,20 @@ compare, or your database is missing, can't be copied or is newer than the branc
 holding a copy of your data until the next start removes it. Agent checks never use it.
 
 It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
-`FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a toast names the backup
-when one was made); an upgrade error, a database from a newer app or missing card data stops it with a message.
-"Import Deck" in the sidebar is the one way in: its box takes Fabrary's card list txt (pasted with Ctrl+V or as a `.txt`
-file), its decklist registration pdf, or both, 2 MB each at most. The deck page shows the decklist, deck checks, the default
-loadout and main/sideboard split, both editable in place (an open pick of a pending change and a new deck's "About
-this import" box show there too), the PDF split mode and "Delete deck" (tab "Deck"), a "Tags" tab: role tags, the core lock and rankings with move buttons and tag rename (every edit saves at once), and a "Rules" tab: the general rules list (new, reorder, edit, delete) with the six action forms, and a "Matchups" tab whose "Export PDF" opens the export page (version and layout settings,
-download the PDF in one click). Code layout and gotchas: the docstrings of `src/fab_sideboard_companion/ui/`.
+`FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a banner names the backup
+when one was made); an upgrade error, a database from a newer app or missing card data is shown instead of the app.
+Its first page is the drop box: Fabrary's card list txt (pasted or as a `.txt` file), its decklist registration pdf,
+or both, 2 MB each at most. A deck's pages are Deck (decklist, split, default loadout, tags), Matchups (the list, the
+plan editor, the all-matchups grid, shared rules) and Print (settings, preview, download); "Update from Fabrary" and
+the change review work on the open deck.
 
-The app sits on `src/fab_sideboard_companion/services/`, which any UI can use: the services (thin calls, one
-database session each, re-exported by the package) and, in `services/views/`, their view models: plain data and
-plain text, without Streamlit. The Streamlit screens add their own markup (escaping, bold, badges). A running app
-only reloads edits under `ui/`: restart it after changing `services/`.
-
-### Running the new web app
-
-```sh
-just run-web            # builds, then http://127.0.0.1:8000; add --test-db or --review-db, --port N
-just dev-web --test-db  # http://127.0.0.1:5173, reloading on every edit
-```
-
-The React app in `web/` (TypeScript, Vite, Mantine, TanStack Query and Router) replaces the Streamlit app step by step;
-both run side by side on the same database. It needs Node.js 22 or newer; the recipes (`scripts/web.py`) install its
-packages when the lockfile changed. `just build-web` builds it into `web/dist`, which the API serves at every address
-outside `/api`; `just test-web` checks it and `just format-web` formats it. Its API client (`web/src/client`) is
-generated from the API's OpenAPI document (`web/openapi.json`): after a change to the API run `just web-client` and
-commit both.
+The app sits on `src/fab_sideboard_companion/services/` (thin calls, one database session each, re-exported by the
+package) and, in `services/views/`, their view models: plain data and plain text. The React app in `web/` (TypeScript,
+Vite, Mantine, TanStack Query and Router) reaches them only through the API. It needs Node.js 22 or newer; the
+recipes (`scripts/web.py`) install its packages when the lockfile changed. `just build-web` builds it into `web/dist`,
+which the API serves at every address outside `/api`; `just test-web` checks it and `just format-web` formats it. Its
+API client (`web/src/client`) is generated from the API's OpenAPI document (`web/openapi.json`): after a change to the
+API run `just web-client` and commit both.
 
 ### Running the API
 
@@ -265,7 +253,7 @@ just run-api            # the API alone, as last built
 ```
 
 The web app's HTTP API (`src/fab_sideboard_companion/api/`: FastAPI routes and schemas over `services`) takes
-`--test-db` and `--review-db` like the Streamlit app, listens on this machine only and answers only requests for
+`--test-db` and `--review-db`, listens on this machine only and answers only requests for
 `127.0.0.1` or `localhost`. Its OpenAPI document is `/api/openapi.json`; `/api/status` names the database and
 reports a startup problem (database upgrade, card data) instead of stopping. Imports and edits in progress are
 kept in memory by id for 24 hours since their last use: a restart loses them.
@@ -338,4 +326,4 @@ The equipment and weapon icons come from [game-icons.net](https://game-icons.net
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), not this project's MIT license. Icons made by Lorc,
 Delapouite, Sbed, Zajkonur, Skoll and John Colburn. The files in `src/fab_sideboard_companion/domain/icon_art/` are
 unchanged but renamed (`ATTRIBUTION.md` there names each original and its artist, `LICENSE.txt` the license); the app
-and the PDF draw them in the text color. The app's sidebar shows the same credit.
+and the PDF draw them in the text color. The app's About dialog shows the same credit.

@@ -12,7 +12,7 @@ Functions that write flush, so ids are set on return. A failed flush leaves
 the session needing ``session.rollback()``.
 
 A ``Deck`` passed in must be loaded in the same session (``get_deck``):
-keep deck ids across sessions and UI reruns, never ``Deck`` rows. A deck from
+keep deck ids across sessions and requests, never ``Deck`` rows. A deck from
 another session, or a detached one, raises ``ValueError`` before any change.
 ``get_session`` expires objects on commit: read a returned ``Deck``'s fields
 before the session closes, or keep the session open while using it.

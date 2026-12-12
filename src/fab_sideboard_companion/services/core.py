@@ -32,7 +32,7 @@ from fab_sideboard_companion.services.fetch_runner import (
     FETCH_TIMEOUT,
     run_fetch,
 )
-from fab_sideboard_companion.services.options import AppOptions, parse_args
+from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.services.views import card_update_views, nickname_views
 from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
@@ -48,9 +48,6 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
     from sqlmodel import Session
 
-    from fab_sideboard_companion.domain.enums import (
-        PitchDisplay,
-    )
     from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.pdf.settings import PdfSettings
@@ -82,7 +79,7 @@ class Library:
 
 @dataclass
 class _Chosen:
-    """The options a front end set (``use_options``); ``None``: read ``sys.argv``."""
+    """The options a front end set (``use_options``); ``None``: the defaults."""
 
     options: AppOptions | None = None
 
@@ -96,24 +93,15 @@ def use_options(options: AppOptions) -> None:
 
 
 def app_options() -> AppOptions:
-    """Return the options ``use_options`` set, else those of ``sys.argv``.
-
-    ``sys.argv`` holds Streamlit's script args.
-
-    Raises:
-        UsageError: an unknown argument (the app shows it and stops).
-
-    """
-    if _chosen.options is not None:
-        return _chosen.options
-    return parse_args(sys.argv[1:])
+    """Return the options ``use_options`` set, else none (the defaults)."""
+    return _chosen.options or AppOptions()
 
 
 def test_db_choice() -> review_db.Choice | None:
     """Return the throwaway database of ``--test-db`` or ``--review-db``, or ``None``.
 
     Made once per process (``store.throwaway_db`` and ``services.review_db``: their
-    state survives Streamlit re-importing the app's modules). ``--review-db``
+    state survives a re-import of those modules). ``--review-db``
     is a copy of the owner's database or, with a note why, an empty test one.
 
     Raises:
@@ -147,7 +135,7 @@ def db_path() -> Path:
 class _ProcessCache[R]:
     """A function's results for this process, computed once per argument.
 
-    Holds what ``st.cache_resource`` held, without Streamlit. Each cache has its
+    Each cache has its
     own lock, so two browser sessions never upgrade or load at once (and one
     cached call calling another can't deadlock). An exception is not cached:
     the next call tries again. ``maxsize`` keeps only the newest results.
@@ -178,54 +166,9 @@ def _upgraded(path: str) -> Path | None:
     return upgrade_database(path)
 
 
-class _Announced:
-    """The backups this process has announced (a toast once per process)."""
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.paths: set[str] = set()
-
-
-@_process_cache()
-def _announced() -> _Announced:
-    return _Announced()
-
-
 @_process_cache(maxsize=1)
 def _card_database(version: str) -> CardDatabase:
     return CardDatabase.load(version, overrides=load_default_overrides())
-
-
-def open_library() -> Path | None:
-    """Bring the deck library to the newest schema, once per file and process.
-
-    Returns the backup file when this upgrade kept one (for a one-time
-    toast), else ``None``. A failure is not cached: the next run tries again.
-
-    Raises:
-        DatabaseUpgradeError: the upgrade failed (backup restored) or the
-            file has the app's tables but no version.
-        DatabaseTooNewError: the file was written by a newer app.
-
-    """
-    return _upgraded(str(db_path()))
-
-
-def upgrade_notice() -> Path | None:
-    """Return the backup of this process's upgrade the first time only.
-
-    ``open_library``'s result is cached for the process, so every browser
-    session (a refresh, a new tab) would see it: this hands it over once.
-    """
-    backup = open_library()
-    if backup is None:
-        return None
-    announced = _announced()
-    with announced.lock:
-        if str(backup) in announced.paths:
-            return None
-        announced.paths.add(str(backup))
-    return backup
 
 
 def _now() -> dt.datetime:
@@ -379,19 +322,6 @@ def _fetch() -> card_update_views.FetchOutcome:
 
 
 # --- Settings -----------------------------------------------------------------
-
-
-def pitch_display() -> PitchDisplay:
-    """Return the app-wide pitch display setting (stored in the database)."""
-    with _session() as session:
-        return repo.get_pitch_display(session)
-
-
-def set_pitch_display(display: PitchDisplay) -> None:
-    """Save the app-wide pitch display setting."""
-    with _session() as session:
-        repo.set_pitch_display(session, display)
-        session.commit()
 
 
 def pitch_warning() -> PitchWarningSettings:

@@ -10,9 +10,16 @@ from fab_sideboard_companion.domain.enums import Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.services.rules import save_rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, _banned, _hero_draft
+from tests.services.services_helpers import (
+    BRAVO_NAME,
+    DORI_NAME,
+    _banned,
+    _hero_draft,
+    create_matchup,
+)
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -26,7 +33,7 @@ SINK = {"card": "Sink Below", "pitch": 1}
 
 @pytest.fixture
 def deck(library: services.core.Library, matchup_deck: int) -> int:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
+    create_matchup(matchup_deck, BRAVO_NAME)
     return matchup_deck
 
 
@@ -404,7 +411,7 @@ def test_delete_dialog_counts_hero_rules_and_words_targets(
 ) -> None:
     first = PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
     client.post(_url(deck, "matchup/variant"), json={"plan": _plan(), "use_rules": []})
-    assert services.save_rule(deck, _hero_draft("Own"), None, plan=first) == ()
+    assert save_rule(deck, _hero_draft("Own"), None, plan=first) == ()
     two = client.get(_url(deck, "matchup/delete-dialog"), params=_plan()).json()
     assert "1 hero rule used by no other plan is deleted too." in two["text"]
     client.post(_url(deck, "matchups/target"), json={"name": "@class:guardian"})

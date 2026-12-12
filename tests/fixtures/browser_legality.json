@@ -1,0 +1,70 @@
+{
+ "policy": {
+  "special_use_promos": [],
+  "living_legends": [
+   {
+    "hero": "Fai, Rising Rebellion",
+    "weapons": [
+     "Searing Emberblade"
+    ]
+   }
+  ],
+  "cc_banned": [],
+  "benched": [],
+  "sage_banned": [],
+  "ll_banned": [],
+  "ll_restricted": []
+ },
+ "release_dates": {
+  "Armory - Season 12": "2024-02-01",
+  "Armory - Season 7": "2022-06-01",
+  "Armory Deck - Aurora, Shooting Star": "2025-03-14",
+  "Armory Deck - Ira, Scarlet Revenger": "2025-07-11",
+  "Armory Deck - Ser Boltyn, Breaker of Dawn": "2024-07-12",
+  "Calling - The Hunted": "2025-01-31",
+  "Compendium of Rathe": "2026-02-13",
+  "Compendium of Rathe - Antiquity Pack": "2026-02-13",
+  "Dorinthea Ironsong - Hero Deck": "2019-10-11",
+  "Dromai - Blitz Deck": "2022-06-24",
+  "Dynasty": "2022-11-11",
+  "Everfest": "2022-02-04",
+  "Fai - Blitz Deck": "2022-06-24",
+  "GEM - Pack 1": "2025-02-01",
+  "GEM - Pack 4": "2026-02-13",
+  "History Pack 1": "2022-05-06",
+  "Marketing - Alpha Investments Uprising": "2022-06-24",
+  "Marketing - Collektr The Hunted": "2025-01-31",
+  "Mastery Pack Guardian": "2025-08-08",
+  "Mastery Pack Warrior": "2026-08-07",
+  "Pre-release - Uprising": "2022-06-17",
+  "Premier Organized Play - Compendium of Rathe": "2025-02-14",
+  "Premier Organized Play - Super Slam": "2025-09-26",
+  "Pro Tour Champion Cards": "2022-05-15",
+  "ProQuest - Season 4": "2023-10-21",
+  "Road to Nationals - 2022": "2022-07-02",
+  "Rosetta": "2024-09-20",
+  "Round the Table: TCC x LSS": "2023-09-29",
+  "Silver Age - Viserai, Between Worlds": "2026-09-18",
+  "Silver Age Chapter 1 - Bravo, Flattering Showman": "2026-02-13",
+  "Silver Age Chapter 1 - Dash": "2026-02-13",
+  "Silver Age Chapter 1 - Iyslander": "2026-02-13",
+  "Silver Age Chapter 1 - Viserai": "2026-02-13",
+  "Silver Age Chapter 2 - Azalea": "2026-02-13",
+  "Silver Age Chapter 2 - Enigma": "2026-02-13",
+  "Silver Age Chapter 2 - Fai": "2026-02-13",
+  "Silver Age Chapter 3 - Blaze, Firemind": "2026-06-05",
+  "Silver Age Chapter 3 - Boltyn": "2026-06-05",
+  "Silver Age Chapter 3 - Briar": "2026-06-05",
+  "Silver Age Chapter 3 - Lyath Goldmane": "2026-06-05",
+  "Skirmish - Season 15": "2027-08-07",
+  "Skirmish - Season 5": "2022-07-30",
+  "The Hunted": "2025-01-31",
+  "The Hunted Blitz Deck - Cindra": "2025-01-31",
+  "Uprising": "2022-06-24",
+  "Welcome to Rathe": "2019-10-11",
+  "Welcome to Rathe - Unlimited": "2020-11-06",
+  "Welcome to Rathe - Unlimited Revised": "2020-11-06",
+  "World Premiere - Uprising": "2022-06-10"
+ },
+ "unlisted_products": []
+}

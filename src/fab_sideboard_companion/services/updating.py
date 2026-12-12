@@ -1,4 +1,4 @@
-"""Services: update the open deck from a new Fabrary export (the new app's dialog).
+"""Services: update the open deck from a new Fabrary export (the web app's dialog).
 
 ``UpdateDraft`` is what the drafts store keeps between the steps: the exports
 and their staged sync. It is frozen; every step returns a new one. Nothing is

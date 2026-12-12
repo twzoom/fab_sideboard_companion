@@ -1,4 +1,4 @@
-"""Tests for the equipment and weapon icons (``ui/icons.py``)."""
+"""Tests for the equipment and weapon icons and the art data (``domain/icons.py``)."""
 
 import re
 from typing import TYPE_CHECKING
@@ -7,8 +7,8 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
-from fab_sideboard_companion.domain.icons import ART_DIR
-from fab_sideboard_companion.ui.icons import (
+from fab_sideboard_companion.domain.icons import (
+    ART_DIR,
     CREDIT,
     EQUIPMENT_ICONS,
     ICONS,

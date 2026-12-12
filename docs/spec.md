@@ -124,7 +124,7 @@ A matchup exists only once it is created: by the Fabrary import, by hand, or by 
 released heroes without a matchup appear in a **Not started** list in the UI. Unreleased heroes without a matchup
 (release date in the future or unknown) are in a separate, collapsed **Unreleased** list with their release dates, from
 which matchups can be created too; a hero moves to Not started on its release date. The app setting "Show unreleased
-heroes" (sidebar Settings, app-wide, default on) hides that list and does not affect existing matchups. Heroes in
+heroes" (Settings, app-wide, default on) hides that list and does not affect existing matchups. Heroes in
 either list never print on the PDF. Heroes a class or tag matchup covers are in neither (see Class and tag
 matchups).
 
@@ -211,7 +211,7 @@ Teklovossen. It is ambiguous, so the full name shows, when another released hero
 another hero's nickname. A hero not legal in the format, banned or gone from the card data is never shortened.
 
 Nicknames are app-wide: any hero can get one, and it can be changed or removed, on the "Hero nicknames" page (opened
-from the sidebar's Settings, in the web app from the top bar's Settings panel, with or without an open deck;
+from the top bar's Settings panel, with or without an open deck;
 every change saves at once). It is refused when it equals
 (case-insensitive) another hero's nickname, full name or short name. Prefilled: "Arakni, Marionette" = Mario,
 "Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
@@ -229,23 +229,19 @@ state. The Fabrary link is optional metadata: it is stored whenever a card list 
 deck can be deleted from its page after a confirmation; its versions and everything else stored for it go with it, and
 its id is never reused.
 
-In the new web app the Decks page holds the one drop box (the whole page on a first visit): dropping or pasting only
-fills it, "Import" reads it and always creates a new deck, whatever saved deck has the same link or hero (updating is a
-later step). The format is asked only when the exports leave it open. The deck then opens on Matchups with a
-dismissible banner (matchups imported, Export PDF, matchups without a hero, cards no matchup mentions, import notes).
-The deck's "Update from Fabrary" (left, under the banner) opens a dialog on the open deck, never leaving it: it takes the
-same box (PDF and/or card list txt), refuses an export for another hero, then shows the one-page sync review (deck
-changes, the split choice when it matters, decklist changes, things to check, the import log) with Confirm and Cancel.
-A sync that changes no matchup is saved at once with a "Deck updated" banner; otherwise it is stored as a pending
-review and the deck opens on its Review page (Change handling). The dialog needs no target choice, no new deck and no
-plan copy. A stored sync that only waits for a default loadout pick can be discarded there; the pick itself is still
-Streamlit's. The Streamlit description below stands until the cut-over.
+The Decks page holds the one **drop box** (the whole page on a first visit): it takes a card list txt (a file or pasted
+text), a decklist registration pdf, or both, and tells them apart by content. Dropping, choosing or pasting only fills
+it; the box holds at most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. Import
+always creates a new deck, whatever saved deck has the same link or hero. The format is asked only when the exports
+leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, Export PDF, matchups
+without a hero, cards no matchup mentions, import notes).
 
-**One "Import Deck" page** has one box for a card list txt (a file or pasted text), a decklist registration pdf, or
-both; the tool tells them apart by content. Drop a file on the box, choose one, or paste with Ctrl+V; the box holds at
-most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. It is the app's
-only way in, for new decks and syncs alike (see Import target). The sidebar's "Import Deck" button is disabled while
-this page shows.
+A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open
+deck, never leaving it: it takes the same box (PDF and/or card list txt), refuses an export for another hero, then shows
+the one-page sync review (deck changes, the split choice when it matters, decklist changes, things to check, the import
+log) with Confirm and Cancel. A sync that changes no matchup is saved at once with a "Deck updated" banner; otherwise it
+is stored as a pending review and the deck opens on its Review page (Change handling). A stored sync that only waits for
+a default loadout pick can only be discarded there: the web app doesn't offer that pick (owner decision).
 
 * **Decklist registration pdf only:** a new deck whose hero is legal in exactly one format, ignoring bans, takes that
   format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in several formats (every adult
@@ -267,15 +263,15 @@ this page shows.
   rest of the matchup imports. Such a matchup is not used to cross-check the split.
 
 1. **First import of a deck.** Give the card list txt, the decklist registration pdf, or both. The deck is created at
-   once, without a review, and opens on its Deck tab with a dismissible "About this import" box (the split line, split
-   notes, import warnings, what a copied plan brought, the import log). With a PDF, the tool infers main vs sideboard
+   once, without a review, and opens on its Matchups tab with the dismissible import banner (the split line, split
+   notes, import warnings, the import log). With a PDF, the tool infers main vs sideboard
    from its matchups (a card a matchup adds was in the sideboard; one that is only cut was in main; the matchup sizes
    cross-check the result). Without a PDF everything starts in main. A new deck's PDF split mode is *keep*. Its PDF's
    matchups import at once (see Matchup import from Fabrary below). A new deck whose default loadout
    needs a pick is saved without it; you pick on the Deck tab, and the matchups wait for that and import when the pick
    is saved.
-2. **Later syncs.** Re-paste the card list txt or drop a new decklist registration pdf on the Import Deck page and
-   import it. The sync goes to the deck with the same Fabrary link; otherwise you choose (see Import target). It has a
+2. **Later syncs.** Open the deck, choose "Update from Fabrary" and give the card list txt, the decklist registration pdf, or
+   both (see Import target). It has a
    one-page review: deck fact changes, the split choice when needed, decklist changes, things to check, the import
    log, Confirm and Cancel; no loadout and no card editor. After a card list txt, the last approved main/sideboard
    split carries over; new cards and changed counts are placed (added copies go to main; removed copies come out of
@@ -285,7 +281,7 @@ this page shows.
    It also asks when the preselected split changes nothing but the other would. A PDF with no matchup pages keeps your
    saved split, and the review says so. Nothing is saved until you confirm (see Change handling); the approved
    decklist then becomes a new deck version. A sync that leaves a default-loadout slot open is not held up: it is
-   stored as "Review pending" until you pick on the Deck tab. The PDF's matchups import after the sync when the PDF
+   stored as "Review pending" and can only be discarded in the web app (see above). The PDF's matchups import after the sync when the PDF
    split mode it saves is *Infer* (the review's pick, else the stored one): only missing ones are added, existing
    matchups are never changed or deleted, and names you skipped stay skipped. While the sync is a pending review they
    wait and import when you apply it; a discarded review imports nothing. A sync in *Keep* mode imports no matchups.
@@ -345,33 +341,21 @@ matchup that changes is reviewed first, the PDF split mode becomes *keep*), and 
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as hero rules until you apply one.
 
-**Import target (forked or copied decks).** The Import Deck page decides where an import goes; the open deck never does.
+**Import target.** The open deck decides where an update goes; the Decks page's Import always makes a new deck.
 
-* Exactly one saved deck with the export's hero holds the export's Fabrary link: the import syncs that deck, without
-  asking. Several decks may share a link (versions of one Fabrary deck): with two or more such decks you choose, they
-  are listed first, most recently modified first, and the newest is picked in advance. If the link is held only by
-  decks with another hero, nothing is synced: a sync never changes a deck's hero (on Fabrary a new hero means a new
-  deck). A message names the deck (the most recently modified one) and both heroes, and the only answer offered is
-  "import as a new deck": the new deck takes the link, and the old decks are not changed.
-* Nothing is saved yet: a new deck, without asking.
-* Otherwise you choose: "new deck", or sync into a saved deck picked from a list of the decks with the same hero, and
-  the same format when the export states one (a card list txt does; a decklist registration pdf alone doesn't, so every deck with the hero is
-  listed). The open deck, when it is in the list, is picked in advance. With no such deck the only answer is "new deck".
-  When the picked deck already has another Fabrary link, the review warns that its link will change.
+* "Update from Fabrary" takes an export for the open deck's hero only: a sync never changes a deck's hero (on Fabrary a
+  new hero means a new deck), so another hero is refused.
+* A deck updated from an export that carries a link takes that link (see Link rule).
+* There is no target choice and no choice between decks that share a link: the deck you open is the one that changes.
 
 **Link rule.** A deck updated or created from an export that carries a link takes that link, replacing its own. Other
 decks keep theirs: several decks may share a link. A sync updates the deck's Fabrary name from a card list txt (else
 from the PDF's file name) and never changes its own name. A new deck's own name starts as the PDF's file name, else
 the card list txt's name, else the hero's.
 
-A new deck starts empty, but when you choose "Create a new deck" on the target page, a "Copy plan from" list offers
-every saved deck with the export's hero, in any format (most recently modified first; default: none). The copy is
-written when you create the deck, and copies tags (role, core, rankings, opponent), the statistic tags, general and
-hero rules with their order (new ids), matchups (every plan: note, turn order, fat-deck flag, switched-off rules; the archived flag
-only between decks of one format), acknowledged rule pairs and the turn-order default. It does not copy the decklist,
-names, link, loadout choice, import warnings, matchup Fabrary names or warning acknowledgments (some name rule ids), so
-those warnings show again. Rules naming cards the new deck lacks are kept and show Errors; nothing is deleted. A decklist
-registration pdf's matchups imported with it fill only the heroes the copy lacks.
+A new deck starts empty. The library can also copy the plan of another saved deck with the same hero into a new deck
+(tags, general and hero rules with their order, matchups, acknowledged rule pairs and the turn-order default; not the
+decklist, names, link, loadout choice, import warnings or warning acknowledgments); the web app doesn't offer it.
 
 **Deck page (owner decisions).** The deck page shows three display counts under the Fabrary link, each with its
 breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck
@@ -382,11 +366,11 @@ Sideboard = Decklist. The split editor shows the same labels and captions. These
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
 loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
-equipment card and weapon, there and in the decklist, gets a small one-color icon (game-icons.net, credited in the
-sidebar) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
+equipment card and weapon, there and in the decklist, gets a small one-color icon (game-icons.net, credited in
+About) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
 companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 
-**Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
+**Pitch display (app setting; the web app doesn't offer it, owner decision).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
 name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be
 with a thin dark outline. The setting is app-wide and saved in the deck library file, so it survives restarts. Where no
 dots can be drawn (option lists) the text form is used. Dots appear only in card listings (decklist, review changes,
@@ -396,8 +380,8 @@ loadout lines, split editor); errors, warnings, deck checks, import problems and
 **Pitch warning (app setting).** A global switch (default on), and for red, yellow and blue each a switch and a
 threshold in cards (at least 1). By default only blue is on and every threshold is 1. White (pitchless) and purple have
 no setting and never raise the warning. The settings are app-wide, saved in the deck library file, and apply to every
-deck and matchup at once. They are changed in the sidebar's Settings (the web app: the Settings panel of the top bar,
-without the PDF's pitch and needs-attention marker, which are print settings) and save at once.
+deck and matchup at once. They are changed in the top bar's Settings panel (without the PDF's pitch and needs-attention marker, which are
+print settings) and save at once.
 
 **Other import sources.** The official fabtcg.com decklists come in v2.
 
@@ -426,7 +410,7 @@ strategic ones are yours.
   `talent:`, `kw:`, `kw-unconditional:`, `kw-conditional:`, `token-makes:`, `token-uses:`). Opponent tags are a
   separate vocabulary: the same word as an opponent tag and a role tag never mixes. An opponent tag exists while a
   hero has it or a matchup targets it.
-* Role and opponent tags can be renamed: the new name replaces the old one on cards or heroes, in rankings and in
+* Opponent tags can be renamed (role tags too in the library; the web app doesn't offer that, owner decision): the new name replaces the old one on cards or heroes, in rankings and in
   rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
 * Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output); renaming one
   renames its entry, in the same position.
@@ -553,7 +537,8 @@ A cell shows the plan's change from the default; names and heroes stay in view w
 | Warning | Over 60 in CC or LL; rules stacking on one card or tag; going first or second against the opponent's tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                            | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                               | Never blocks                                                                                            |
 
-* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning.
+* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning. The web app doesn't offer it
+  (owner decision).
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each
   matchup.
 * A stacking warning is acknowledged per pair of rules: once acknowledged, it stays quiet in every matchup where that
@@ -653,10 +638,8 @@ the suggestion engine offers to fold frozen rules back into tag rules where a pa
 
 **Open loadout picks.** When a sync the import did not pick for (nothing fits; see Editing the loadout) or an edit
 leaves a default-loadout slot open (and the saved deck needed no pick), it is stored as pending without a review. The
-Deck tab's editor then shows the pending decklist with a warning naming the open slots; everything is editable, and
-"Save" (once every group is worn or left empty) applies the sync and the edits together. "Discard sync" drops it.
-After Save, matchups that change go to Apply or Ignore, otherwise it applies at once. A saved deck that already needs
-a pick has nothing to compare against, so a sync of it applies at once.
+web app doesn't offer the pick (owner decision): the pending sync can only be discarded, and the Review page says so. A
+saved deck that already needs a pick has nothing to compare against, so a sync of it applies at once.
 
 **Additions**
 
@@ -672,7 +655,7 @@ existing rules.
 * **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
   matchup whose deck already holds the card or whose hero rules name it is not suggested.
 * **Add rule** opens the matchup with a new hero rule prefilled (the card as an added line, or an equipment swap);
-  nothing changes until you save it (the new app has no rule editor: its box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
+  nothing changes until you save it (the box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
   page). A suggestion also goes when the card leaves the sideboard.
 
 ## Rule suggestions from observed patterns
@@ -783,7 +766,7 @@ left out, and nothing is dropped to save space.
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
   cards. Every line shows its count. Equipment and weapons are listed weapons first, then off-hand, quiver, head,
-  chest, arms, legs and zone-less Modular equipment, each by name (the new app screens use the same order); they show
+  chest, arms, legs and zone-less Modular equipment, each by name (the web app uses the same order); they show
   their icon after the name (and pitch); deck equipment is listed with the cards, with its icon. Icons are as large as
   the text, never under 11 pt. A matchup without changes says "No changes". The separator spans 75% of the column.
 * The note, as typed.
@@ -825,13 +808,13 @@ matchup.
   inferred label equal to a role tag name of the deck adds its tag ("red (pitch:1)"). `core` and your own tags print
   as typed.
 
-**Export from the app.** "Export PDF" on the Matchups tab opens an export page: page size and footer, with font size,
+**Export from the app.** "Export PDF" on a deck opens its Print tab: page size and footer, with font size,
 columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
 statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
 display and "Print NEEDS ATTENTION" are part of the saved layout (owner decision: not app-wide; a layout saved before
 starts from words and the marker on). The page shows no page count or font size (owner decision).
 
-**The Print screen of the new app.** The "Print" tab shows every setting above beside a preview of the real PDF, made
+**The Print tab.** It shows every setting above beside a preview of the real PDF, made
 from the settings on screen a moment after the last change (the old preview stays until the new one is ready), with the
 statistics list and one "Download PDF" button. Settings save at once. It says how many matchups print and how many are
 archived (only archived ones are left out); it explains when nothing can print and, when the PDF libraries can't load,
@@ -840,8 +823,8 @@ preview is ready.
 
 ## Tech stack \& architecture
 
-Build the engine as a standalone Python library and put a Streamlit UI on it for v1; a hosted web app can replace the UI
-later without touching the engine.
+Build the engine as a standalone Python library, put a local FastAPI API on it and a React web app on that; a hosted
+version can come later without touching the engine.
 
 \[embedded content: architecture · inputs, core library, outputs]
 
@@ -851,7 +834,7 @@ The UI both reads and edits the library (tags, rules, notes); the PDF renderer o
 |-----------|-------------------------------------------|-------------------------------------------------------------------------------------------------------|
 | Language  | Python                                    | Your strongest language; fine for rule logic                                                          |
 | Storage   | SQLite                                    | One file, easy to back up, no server. Accessed through SQLModel, with Alembic migrations from day one |
-| UI        | Streamlit                                 | Python-only, fast to build, good for one user                                                         |
+| UI        | React (TypeScript, Vite, Mantine) over FastAPI | A real app UI for one local user; the engine stays Python behind a small API                     |
 | PDF       | Jinja2 HTML templates + WeasyPrint        | Text flows across pages instead of being cut; layouts are editable CSS                                |
 | Import    | Fabrary text and decklist registration pdfs              | Fabrary's API rejects non-browser clients (see Fabrary integration)                                   |
 | HTTP      | httpx                                     | Card data and card-vault fetch scripts                                                                |

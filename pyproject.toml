@@ -21,10 +21,6 @@ pdf = [
     "jinja2>=3.1.6",
     "weasyprint>=70.0",
 ]
-ui = [
-    "fab-sideboard-companion[pdf]",
-    "streamlit>=1.68.0",
-]
 api = [
     "fab-sideboard-companion[pdf]",
     "fastapi>=0.167.0",
@@ -194,7 +190,7 @@ markers = ["slow: property-based tests and PDF rendering (run by py-check and CI
 [tool.coverage.run]
 source = ["fab_sideboard_companion"]
 branch = true
-omit = ["*/ui/app.py", "*/ui/screens/*", "*/migrations/*"]
+omit = ["*/migrations/*"]
 
 [tool.coverage.report]
 fail_under = 85

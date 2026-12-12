@@ -8,17 +8,19 @@ import pytest
 from fab_sideboard_companion import services
 from fab_sideboard_companion.changes import matchup_inbox, review
 from fab_sideboard_companion.changes.sync_stage import FormatNeededError, StaleSyncError
-from fab_sideboard_companion.changes.sync_target import NEW_DECK, DeckChoice, SyncTarget
+from fab_sideboard_companion.changes.sync_target import NEW_DECK, SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers.fabrary.deck import UnsidedReport
+from fab_sideboard_companion.services.core import release_waiting
 from fab_sideboard_companion.services.import_box import ImportItem
+from fab_sideboard_companion.services.review_flow import export_diff
 from fab_sideboard_companion.services.views.models import DroppedFile
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
-from tests.services.services_helpers import LINK, SINK, import_new
+from tests.services.services_helpers import SINK
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -44,15 +46,8 @@ def test_new_deck_then_unchanged_resync(
 ) -> None:
     assert services.list_decks() == []
     parsed = services.importing.parse_inputs(text_export(), None)
-    assert services.pick_target(parsed, None) == NEW_DECK
-    summary = services.parsed_summary(parsed)
-    assert (summary.name, summary.format, summary.deck_link) == (
-        "Test deck",
-        Format.CC,
-        LINK,
-    )
     staged = services.stage_sync(parsed, NEW_DECK)
-    diff = services.review_diff(staged, staged.decklist)
+    diff = export_diff(staged.decklist)
     assert len(diff.added) == 5
     assert not staged.is_empty
     result = services.confirm_sync(staged)
@@ -68,10 +63,7 @@ def test_new_deck_then_unchanged_resync(
         "Dorinthea Ironsong",
     )
     again = services.importing.parse_inputs(text_export(), None)
-    target = services.pick_target(again, None)
-    assert isinstance(target, SyncTarget)
-    assert target == SyncTarget(result.deck_id)
-    restaged = services.stage_sync(again, target)
+    restaged = services.stage_sync(again, SyncTarget(result.deck_id))
     assert restaged.is_empty
     done = services.confirm_sync(restaged)
     assert not done.is_new
@@ -83,8 +75,6 @@ def test_pdf_only_open_format_stages_with_the_pick(
 ) -> None:
     parsed = matchup_pdf()
     assert parsed.format_options == (Format.CC, Format.LL)
-    summary = services.parsed_summary(parsed)
-    assert (summary.format, summary.stated_format) == (None, None)
     with pytest.raises(FormatNeededError):
         services.stage_sync(parsed, NEW_DECK)
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.LL)
@@ -120,7 +110,7 @@ def test_import_reports_unsided_cards(
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     confirmed = services.confirm_sync(staged, parsed=parsed)
     assert confirmed.unsided == UnsidedReport(1, 5, ((blood, 2), (hala, 1)))
-    main = services.stage_edit(confirmed.deck_id).decklist.main
+    main = services.edit_open(confirmed.deck_id).staged.decklist.main
     assert (main[blood], main[hala]) == (2, 1)
 
 
@@ -134,18 +124,6 @@ def test_confirm_twice_is_stale(
     with pytest.raises(StaleSyncError):
         services.confirm_sync(staged)
     assert len(services.list_decks()) == 1
-
-
-def test_choice_offers_same_hero_decks(
-    library: services.core.Library, text_export: Callable[..., str]
-) -> None:
-    first = import_new(text_export())
-    unlinked = text_export().split("\nSee the full")[0]
-    parsed = services.importing.parse_inputs(unlinked, None)
-    choice = services.pick_target(parsed, first)
-    assert isinstance(choice, DeckChoice)
-    assert choice.preselected == SyncTarget(first)
-    assert [o.deck_name for o in choice.deck_options] == ["Test deck"]
 
 
 def test_dropped_text_file_is_the_card_list_txt(
@@ -277,13 +255,13 @@ def test_release_waiting(
         fabrary_inbox.put(session, deck, entry)
         pending.save_pending(session, deck, "{}")
         session.commit()
-    services.release_waiting()
+    release_waiting()
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
         assert plans.list_matchups(session, deck) == []
         pending.delete_pending(session, deck)
         session.commit()
-    services.release_waiting()
+    release_waiting()
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, matchup_deck)
         assert [m.fabrary_name for m in plans.list_matchups(session, deck)] == ["Aggro"]
@@ -314,7 +292,7 @@ def test_picked_loadout_warns(
         confirmed.loadout_warning
     )
     assert services.deck_view(confirmed.deck_id).loadout_pick is None
-    assert services.stage_edit(confirmed.deck_id).kept_choice == {PARRY: 1}
+    assert services.edit_open(confirmed.deck_id).staged.kept_choice == {PARRY: 1}
 
 
 def test_picked_loadout_warning_reaches_the_review(
@@ -359,7 +337,7 @@ def test_own_loadout_pick_wins(
     again = services.stage_sync(parsed, SyncTarget(own.deck_id))
     resynced = services.confirm_sync(again, parsed=parsed)
     assert resynced.loadout_warning is None
-    assert services.stage_edit(own.deck_id).kept_choice == {TALISHAR: 1}
+    assert services.edit_open(own.deck_id).staged.kept_choice == {TALISHAR: 1}
 
 
 def test_without_exports_the_pick_stays_open(

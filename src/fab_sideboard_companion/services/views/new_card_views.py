@@ -1,7 +1,6 @@
-"""Pure view builders of the new sideboard card suggestions; no Streamlit.
+"""Pure view builders of the new sideboard card suggestions.
 
-``reason`` texts are plain: the screen escapes them (``markup.label`` in
-captions, ``markup.plain`` in alerts).
+``reason`` texts are plain: the UI escapes them.
 """
 
 from dataclasses import dataclass

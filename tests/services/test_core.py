@@ -2,7 +2,6 @@
 
 import datetime as dt
 import hashlib
-import importlib
 import subprocess
 import sys
 import threading
@@ -23,31 +22,25 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
 )
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
-from fab_sideboard_companion.domain.enums import Format, PitchDisplay
+from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_NICKNAMES,
     NicknameError,
 )
-from fab_sideboard_companion.services.options import AppOptions, UsageError
+from fab_sideboard_companion.services.core import db_path
+from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import throwaway_db
 from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, SINK
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from types import SimpleNamespace
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.services.views import card_update_views
 
 
 # --- Settings ----------------------------------------------------------------------
-
-
-def test_pitch_display_setting(library: services.core.Library) -> None:
-    assert services.pitch_display() is PitchDisplay.TEXT
-    services.set_pitch_display(PitchDisplay.DOTS)
-    assert services.pitch_display() is PitchDisplay.DOTS
 
 
 def test_card_data_version(library: services.core.Library) -> None:
@@ -59,10 +52,10 @@ def test_card_data_version(library: services.core.Library) -> None:
 
 def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
     services.core._upgraded.clear()
-    assert services.open_library() is None
+    assert services.core._upgraded(str(db_path())) is None
     path = store_db.resolve_db_path()
     assert store_db.current_revision(path) == store_db.head_revision()
-    assert services.open_library() is None
+    assert services.core._upgraded(str(db_path())) is None
 
 
 @pytest.mark.slow
@@ -74,31 +67,11 @@ def test_library_holds_the_pinned_card_data(
     assert services.core.library().cards is found.cards
 
 
-def test_upgrade_backup_is_announced_once_per_process(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Every session sees the cached upgrade; only the first one toasts it."""
-    backup = tmp_path / "library.db.20261113T000000Z.bak"
-    monkeypatch.setattr(services.core, "upgrade_database", lambda _path: backup)
-    services.core._upgraded.clear()
-    services.core._announced.clear()
-    assert services.upgrade_notice() == backup
-    assert services.upgrade_notice() is None
-    assert services.open_library() == backup
-    services.core._upgraded.clear()
-    services.core._announced.clear()
-
-
-def test_no_upgrade_no_notice(tmp_path: Path) -> None:
-    services.core._upgraded.clear()
-    assert services.upgrade_notice() is None
-
-
 # --- --test-db ---------------------------------------------------------------------
 
 
 def test_db_path_without_flag_is_the_store_path() -> None:
-    assert services.db_path() == store_db.resolve_db_path()
+    assert db_path() == store_db.resolve_db_path()
     assert services.core.test_db_path() is None
 
 
@@ -106,13 +79,15 @@ def test_test_db_beats_the_env_var_and_is_made_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     real = store_db.resolve_db_path()
-    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
-    first = services.db_path()
+    services.core.use_options(AppOptions(test_db=True))
+    first = db_path()
     assert first != real
     assert first.parent.parent == tmp_path
-    assert services.db_path() == first  # once per process, not per call
+    assert db_path() == first  # once per process, not per call
     services.core._upgraded.clear()
-    assert services.open_library() is None  # a new file: created, no backup
+    assert (
+        services.core._upgraded(str(db_path())) is None
+    )  # a new file: created, no backup
     assert store_db.current_revision(first) == store_db.head_revision()
     assert not real.exists()
 
@@ -120,66 +95,16 @@ def test_test_db_beats_the_env_var_and_is_made_once(
 def test_test_folder_is_removed_at_exit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
-    path = services.db_path()
+    services.core.use_options(AppOptions(test_db=True))
+    path = db_path()
     services.core._upgraded.clear()
-    services.open_library()
+    services.core._upgraded(str(db_path()))
     assert path.exists()
     sibling = tmp_path / "keep.txt"
     sibling.write_text("not ours", encoding="utf-8")
     throwaway_db.remove_own_folder()
     assert not path.parent.exists()
     assert sibling.exists()
-
-
-def test_test_db_survives_a_reimport_of_the_app_modules(
-    monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace
-) -> None:
-    """Streamlit evicts changed app modules on a source save: same file after.
-
-    ``services`` is outside the watched ``ui`` folder but is evicted too when the
-    package is on ``PYTHONPATH``; the test re-imports both.
-    """
-    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
-    first = services.db_path()
-    names = [
-        name
-        for name in sys.modules
-        if name.startswith(
-            ("fab_sideboard_companion.ui", "fab_sideboard_companion.services")
-        )
-        or name == "fab_sideboard_companion.store.throwaway_db"
-    ]
-    for name in names:
-        # The re-import binds each fresh module on its parent package
-        # (``fab_sideboard_companion.ui``, ``store.throwaway_db``): restore those.
-        parent, _, attribute = name.rpartition(".")
-        if parent not in names:
-            monkeypatch.setattr(sys.modules[parent], attribute, sys.modules[name])
-        monkeypatch.delitem(sys.modules, name)
-    fresh = importlib.import_module("fab_sideboard_companion.services")
-    assert fresh is not services
-    assert fresh.db_path() == first
-    assert len(throwaway_state.calls) == 1  # one exit cleanup, one folder
-
-
-def test_unknown_argument_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["app.py", "--nope"])
-    with pytest.raises(UsageError, match="--nope"):
-        services.app_options()
-
-
-def test_use_options_beats_the_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["api", "--port", "9000"])  # parse_args refuses it
-    services.core.use_options(AppOptions(test_db=True))
-    assert services.app_options() == AppOptions(test_db=True)
-
-
-def test_reimport_test_left_the_packages_as_they_were() -> None:
-    """Runs after the re-import test: the packages point at the live modules."""
-    package = importlib.import_module("fab_sideboard_companion.store")
-    assert package.throwaway_db is throwaway_db
-    assert importlib.import_module("fab_sideboard_companion").services is services
 
 
 # --- Hero nicknames ------------------------------------------------------------------
@@ -226,7 +151,7 @@ def test_remove_prefilled_nickname_stays_removed(
 
 
 def _import_deck(export: str) -> int:
-    services.open_library()
+    services.core._upgraded(str(db_path()))
     parsed = services.importing.parse_inputs(export, None)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
@@ -407,11 +332,11 @@ def test_update_card_data_reads_a_multi_line_403(
     )
 
 
-@pytest.mark.parametrize("argv", [["app.py"], ["app.py", "--test-db"]])
+@pytest.mark.parametrize("test_db", [False, True])
 def test_update_card_data_passes_the_app_db(
-    monkeypatch: pytest.MonkeyPatch, argv: list[str]
+    monkeypatch: pytest.MonkeyPatch, *, test_db: bool
 ) -> None:
-    monkeypatch.setattr(sys, "argv", argv)
+    services.core.use_options(AppOptions(test_db=test_db))
     commands: list[list[str]] = []
 
     def run(command: list[str]) -> subprocess.CompletedProcess[str]:
@@ -423,9 +348,9 @@ def test_update_card_data_passes_the_app_db(
     assert python == sys.executable
     assert Path(script).name == "fetch_cards.py"
     assert Path(script).is_file()
-    assert options == ["--db", str(services.db_path())]
+    assert options == ["--db", str(db_path())]
     users = store_db.resolve_db_path()
-    assert (services.db_path() == users) is ("--test-db" not in argv)
+    assert (db_path() == users) is (not test_db)
 
 
 # --- Legality overrides -----------------------------------------------------------

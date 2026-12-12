@@ -1,7 +1,7 @@
-"""Pure builders of the PDF export page's texts (no Streamlit).
+"""Pure builders of the PDF export page's texts.
 
 ``services.export_view`` and ``services.export_pdf`` fill ``ExportView`` and
-``ExportResult``; the screen only draws what they hold. ``change_setting`` is
+``ExportResult``; the UI only draws what they hold. ``change_setting`` is
 how the page edits a ``PdfSettings``: a refused change raises a readable
 ``ValueError``.
 """
@@ -19,8 +19,6 @@ from fab_sideboard_companion.domain.tag_stats import (
     stat_label,
 )
 from fab_sideboard_companion.pdf.settings import (
-    PageSize,
-    PdfPitch,
     PdfSettings,
     SheetField,
 )
@@ -31,12 +29,6 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.tags import DeckTags
 
-PAGE_SIZE_LABELS = {PageSize.LETTER: "Letter", PageSize.A4: "A4"}
-PITCH_LABELS = {
-    PdfPitch.TEXT: "Words: (red)",
-    PdfPitch.DOTS: "Small dots: one to four",
-    PdfPitch.NUMBER: "One dot with the number",
-}
 FIELD_LABELS = {
     SheetField.TURN_ORDER: "Turn order",
     SheetField.DECK_SIZE: "Deck size",

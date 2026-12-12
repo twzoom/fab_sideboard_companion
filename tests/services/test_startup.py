@@ -1,7 +1,6 @@
 """Tests of the startup problems: database, test database, card data and its update."""
 
 import sqlite3
-import sys
 import threading
 import time
 from contextlib import closing
@@ -15,6 +14,7 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.cards.legality import OverrideError
 from fab_sideboard_companion.services import startup
+from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.services.startup import ProblemCode
 from fab_sideboard_companion.store import db as store_db
 
@@ -165,7 +165,7 @@ def test_failing_card_update(
 
 
 def test_unwritable_temp_folder(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    services.core.use_options(AppOptions(test_db=True))
 
     def choice() -> None:
         msg = "the temp folder can't be written"
@@ -210,7 +210,7 @@ def test_parallel_calls_apply_once(
 def test_failed_review_database_is_named_a_copy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["app.py", "--review-db"])
+    services.core.use_options(AppOptions(review_db=True))
 
     def choice() -> None:
         msg = "the temp folder can't be written"

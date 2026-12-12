@@ -176,7 +176,7 @@ def test_choice_is_made_once(repo: Path, owner_db: Path) -> None:
 
 
 def test_choice_survives_a_reimport(repo: Path, owner_db: Path) -> None:
-    """Streamlit evicts changed modules: no second copy, no second git run."""
+    """A module imported again: no second copy, no second git run."""
     first = review_db.review_choice(repo, owner_db)
     (repo / STORE / "db.py").write_text("x = 2\n")
     owner_db.unlink()

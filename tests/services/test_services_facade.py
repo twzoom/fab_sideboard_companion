@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion import api, services, ui
+from fab_sideboard_companion import api, services
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -13,10 +13,9 @@ if TYPE_CHECKING:
 
 PACKAGE = "fab_sideboard_companion.services"
 SERVICES = Path(services.__file__).parent
-UI = Path(ui.__file__).parent
 API = Path(api.__file__).parent
 SCRIPTS = Path(__file__).parents[2] / "scripts"
-# Modules a UI imports directly, not service calls: the startup modules the app's
+# Modules the API imports directly, not service calls: the startup modules the app's
 # entry point reads, the import box's data, the view models (a subpackage) and
 # the types of the startup problems and the drafts.
 DIRECT = {"options", "review_db", "import_box", "views", "startup", "drafts"}
@@ -35,13 +34,26 @@ PATCHED_IN_CORE = {
 }
 
 
+# Re-exports no API route or script calls: card data actions kept for a later screen and
+# the fat-deck marking the web app lacks (owner decision). A new re-export needs a caller.
+NO_CALLER_YET = {
+    "CARD_DATA_ERRORS",
+    "MAX_UPLOAD_BYTES",
+    "apply_card_data",
+    "card_data_version",
+    "decks_need_card_data",
+    "load_card_data",
+    "set_fat_deck",
+}
+
+
 def parsed(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"))
 
 
 def callers() -> Iterator[tuple[Path, ast.Module]]:
-    """Yield the app's modules outside the package (both UIs), and the scripts."""
-    for path in (*UI.rglob("*.py"), *API.rglob("*.py"), *SCRIPTS.rglob("*.py")):
+    """Yield the API's modules and the scripts (the callers of the services)."""
+    for path in (*API.rglob("*.py"), *SCRIPTS.rglob("*.py")):
         if not path.is_relative_to(SERVICES):
             yield path, parsed(path)
 
@@ -68,7 +80,7 @@ def imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
                 yield alias.name, ""
 
 
-def test_screens_use_every_reexport() -> None:
+def test_every_reexport_has_a_caller() -> None:
     exported = {
         alias.asname or alias.name
         for node in parsed(SERVICES / "__init__.py").body
@@ -79,7 +91,7 @@ def test_screens_use_every_reexport() -> None:
     for _path, tree in callers():
         used |= reads(tree)
         used |= {name for module, name in imports(tree) if module == PACKAGE}
-    assert exported - used == set()
+    assert exported - used == NO_CALLER_YET
 
 
 def test_nothing_reaches_past_the_facade() -> None:

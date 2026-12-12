@@ -55,16 +55,15 @@ command = ["npm", "--prefix", "web", "run", "check"]
 "web/src/frame/DatabaseBanner.tsx" = ["tests/scripts/test_ui_screenshots.py"]
 "web/openapi.json" = ["tests/api/test_web_client.py"]
 "justfile" = ["tests/scripts/test_justfile.py"]
-# The icon art is data of `domain/icons.py`; its tests live with the app's.
-"src/fab_sideboard_companion/domain/icon_art/" = ["tests/ui/test_icons.py"]
+# The icon art is data of `domain/icons.py`.
+"src/fab_sideboard_companion/domain/icon_art/" = ["tests/domain/test_icons.py"]
 ".claude/settings.json" = ["tests/test_workflow_files.py"]
-# The façade guards read both UIs and the scripts as source.
-"src/fab_sideboard_companion/ui/" = ["tests/services/test_services_facade.py"]
+# The façade guards read the API and the scripts as source.
 "scripts/" = ["tests/services/test_services_facade.py"]
 "src/fab_sideboard_companion/api/" = ["tests/services/test_services_facade.py", "tests/api/test_web_client.py"]
 ".claude/workflow.md" = ["tests/test_workflow_files.py"]
 ".claude/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
-# The fixture plugin `tests/conftest.py` registers (no import names it): every test of the three folders that use it
+# The fixture plugin `tests/conftest.py` registers (no import names it): every test of the folders that use it
 # (`app_argv` is autouse there).
 "tests/services/library_helpers.py" = [
     "tests/api/test_app.py",
@@ -74,6 +73,8 @@ command = ["npm", "--prefix", "web", "run", "check"]
     "tests/api/test_schemas.py",
     "tests/api/test_web.py",
     "tests/api/test_web_client.py",
+    "tests/browser/test_gate.py",
+    "tests/browser/test_import_to_pdf.py",
     "tests/services/test_core.py",
     "tests/services/test_decks.py",
     "tests/services/test_drafts.py",
@@ -82,7 +83,6 @@ command = ["npm", "--prefix", "web", "run", "check"]
     "tests/services/test_matchups.py",
     "tests/services/test_matchups_variants.py",
     "tests/services/test_new_cards.py",
-    "tests/services/test_options.py",
     "tests/services/test_pdf_export.py",
     "tests/services/test_review_db.py",
     "tests/services/test_review_flow.py",
@@ -100,29 +100,6 @@ command = ["npm", "--prefix", "web", "run", "check"]
     "tests/services/views/test_rule_views.py",
     "tests/services/views/test_suggestion_views.py",
     "tests/services/views/test_tag_views.py",
-    "tests/ui/test_app.py",
-    "tests/ui/test_icons.py",
-    "tests/ui/test_markup.py",
-    "tests/ui/test_screens_card_update.py",
-    "tests/ui/test_screens_change_review.py",
-    "tests/ui/test_screens_choice.py",
-    "tests/ui/test_screens_deck.py",
-    "tests/ui/test_screens_deck_edit.py",
-    "tests/ui/test_screens_importing.py",
-    "tests/ui/test_screens_loadout.py",
-    "tests/ui/test_screens_matchup.py",
-    "tests/ui/test_screens_matchups.py",
-    "tests/ui/test_screens_new_cards.py",
-    "tests/ui/test_screens_nicknames.py",
-    "tests/ui/test_screens_pdf_export.py",
-    "tests/ui/test_screens_review.py",
-    "tests/ui/test_screens_rules.py",
-    "tests/ui/test_screens_sidebar.py",
-    "tests/ui/test_screens_split_editor.py",
-    "tests/ui/test_screens_suggestions.py",
-    "tests/ui/test_screens_tags.py",
-    "tests/ui/test_screens_targets.py",
-    "tests/ui/test_screens_variants.py",
 ]
 # Tests that use these modules only through a helper module.
 "src/fab_sideboard_companion/domain/decklist.py" = ["tests/changes/test_review.py", "tests/store/test_plans.py"]
@@ -139,29 +116,6 @@ command = ["npm", "--prefix", "web", "run", "check"]
     "tests/importers/test_fabrary_name_images.py",
     "tests/importers/test_fabrary_pdf.py",
     "tests/importers/test_fabrary_pdf_package.py",
-]
-# `ui/app.py` is named only after `test_app*.py`; its screens' AppTests run it too.
-"src/fab_sideboard_companion/ui/app.py" = [
-    "tests/ui/test_screens_card_update.py",
-    "tests/ui/test_screens_change_review.py",
-    "tests/ui/test_screens_choice.py",
-    "tests/ui/test_screens_deck.py",
-    "tests/ui/test_screens_deck_edit.py",
-    "tests/ui/test_screens_importing.py",
-    "tests/ui/test_screens_loadout.py",
-    "tests/ui/test_screens_matchup.py",
-    "tests/ui/test_screens_matchups.py",
-    "tests/ui/test_screens_new_cards.py",
-    "tests/ui/test_screens_nicknames.py",
-    "tests/ui/test_screens_pdf_export.py",
-    "tests/ui/test_screens_review.py",
-    "tests/ui/test_screens_rules.py",
-    "tests/ui/test_screens_sidebar.py",
-    "tests/ui/test_screens_split_editor.py",
-    "tests/ui/test_screens_suggestions.py",
-    "tests/ui/test_screens_tags.py",
-    "tests/ui/test_screens_targets.py",
-    "tests/ui/test_screens_variants.py",
 ]
 
 [visible]

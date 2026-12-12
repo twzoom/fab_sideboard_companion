@@ -30,8 +30,8 @@ one commit.
 ## Agent check
 
 Due paths (`[visible] paths` of `workflow.toml`): `web/src/`, the package's `services/` (view texts) and `pdf/`,
-`domain/icons.py` and `domain/icon_art/`. The app is the web app; Streamlit is frozen. A change to what is printed is
-a visible change.
+`domain/icons.py` and `domain/icon_art/`. The app is the web app. A change to what is printed is a visible
+change.
 
 - App: the step file (format: `docs/ui_check.md`) fills the app's test database with `import_fixture`, then the
   matchups, rules or tags the screen needs. `pr-flow check` starts the app on a fresh test database. The review app
@@ -40,10 +40,11 @@ a visible change.
   it and never read what it shows.
 - PDF: `uv --directory <worktree> run --extra pdf python scripts/render_sample_pdfs.py --out <scratchpad dir>`, then
   Read the PDFs. The sample has default settings only: for a change that shows only with other settings (page size,
-  columns, field toggles, needs-attention), start the Streamlit app (it has the export) by hand on a test database
-  (`uv --directory <worktree> run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db`,
-  never `pr-flow review`), fill it like the App check, export with them and read that PDF; stop the app afterwards. For
-  `checked`, the sha is the worktree HEAD the PDF was rendered at.
+  columns, field toggles, needs-attention), start the web app by hand on a test database
+  (`uv --directory <worktree> run --extra api python scripts/web.py run --test-db`, never `pr-flow review`), fill it
+  like the App check, set them on its Print screen (they save at once), save the deck's PDF from
+  `GET /api/decks/<id>/pdf` and read it; stop the app afterwards. For `checked`, the sha is the worktree HEAD the PDF
+  was rendered at.
 - Browser not installed: relabel the issue (`pr-flow relabel <n>`) and report
   `uv run python scripts/ui_screenshots.py install`; don't download it yourself.
 

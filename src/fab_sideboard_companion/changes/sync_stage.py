@@ -7,7 +7,7 @@ review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
 ``pick_target`` is in ``sync_target``, ``confirm_sync`` in ``sync_confirm``.
 A sync never changes a deck's hero (see ``sync_target``).
 
-Everything kept across UI reruns is plain immutable data holding deck ids,
+Everything kept across requests is plain immutable data holding deck ids,
 never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and the staged types.
 ``stage_sync`` saves nothing.
 

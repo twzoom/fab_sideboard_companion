@@ -1,8 +1,8 @@
-"""What keeps the app from starting, as data (no Streamlit).
+"""What keeps the app from starting, as data.
 
-The steps of the Streamlit entry point (``ui/app.py``: test database, database
-upgrade, card data, moving the decks to it) for a front end that reports a
-problem instead of stopping. Streamlit keeps its own copy.
+The steps of the app's start (test database, database upgrade, card data,
+moving the decks to it) for a front end that reports a problem instead of
+stopping.
 
 Traps:
 
@@ -10,7 +10,7 @@ Traps:
   ``upgrade_database`` first makes a backup and none is pruned after a
   failure, so retrying on each request would fill the folder. Its hint says
   to start the app again.
-- The card data steps run on every call (as on every Streamlit run: no-ops
+- The card data steps run on every call (no-ops
   when nothing differs), so fetching the card data clears their problem
   without a restart.
 - The public names of ``core`` are called as ``core.name(...)``: tests patch them

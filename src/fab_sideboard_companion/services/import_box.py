@@ -1,4 +1,4 @@
-"""What the Import Deck page's box holds (no Streamlit).
+"""What the Import Deck page's box holds.
 
 The drop box component sends what was dropped, picked or pasted as untrusted
 plain data (``received``). The box keeps one item per kind, told apart by

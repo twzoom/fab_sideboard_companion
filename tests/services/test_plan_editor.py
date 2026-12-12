@@ -28,6 +28,8 @@ from tests.services.services_helpers import (
     _banned,
     _sage_deck,
     _tab,
+    create_matchup,
+    hero_rules,
     pk,
 )
 
@@ -65,8 +67,8 @@ def _unclear(library: services.core.Library, deck_id: int) -> PlanKey:
 def test_set_plan_copies_edits_the_plan_only(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
     services.set_plan_copies(clean_deck, pk(BRAVO_NAME), FILLERS[0], 1)
     assert _copies(clean_deck, pk(BRAVO_NAME), FILLERS[0]) == 1
     assert _copies(clean_deck, pk(DORI_NAME), FILLERS[0]) == 3
@@ -77,11 +79,11 @@ def test_set_plan_copies_edits_the_plan_only(
 def test_set_plan_copies_refusal_writes_nothing(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     with pytest.raises(PlanEditError, match="only"):
         services.set_plan_copies(clean_deck, pk(BRAVO_NAME), FILLERS[0], 9)
     assert _copies(clean_deck, pk(BRAVO_NAME), FILLERS[0]) == 3
-    assert services.matchup_rules(clean_deck, pk(BRAVO_NAME)).hero_rules == ()
+    assert hero_rules(clean_deck, pk(BRAVO_NAME)) == []
 
 
 def test_set_plan_copies_missing_plan_is_not_found(
@@ -94,7 +96,7 @@ def test_set_plan_copies_missing_plan_is_not_found(
 def test_set_plan_equipment(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     services.set_plan_equipment(clean_deck, pk(BRAVO_NAME), LOADOUT_HEAD, SPARE_HEAD)
     worn = {slot.worn for slot in _editor(clean_deck, pk(BRAVO_NAME)).equipment}
     assert SPARE_HEAD in worn
@@ -108,7 +110,7 @@ def test_set_plan_equipment_refusal_and_missing_plan(
         services.set_plan_equipment(
             clean_deck, pk(BRAVO_NAME), LOADOUT_HEAD, SPARE_HEAD
         )
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     with pytest.raises(PlanEditError, match="same slot"):
         services.set_plan_equipment(
             clean_deck, pk(BRAVO_NAME), LOADOUT_HEAD, LOADOUT_CHEST
@@ -123,8 +125,8 @@ def test_archive_suggested_archives_every_plan_and_leaves_no_notice(
     clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, DORI_NAME)
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     _banned(monkeypatch, clean_library, DORI_NAME, Format.CC)
     (offer,) = _tab(clean_deck).archive_suggestions
     assert (offer.hero, offer.plans) == (DORI_NAME, 1)
@@ -139,7 +141,7 @@ def test_archive_suggested_archives_every_plan_and_leaves_no_notice(
 def test_archive_suggested_refuses_a_hero_not_suggested(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     with pytest.raises(NotSuggestedError):
         services.archive_suggested(clean_deck, [BRAVO_NAME])
     assert [row.plan for row in _tab(clean_deck).rows] == [pk(BRAVO_NAME)]
@@ -181,7 +183,7 @@ def test_assign_hero_refuses_a_non_hero(
 def test_assign_hero_refuses_a_hero_with_a_plain_plan(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     unclear = _unclear(clean_library, clean_deck)
     with pytest.raises(AssignError):
         services.assign_hero(clean_deck, unclear, BRAVO_NAME)
@@ -190,7 +192,7 @@ def test_assign_hero_refuses_a_hero_with_a_plain_plan(
 def test_heroes_to_pick_are_the_heroes_without_a_matchup(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     unclear = _unclear(clean_library, clean_deck)
     page = services.matchup_page(clean_deck, unclear)
     assert page is not None
@@ -209,7 +211,7 @@ def test_heroes_to_pick_are_the_heroes_without_a_matchup(
 def test_editor_counts_and_order(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     plan = pk(BRAVO_NAME)
     services.set_plan_copies(clean_deck, plan, FILLERS[5], 1)
     editor = _editor(clean_deck, plan)
@@ -226,7 +228,7 @@ def test_editor_core_card_may_not_go_below_main(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
     services.set_core(clean_deck, FILLERS[0], locked=True)
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     (line,) = (
         x for x in _editor(clean_deck, pk(BRAVO_NAME)).main if x.key == FILLERS[0]
     )
@@ -236,7 +238,7 @@ def test_editor_core_card_may_not_go_below_main(
 def test_editor_equipment_options_are_accepted(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     plan = pk(BRAVO_NAME)
     slots = {slot.worn: slot for slot in _editor(clean_deck, plan).equipment}
     assert SPARE_HEAD in slots[LOADOUT_HEAD].options
@@ -249,7 +251,7 @@ def test_editor_equipment_options_are_accepted(
 
 
 def test_deck_target_cc(clean_library: services.core.Library, clean_deck: int) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     assert _tab(clean_deck).deck_target == 60
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
@@ -258,7 +260,7 @@ def test_deck_target_cc(clean_library: services.core.Library, clean_deck: int) -
 
 def test_deck_target_sage(sage_library: services.core.Library) -> None:
     deck_id = _sage_deck(sage_library)
-    services.create_matchup(deck_id, KANO_NAME)
+    create_matchup(deck_id, KANO_NAME)
     assert _tab(deck_id).deck_target == 40
     page = services.matchup_page(deck_id, pk(KANO_NAME))
     assert page is not None

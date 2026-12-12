@@ -1,17 +1,12 @@
 """Services: general rules."""
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import PlanKind
 from fab_sideboard_companion.domain.rules import Rule, new_rule_id
-from fab_sideboard_companion.domain.targets import parse_target, targeted_tags
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
-from fab_sideboard_companion.store.resolution import (
-    current_tags,
-)
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -23,42 +18,12 @@ if TYPE_CHECKING:
 # --- General rules ------------------------------------------------------------
 
 
-class DeleteImpact(NamedTuple):
-    """What deleting a rule takes along."""
-
-    matchups: tuple[str, ...]
-    """Heroes of the matchups where the rule is switched off."""
-    pairs: int
-    """Acknowledged stacking pairs that name the rule."""
-    on_in: tuple[PlanKey, ...] | None = None
-    """A hero rule of a hero with variants: the plans that have it on."""
-    opponent: str = "the hero"
-    """What the delete dialog calls the rule's opponent."""
-
-
 def _deck_rule(session: Session, deck: Deck, rule_id: str) -> Rule:
     for rule in plans.list_rules(session, deck):
         if rule.id == rule_id:
             return rule
     msg = f"The deck has no rule {rule_id!r}"
     raise plans.RuleNotFoundError(msg)
-
-
-def rules_tab(deck_id: int) -> list[rule_views.RuleRowView]:
-    """Return the deck's general rules as list rows (in rule order).
-
-    Raises:
-        DeckNotFoundError: no deck has ``deck_id``.
-
-    """
-    cards = _cards()
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        tags = plans.load_tags(session, deck)
-        rules = plans.list_rules(session, deck)
-        matchup_heroes = {m.hero for m in plans.list_matchups(session, deck)}
-        heroes = cards.heroes(deck.format)
-    return rule_views.rule_rows(rules, tags, heroes, matchup_heroes)
 
 
 def matched_heroes(deck_id: int, draft: rule_views.RuleDraft) -> tuple[str, ...]:
@@ -76,21 +41,6 @@ def matched_heroes(deck_id: int, draft: rule_views.RuleDraft) -> tuple[str, ...]
     return rule_views.matched_heroes(draft, tags, heroes)
 
 
-def matched_targets(deck_id: int, draft: rule_views.RuleDraft) -> str:
-    """Return the " · N class/tag matchup(s)" the draft's condition names, or "".
-
-    Raises:
-        DeckNotFoundError: no deck has ``deck_id``.
-
-    """
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        opponents = {m.hero for m in plans.list_matchups(session, deck)}
-    return rule_views.target_count_text(
-        draft.opponent_tags, draft.classes_talents, opponents, draft.heroes
-    )
-
-
 def get_rule(deck_id: int, rule_id: str) -> Rule:
     """Return a rule of the deck.
 
@@ -101,28 +51,6 @@ def get_rule(deck_id: int, rule_id: str) -> Rule:
     """
     with _session() as session:
         return _deck_rule(session, repo.get_deck(session, deck_id), rule_id)
-
-
-def editor_options(deck_id: int, rule_id: str | None) -> rule_views.EditorOptions:
-    """Return the editor's choice lists from the deck's saved version.
-
-    ``rule_id`` is the rule being edited (its cards and tags stay selectable).
-
-    Raises:
-        RuleNotFoundError: the deck has no such rule.
-        DeckNotFoundError, DeckListError, UnknownCardError: as ``tags_view``.
-
-    """
-    cards = _cards()
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        decklist = repo.load_latest(session, deck, cards).decklist
-        tags = current_tags(session, deck, decklist, cards)
-        rule = None if rule_id is None else _deck_rule(session, deck, rule_id)
-        targeted = targeted_tags(
-            m.hero.name for m in plans.list_matchups(session, deck)
-        )
-    return rule_views.editor_options(decklist, cards, tags, rule, targeted)
 
 
 def save_rule(
@@ -204,33 +132,6 @@ def move_rule(
         ids[index], ids[target] = ids[target], ids[index]
         plans.reorder_rules(session, deck, ids)
         session.commit()
-
-
-def rule_delete_impact(deck_id: int, rule_id: str) -> DeleteImpact:
-    """Return what deleting ``rule_id`` removes besides the rule itself.
-
-    Raises:
-        RuleNotFoundError: the deck has no such rule.
-        DeckNotFoundError: no deck has ``deck_id``.
-
-    """
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        rule = _deck_rule(session, deck, rule_id)
-        matchups = plans.list_matchups(session, deck)
-        off = [m.hero.name for m in matchups if rule_id in m.disabled_rule_ids]
-        pairs = [
-            p
-            for p in plans.load_pair_acks(session, deck)
-            if rule_id in {p.first, p.second}
-        ]
-    siblings = [m for m in matchups if m.hero == rule.hero]
-    on_in = None
-    if len(siblings) > 1 or any(m.kind is not PlanKind.PLAIN for m in siblings):
-        on_in = tuple(m.key for m in siblings if m.is_enabled(rule))
-    target = None if rule.hero is None else parse_target(rule.hero.name)
-    opponent = "the hero" if target is None else "this target"
-    return DeleteImpact(tuple(off), len(pairs), on_in, opponent)
 
 
 def delete_rule(deck_id: int, rule_id: str) -> None:

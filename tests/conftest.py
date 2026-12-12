@@ -25,7 +25,7 @@ from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
 from tests.factories import hero_texts_of, no_card_data
 
-# The services' fixtures, shared by the services and the Streamlit UI tests.
+# The services' fixtures, shared by the services, API and browser tests.
 pytest_plugins = ["tests.services.library_helpers"]
 
 if TYPE_CHECKING:

@@ -9,7 +9,6 @@ from fab_sideboard_companion.changes import (
     matchup_inbox,
     review,
     sync_stage,
-    sync_target,
     unsided,
 )
 from fab_sideboard_companion.changes.sync_stage import ExportFacts
@@ -19,9 +18,7 @@ from fab_sideboard_companion.importers import ImportFailedError, InputKind
 from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
 from fab_sideboard_companion.services import core, import_box
 from fab_sideboard_companion.services.core import _cards, _session
-from fab_sideboard_companion.services.decks import option_label
 from fab_sideboard_companion.services.import_box import too_big
-from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
     MatchupState,
@@ -36,7 +33,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.changes.loadout_pick import DefaultPick
     from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
     from fab_sideboard_companion.changes.sync_target import (
-        DeckChoice,
         SyncTarget,
     )
     from fab_sideboard_companion.domain.cards import CardKey
@@ -49,7 +45,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.services.import_box import ImportItem
     from fab_sideboard_companion.services.views.models import (
         DroppedFile,
-        ParsedSummary,
     )
 
 
@@ -89,30 +84,6 @@ def parse_items(items: Sequence[ImportItem]) -> ParsedExports:
     )
     return parse_export_inputs(
         _cards(), *(item.data for item in items), pdf_file_name=pdf_file_name
-    )
-
-
-def parsed_summary(parsed: ParsedExports) -> ParsedSummary:
-    """Return what the exports say (sources, name, hero, format, link)."""
-    return deck_views.parsed_summary(parsed, _cards())
-
-
-def pick_target(
-    parsed: ParsedExports, open_deck_id: int | None
-) -> SyncTarget | DeckChoice:
-    """Return where the export goes, or the user's choice (``pick_target``)."""
-    with _session() as session:
-        return sync_target.pick_target(session, parsed, open_deck_id)
-
-
-def copy_sources(parsed: ParsedExports) -> tuple[tuple[int, str], ...]:
-    """Return ``(deck id, label)`` of the decks a new deck can copy its plan from."""
-    with _session() as session:
-        options = sync_target.copy_sources(session, parsed)
-    return tuple(
-        (option.target.deck_id, option_label(option))
-        for option in options
-        if option.target.deck_id is not None
     )
 
 
@@ -288,7 +259,7 @@ def deck_format(deck_id: int) -> Format:
         return repo.get_deck(session, deck_id).format
 
 
-# --- Import of a new deck (the new app) -----------------------------------------------
+# --- Import of a new deck -----------------------------------------------
 
 
 def import_new_deck(

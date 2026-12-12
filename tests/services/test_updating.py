@@ -12,7 +12,8 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.services import updating
-from tests.services.services_helpers import import_new
+from fab_sideboard_companion.services.review_flow import with_side_edits
+from tests.services.services_helpers import create_matchup, import_new
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -101,7 +102,7 @@ def test_confirm_pending_and_stage_refused_while_pending(
     deck_id = _deck(text_export)
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    services.create_matchup(deck_id, tab.not_started[0].hero)
+    create_matchup(deck_id, tab.not_started[0].hero)
     draft = services.update_stage(deck_id, _entry(_fewer_sinks(text_export)))
     done = services.update_confirm(draft)
     assert done.confirmed.pending
@@ -113,7 +114,7 @@ def _with_split(
     draft: services.UpdateDraft, mode: PdfSplitMode, other_side: int
 ) -> services.UpdateDraft:
     """Return ``draft`` as a PDF update whose other split moves Sink Below aside."""
-    other = services.with_side_edits(draft.staged.decklist, {SINK: other_side})
+    other = with_side_edits(draft.staged.decklist, {SINK: other_side})
     staged = replace(
         draft.staged,
         split_mode=mode,

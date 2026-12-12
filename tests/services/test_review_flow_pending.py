@@ -28,6 +28,7 @@ from fab_sideboard_companion.store import plans, repo
 from tests.factories import cut
 from tests.services.services_helpers import (
     SWAP,
+    create_matchup,
     hold_matchups,
     matchup_names,
     moved,
@@ -166,7 +167,7 @@ def broken_deck(
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     hero = tab.not_started[0].hero
-    services.create_matchup(deck_id, hero)
+    create_matchup(deck_id, hero)
     rule = Rule(
         id=RULE_ID,
         name="Cut Blood",
@@ -256,7 +257,7 @@ def test_preserving_a_move_keeps_the_matchup_result(
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     hero = tab.not_started[0].hero
-    services.create_matchup(deck_id, hero)
+    create_matchup(deck_id, hero)
 
     def printed() -> object:
         page = services.matchup_page(deck_id, pk(hero))
@@ -319,7 +320,7 @@ def test_a_pending_infer_sync_holds_the_pdfs_matchups(
     deck_id = created.deck_id
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    services.create_matchup(deck_id, tab.not_started[0].hero)
+    create_matchup(deck_id, tab.not_started[0].hero)
     staged = services.stage_sync(
         services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
     )

@@ -10,3 +10,6 @@ data/ocr/** -text
 tests/**/__snapshots__/** text eol=lf
 # The web app: Biome wants LF on every OS.
 web/** text=auto eol=lf
+# The browser test's mini card set: real CSV rows, kept byte for byte like the sample.
+tests/fixtures/browser_cards.csv -text
+tests/fixtures/browser_legality.json -text

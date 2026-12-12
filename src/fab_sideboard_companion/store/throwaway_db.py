@@ -1,14 +1,12 @@
 """The throwaway database of the app's ``--test-db`` mode.
 
 Owner decisions: with ``--test-db`` the app runs on a new, empty
-database file in its own temp folder, made ONCE per process (every rerun and
+database file in its own temp folder, made ONCE per process (every request and
 browser tab shares it), deleted when the process exits; leftover folders of
 killed runs are cleaned up safely when the next one starts.
 
-**Once per process, whatever gets re-imported.** Streamlit's source watcher
-evicts changed app modules from ``sys.modules`` (every watched module, and all
-``fab_sideboard_companion.*`` children when the package is on ``PYTHONPATH``),
-so module state would be reset by a re-import. The state therefore lives in a plain
+**Once per process, whatever gets re-imported.** A module evicted from
+``sys.modules`` and imported again would reset its state. The state therefore lives in a plain
 ``SimpleNamespace`` stored on the ``sys`` module (``STATE_NAME``): ``sys`` is
 never re-imported, and only stdlib types are kept there, so a re-imported copy
 of this module finds and uses the same state.

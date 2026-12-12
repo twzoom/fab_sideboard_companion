@@ -1,4 +1,4 @@
-"""The "Hero nicknames" page's data. Pure: no Streamlit."""
+"""The "Hero nicknames" page's data. Pure."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING

@@ -17,8 +17,6 @@ ALLOWED: dict[str, frozenset[str]] = {
     "changes": LIBRARY | {"store"},
     "pdf": LIBRARY,
     "services": LIBRARY | {"store", "changes", "pdf"},
-    # The two front ends: neither imports the other.
-    "ui": LIBRARY | {"store", "changes", "pdf", "services"},
     "api": LIBRARY | {"store", "changes", "pdf", "services"},
 }
 
@@ -96,23 +94,23 @@ def test_layering_catches_forbidden_import(tmp_path: Path) -> None:
                 "if TYPE_CHECKING:\n"
                 "    from fab_sideboard_companion.store import repo\n"
             ),
-            "pdf/y.py": "def f():\n    from ..ui import app\n",
+            "pdf/y.py": "def f():\n    from ..api import app\n",
             "store/z.py": "import fab_sideboard_companion.changes\n",
-            "cards/a.py": "from fab_sideboard_companion import ui\n",
-            "formats/b.py": "import fab_sideboard_companion.ui.app\n",
-            "domain/c.py": "from .. import ui\n",
-            "ui/app.py": "from fab_sideboard_companion.store import repo\n",
+            "cards/a.py": "from fab_sideboard_companion import api\n",
+            "formats/b.py": "import fab_sideboard_companion.api.app\n",
+            "domain/c.py": "from .. import api\n",
+            "api/app.py": "from fab_sideboard_companion.store import repo\n",
             "changes/w.py": "from ..store import repo\n",
         },
     )
 
     assert sorted(forbidden_imports(tmp_path)) == [
-        "cards/a.py:1: cards imports ui",
-        "domain/c.py:1: domain imports ui",
+        "cards/a.py:1: cards imports api",
+        "domain/c.py:1: domain imports api",
         "engine/__init__.py:2: engine imports store",
         "engine/x.py:4: engine imports store",
-        "formats/b.py:1: formats imports ui",
-        "pdf/y.py:2: pdf imports ui",
+        "formats/b.py:1: formats imports api",
+        "pdf/y.py:2: pdf imports api",
         "store/z.py:1: store imports changes",
     ]
 
@@ -123,37 +121,36 @@ def test_unknown_subpackage_fails(tmp_path: Path) -> None:
     assert forbidden_imports(tmp_path) == ["extra: subpackage not in the layer table"]
 
 
-def streamlit_imports(root: Path) -> list[str]:
-    """List every module outside ``ui`` of the package in `root` that imports Streamlit."""
+STREAMLIT_PLACES = (
+    "src",
+    "tests",
+    "scripts",
+    "docs",
+    "web/src",
+    ".github",
+    ".claude/workflow.md",
+    ".claude/workflow.toml",
+    "CLAUDE.md",
+    "pyproject.toml",
+    "uv.lock",
+    "justfile",
+    ".gitignore",
+)
+"""Where the removed Streamlit app must not come back."""
+
+
+def test_no_streamlit_left() -> None:
+    root = SOURCE.parents[1]
     found: list[str] = []
-    for path in sorted(root.rglob("*.py")):
-        parts = path.relative_to(root).parts
-        if parts[0] == "ui":
-            continue
-        tree = ast.parse(path.read_bytes(), filename=str(path))
+    for place in STREAMLIT_PLACES:
+        folder = root / place
+        files = [folder] if folder.is_file() else sorted(folder.rglob("*"))
         found.extend(
-            f"{'/'.join(parts)}:{line}"
-            for line, name in imported_names(tree, [PACKAGE, *parts[:-1]])
-            if name.partition(".")[0] == "streamlit"
+            path.relative_to(root).as_posix()
+            for path in files
+            if path.is_file()
+            and path != Path(__file__).resolve()
+            and "__pycache__" not in path.parts
+            and b"streamlit" in path.read_bytes().lower()
         )
-    return found
-
-
-def test_only_ui_imports_streamlit() -> None:
-    assert streamlit_imports(SOURCE) == []
-
-
-def test_streamlit_guard_catches_an_import(tmp_path: Path) -> None:
-    write_modules(
-        tmp_path,
-        {
-            "services/core.py": "import streamlit as st\n",
-            "services/views/v.py": "def f():\n    from streamlit import cache_resource\n",
-            "ui/app.py": "import streamlit as st\n",
-        },
-    )
-
-    assert streamlit_imports(tmp_path) == [
-        "services/core.py:1",
-        "services/views/v.py:2",
-    ]
+    assert found == []

@@ -11,11 +11,10 @@ saves screenshots to a folder outside the repository:
 ``uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out DIR``
 (``--url http://localhost:PORT`` instead of ``--issue``). The file is
 ``{"steps": [...]}``. Each step's ``do`` is ``goto``, ``click``, ``fill``,
-``upload`` (a fixture of ``tests/fixtures/fabrary/``), ``wait_for``,
-``screenshot`` or ``import_fixture``, which creates a deck in the empty test
-database through the app, from fixtures. The widget steps name their widget by
-``button``, ``tab``, ``label``, ``text``, ``key`` or ``key_prefix``. The step
-file is described in ``docs/ui_check.md``.
+``wait_for``, ``screenshot`` or ``import_fixture``, which creates a deck in the
+empty test database from fixtures. The widget steps name their widget by
+``button``, ``tab``, ``label`` or ``text``. The step file is described in
+``docs/ui_check.md``.
 """
 
 import argparse
@@ -52,8 +51,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 FIXTURES_SUBDIR = Path("tests", "fixtures", "fabrary")
 
 TEST_DB_BANNER = "Test database: emptied every time the app starts."
-"""The app's own text (``ui/screens/startup.py``); a test keeps them equal."""
-NOT_A_TEST_APP_REASON = "not an app on a test database (use pr-flow check <n>, or start it with `-- --test-db`)"
+"""The app's own text (``web/src/frame/DatabaseBanner.tsx``); a test keeps them equal."""
+NOT_A_TEST_APP_REASON = "not an app on a test database (use pr-flow check <n>, or start it with `just run-test-db`)"
 NOT_A_TEST_APP = f"{NOT_A_TEST_APP_REASON}; nothing was done"
 """The refusal of the first load; a later one names its step instead."""
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
@@ -68,52 +67,15 @@ SETTLE_SECONDS = 0.5
 """How long the app must stay idle to count as settled."""
 POLL_MILLISECONDS = 100
 RESIZE_ATTEMPTS = 3
-LOADOUT_ROWS = ("hands", "head", "chest", "arms", "legs", "modular")
-"""The pending groups in the loadout's button keys (``ui/screens/loadout.py``)."""
 WEB_APP = "html[data-busy]"
 """Only the web app marks its page so."""
 STATUS_SCRIPT = "async () => (await fetch('/api/status')).json()"
-NO_IMPORT_BOX = "open the import box first"
-NO_FORMAT = (
-    "the app asks for the new deck's format: give the step a 'format' field with "
-    "the option to pick"
-)
-
-UPLOADER = '[data-testid="stFileUploader"]'
-FILE_NAME = '[data-testid="stFileChipName"]'
-UPLOAD_SPINNER = '[data-testid="stFileChipIconSpinner"]'
-ERROR_ALERT = '[data-testid="stAlertContentError"]'
-DROP_BOX = ".drop-box"
-"""The zone of the Import Deck page's drop box (``ui/screens/drop_box.py``)."""
-DROPDOWN_OPTION = '[role="listbox"] [role="option"]'
-"""The entries of an open selectbox or multiselect (only those scrolled to)."""
-OPTION_SCRIPT = """elements => elements.map(element => [
-    element.dataset.key ?? null,
-    element.innerText.trim(),
-    Number(element.getAttribute('aria-setsize') ?? 0),
-])"""
-SELECT_KEY_PREFIX = "__select"
-"""The multiselect's "Select all" and "Select N matches" entries."""
-NEW_OPTION_KEY = "__creatable__"
-"""The "Add: ..." entry of a widget that accepts new input."""
-OPEN_MILLISECONDS = 1000
-"""How long typing may take to open a dropdown before the arrow key is tried."""
-SHOWN_MATCHES = 5
 CHOICE_LABEL = "xpath=self::input[@type='checkbox' or @type='radio']/ancestor::label[1]"
-BUSY_SCRIPT = """() => {
-    const app = document.querySelector('[data-testid="stApp"]');
-    // The web app marks itself (web/src/frame/Busy.tsx).
-    if (!app) return document.documentElement.dataset.busy !== 'false';
-    const busy = ['initial', 'running', 'rerunRequested', 'stopRequested'];
-    return busy.includes(app.getAttribute('data-test-script-state'));
-}"""
-FIELD_SCRIPT = """element => [
-    element.tagName,
-    !!element.closest('[data-testid="stForm"]'),
-    element.getAttribute('role') === 'combobox',
-]"""
+BUSY_SCRIPT = """() => document.documentElement.dataset.busy !== 'false'"""
+"""The web app marks itself while it works (``web/src/frame/Busy.tsx``)."""
+FIELD_SCRIPT = """element => [element.tagName, !!element.closest('form')]"""
 HIDDEN_HEIGHT_SCRIPT = """() => {
-    const areas = document.querySelectorAll('[data-testid="stMain"], [data-scroll]');
+    const areas = document.querySelectorAll('[data-scroll]');
     const hidden = [...areas].map(area => area.scrollHeight - area.clientHeight);
     return Math.max(0, ...hidden);
 }"""
@@ -137,16 +99,13 @@ class RunError(Exception):
 
 # Step files
 
-type TargetKind = Literal["button", "tab", "label", "text", "key", "key_prefix"]
-type Action = Literal["click", "fill", "upload", "show"]
+type TargetKind = Literal["button", "tab", "label", "text"]
 
 TARGET_KINDS: tuple[TargetKind, ...] = (
     "button",
     "tab",
     "label",
     "text",
-    "key",
-    "key_prefix",
 )
 EXACT_KINDS = ("button", "tab", "text")
 
@@ -165,8 +124,6 @@ class Target:
 
 
 BANNER_TARGET = Target("text", TEST_DB_BANNER, exact=False)
-PICK_NEEDED = Target("text", "need the pick", exact=False)
-"""The saved deck's warning while its default loadout needs a pick."""
 
 
 class _Step(BaseModel):
@@ -180,8 +137,6 @@ class _TargetStep(_Step):
     tab: str | None = Field(default=None, min_length=1)
     label: str | None = Field(default=None, min_length=1)
     text: str | None = Field(default=None, min_length=1)
-    key: str | None = Field(default=None, min_length=1)
-    key_prefix: str | None = Field(default=None, min_length=1)
     exact: bool | None = None
 
     def targets(self) -> list[Target]:
@@ -217,7 +172,7 @@ class _TargetStep(_Step):
 
 
 class GotoStep(_Step):
-    """Load a page of the app: a new Streamlit session."""
+    """Load a page of the app: a new page load."""
 
     do: Literal["goto"]
     path: str = "/"
@@ -245,13 +200,6 @@ class FillStep(_TargetStep):
     value: str
 
 
-class UploadStep(_TargetStep):
-    """Give a file uploader one of the redacted fixtures."""
-
-    do: Literal["upload"]
-    fixture: str = Field(min_length=1)
-
-
 class WaitForStep(_TargetStep):
     """Wait until the target is visible."""
 
@@ -271,15 +219,15 @@ class ScreenshotStep(_TargetStep):
 
 
 class ImportFixtureStep(_Step):
-    """Create a deck from redacted fixtures, through the app's import box."""
+    """Create a deck from redacted fixtures, in the app's test database."""
 
     do: Literal["import_fixture"]
     text: str | None = Field(default=None, min_length=1)
-    """The card list txt fixture given to the drop box."""
+    """The card list txt fixture to import."""
     pdf: str | None = Field(default=None, min_length=1)
-    """The registration pdf fixture given to the drop box."""
+    """The registration pdf fixture to import."""
     format: str | None = Field(default=None, min_length=1)
-    """The option to pick when the app asks for the new deck's format."""
+    """The format (``CC``, ``SAGE`` or ``LL``), where the exports state none."""
 
     def fixtures(self) -> list[str]:
         """Return the fixtures the step names."""
@@ -294,13 +242,7 @@ class ImportFixtureStep(_Step):
 
 
 type Step = (
-    GotoStep
-    | ClickStep
-    | FillStep
-    | UploadStep
-    | WaitForStep
-    | ScreenshotStep
-    | ImportFixtureStep
+    GotoStep | ClickStep | FillStep | WaitForStep | ScreenshotStep | ImportFixtureStep
 )
 
 
@@ -442,91 +384,18 @@ def origin(url: str) -> tuple[str, str | None, int]:
 
 
 @dataclass(frozen=True)
-class Option:
-    """An entry of an open dropdown."""
-
-    key: str | None
-    """``None`` for an entry that is only a message ("No results")."""
-    text: str
-    total: int = 0
-    """How many entries the list holds, also those not shown; 0 if unsaid."""
-
-
-def choose_option(value: str, options: Sequence[Option]) -> int:
-    """Return the index of the entry to pick for ``value``.
-
-    That is the option whose text is ``value``. Else, in a list with an entry
-    adding ``value`` as new input, the option equal to it ignoring case, or that
-    entry; in any other list, the only option containing it (ignoring case).
-    Never the entry selecting several options. Raise ``DriverError`` when none or
-    several could be meant.
-    """
-    offered = [
-        (index, option)
-        for index, option in enumerate(options)
-        if option.key is not None
-        and option.key != NEW_OPTION_KEY
-        and not option.key.startswith(SELECT_KEY_PREFIX)
-    ]
-    for index, option in offered:
-        if option.text == value:
-            return index
-    for new_index, new in enumerate(options):
-        if new.key == NEW_OPTION_KEY:  # a part of an option's text may be new
-            wanted = value.casefold()
-            equal = (i for i, option in offered if option.text.casefold() == wanted)
-            return next(equal, new_index)
-    matches = [
-        (index, option)
-        for index, option in offered
-        if value.casefold() in option.text.casefold()
-    ]
-    # A long list is only partly shown: an unseen option may match too.
-    partly = any(option.total > len(options) for option in options)
-    if len(matches) == 1 and not partly:
-        return matches[0][0]
-    if matches or partly:
-        shown = "; ".join(
-            option.text for _, option in (matches or offered)[:SHOWN_MATCHES]
-        )
-        msg = (
-            f"several options match {value!r} and none is exactly it ({shown}); "
-            "give the option's whole text"
-        )
-        raise DriverError(msg)
-    msg = f"no option matches {value!r} (not offered, or already picked)"
-    raise DriverError(msg)
-
-
-@dataclass(frozen=True)
 class LocatorSpec:
-    """How to find a target: the matched element, then a control inside it."""
+    """How to find a target."""
 
-    by: Literal["role", "label", "text", "css"]
+    by: Literal["role", "label", "text"]
     value: str
     role: Literal["button", "tab"] = "button"
     """Only for ``by="role"``."""
     exact: bool = True
-    has_text: str | None = None
-    """For ``css``: only elements holding exactly this text."""
-    inner: str | None = None
-    """The control to act on inside the element; the element if it has none."""
 
 
-INNER_CONTROLS: dict[Action, str] = {
-    "click": "button",
-    "fill": "input, textarea",
-    "upload": 'input[type="file"]',
-}
-
-
-def st_key_class(key: str) -> str:
-    """Return ``key`` as Streamlit writes it in the class ``st-key-...``."""
-    return re.sub(r"[^a-zA-Z0-9_-]", "-", key.strip())
-
-
-def target_locator(target: Target, action: Action) -> LocatorSpec:
-    """Describe how to find ``target`` for ``action``."""
+def target_locator(target: Target) -> LocatorSpec:
+    """Describe how to find ``target``."""
     match target.kind:
         case "button" | "tab":
             return LocatorSpec(
@@ -534,17 +403,8 @@ def target_locator(target: Target, action: Action) -> LocatorSpec:
             )
         case "text":
             return LocatorSpec("text", target.value, exact=target.exact)
-        case "label" if action == "upload":
-            return LocatorSpec(
-                "css", UPLOADER, has_text=target.value, inner=INNER_CONTROLS[action]
-            )
         case "label":
             return LocatorSpec("label", target.value)
-        case "key":
-            css = f".st-key-{st_key_class(target.value)}"
-        case "key_prefix":
-            css = f'[class*="st-key-{st_key_class(target.value)}"]'
-    return LocatorSpec("css", css, inner=INNER_CONTROLS.get(action))
 
 
 class Driver(Protocol):
@@ -562,32 +422,12 @@ class Driver(Protocol):
         """Type ``value`` and commit it."""
         ...
 
-    def upload(self, target: Target, path: Path) -> None:
-        """Give an uploader or the drop box ``path``; wait until it shows it."""
-        ...
-
     def wait_for(self, target: Target, timeout: float) -> None:
         """Wait until the target is visible."""
         ...
 
-    def is_visible(self, target: Target) -> bool:
-        """Return whether a match is visible now."""
-        ...
-
-    def is_enabled(self, target: Target) -> bool:
-        """Return whether the first visible match is enabled now."""
-        ...
-
-    def count(self, target: Target) -> int:
-        """Return the number of visible matches now."""
-        ...
-
-    def visible_alert_text(self) -> str:
-        """Return the text of the visible error alerts, "" without one."""
-        ...
-
     def web_status(self) -> dict[str, Any] | None:
-        """Return the web app's status; `None` on the Streamlit app."""
+        """Return the web app's status; `None` on a page that is not the web app."""
         ...
 
     def current_url(self) -> str:
@@ -626,9 +466,9 @@ class PlaywrightDriver:
     def _opened(self, popup: Page) -> None:
         self._popups.append(popup)
 
-    def _matches(self, target: Target, action: Action) -> Locator:
-        """Return the visible matches (``st.tabs`` keeps hidden ones around)."""
-        spec = target_locator(target, action)
+    def _matches(self, target: Target) -> Locator:
+        """Return the visible matches."""
+        spec = target_locator(target)
         match spec.by:
             case "role":
                 found = self._page.get_by_role(
@@ -638,25 +478,12 @@ class PlaywrightDriver:
                 found = self._page.get_by_label(spec.value, exact=spec.exact)
             case "text":
                 found = self._page.get_by_text(spec.value, exact=spec.exact)
-            case "css":
-                found = self._page.locator(spec.value)
-                if spec.has_text is not None:
-                    found = found.filter(
-                        has=self._page.get_by_text(spec.has_text, exact=True)
-                    )
         return found.filter(visible=True)
 
-    def _control(self, element: Locator, target: Target, action: Action) -> Locator:
-        inner = target_locator(target, action).inner
-        if inner is None:
-            return element
-        controls = element.locator(inner)
-        return controls.first if controls.count() else element
-
-    def _element(self, target: Target, action: Action, nth: int = 0) -> Locator:
-        element = self._matches(target, action).nth(nth)
+    def _element(self, target: Target, nth: int = 0) -> Locator:
+        element = self._matches(target).nth(nth)
         element.wait_for(state="visible")
-        return self._control(element, target, action)
+        return element
 
     def goto(self, url: str) -> None:
         """Load ``url``."""
@@ -666,9 +493,9 @@ class PlaywrightDriver:
     def click(self, target: Target, nth: int) -> None:
         """Click the ``nth`` visible match."""
         with driver_errors(str(target)):
-            element = self._element(target, "click", nth)
+            element = self._element(target, nth)
             if target.kind == "label":
-                # Streamlit hides a checkbox's or radio's input: click its label.
+                # A checkbox's or radio's input is hidden: click its label.
                 wrapper = element.locator(CHOICE_LABEL)
                 if wrapper.count():
                     element = wrapper
@@ -677,100 +504,23 @@ class PlaywrightDriver:
     def fill(self, target: Target, value: str) -> None:
         """Type ``value`` and commit it, so the app sees it before the next step."""
         with driver_errors(str(target)):
-            field = self._element(target, "fill")
-            tag, in_form, combobox = field.evaluate(FIELD_SCRIPT)
-            if combobox:
-                try:
-                    self._pick(field, value)
-                except DriverError as error:
-                    msg = f"{target}: {error}"
-                    raise DriverError(msg) from error
-                return
+            field = self._element(target)
+            tag, in_form = field.evaluate(FIELD_SCRIPT)
             field.fill(value)
             if tag == "TEXTAREA" or in_form:
                 field.blur()  # (Ctrl+)Enter would also submit a surrounding form
             else:
                 field.press("Enter")
 
-    def _pick(self, field: Locator, value: str) -> None:
-        """Pick the option for ``value`` in the dropdown of ``field``, close it."""
-        options = self._page.locator(DROPDOWN_OPTION)
-        # Typing opens the dropdown only in a field that has the focus already.
-        field.focus()
-        field.fill("")
-        field.fill(value)
-        try:
-            options.first.wait_for(state="attached", timeout=OPEN_MILLISECONDS)
-        except PlaywrightError:
-            field.press("ArrowDown")
-            options.first.wait_for(state="attached")
-        self._page.wait_for_timeout(SETTLE_SECONDS * 1000)  # the list is filtered
-        found = [Option(*entry) for entry in options.evaluate_all(OPTION_SCRIPT)]
-        options.nth(choose_option(value, found)).click()
-        # An open dropdown hides the rest of the page from the next step.
-        field.blur()
-
-    def upload(self, target: Target, path: Path) -> None:
-        """Give an uploader or the drop box ``path``; wait until it shows it."""
-        with driver_errors(str(target)):
-            matched = self._matches(target, "upload").first
-            matched.wait_for(state="visible")
-            if matched.locator(DROP_BOX).count():
-                self._give_box(matched, path)
-                return
-            self._element(target, "upload").set_input_files(path)
-            # A long name is shown shortened; the title holds it whole.
-            titled = self._page.get_by_title(path.name, exact=True)
-            shown = self._page.locator(FILE_NAME).and_(titled)
-            shown.filter(visible=True).first.wait_for(state="visible")
-            self._page.locator(UPLOAD_SPINNER).first.wait_for(state="hidden")
-
-    def _give_box(self, box: Locator, path: Path) -> None:
-        """Give the drop box ``path``; fail with its message if it refuses it.
-
-        The box lists no files itself: the app shows an item named after the
-        file, or an error naming it.
-        """
-        box.locator(INNER_CONTROLS["upload"]).set_input_files(path)
-        item = self._page.get_by_text(path.name, exact=True)
-        refused = self._page.locator(ERROR_ALERT).filter(has_text=path.name)
-        item.or_(refused).filter(visible=True).first.wait_for(state="visible")
-        shown = refused.filter(visible=True)
-        if shown.count():
-            raise DriverError("\n".join(shown.all_inner_texts()))
-
     def wait_for(self, target: Target, timeout: float) -> None:
         """Wait until the target is visible."""
         with driver_errors(str(target)):
-            self._matches(target, "show").first.wait_for(
+            self._matches(target).first.wait_for(
                 state="visible", timeout=timeout * 1000
             )
 
-    def is_visible(self, target: Target) -> bool:
-        """Return whether a match is visible now."""
-        return self.count(target) > 0
-
-    def is_enabled(self, target: Target) -> bool:
-        """Return whether the first visible match is enabled now."""
-        with driver_errors(str(target)):
-            matches = self._matches(target, "click")
-            if not matches.count():
-                return False
-            return self._control(matches.first, target, "click").is_enabled()
-
-    def count(self, target: Target) -> int:
-        """Return the number of visible matches now."""
-        with driver_errors(str(target)):
-            return self._matches(target, "show").count()
-
-    def visible_alert_text(self) -> str:
-        """Return the text of the visible error alerts, "" without one."""
-        with driver_errors():
-            alerts = self._page.locator(ERROR_ALERT).filter(visible=True)
-            return "\n".join(alerts.all_inner_texts())
-
     def web_status(self) -> dict[str, Any] | None:
-        """Return the web app's status; `None` on the Streamlit app."""
+        """Return the web app's status; `None` on a page that is not the web app."""
         with driver_errors():
             if not self._page.locator(WEB_APP).count():
                 return None
@@ -781,7 +531,7 @@ class PlaywrightDriver:
         return (self._popups[-1] if self._popups else self._page).url
 
     def wait_idle(self, timeout: float) -> None:
-        """Wait until the script has not been running for a settle period.
+        """Wait until the app has not been busy for a settle period.
 
         The period matters: right after an action the run may not have started.
         """
@@ -808,12 +558,12 @@ class PlaywrightDriver:
     def screenshot(self, path: Path, target: Target | None) -> None:
         """Save the whole page: the viewport grows to the main area's height.
 
-        Both apps scroll inner containers, so a full-page screenshot alone
+        The app scrolls inner containers, so a full-page screenshot alone
         would stop at the viewport.
         """
         with driver_errors("" if target is None else str(target)):
             if target is not None:
-                self._element(target, "show").scroll_into_view_if_needed()
+                self._element(target).scroll_into_view_if_needed()
             original = self._page.viewport_size or {
                 "width": DEFAULT_WIDTH,
                 "height": VIEWPORT_HEIGHT,
@@ -880,73 +630,6 @@ def _load(driver: Driver, url: str, path: str, timeout: float) -> None:
     _settle(driver, url, timeout)
 
 
-def _alert_failure(driver: Driver, otherwise: str) -> DriverError:
-    """Return the error of an import: the visible alert's text, if there is one."""
-    return DriverError(" ".join(driver.visible_alert_text().split()) or otherwise)
-
-
-def _press(
-    driver: Driver, url: str, timeout: float, target: Target, nth: int = 0
-) -> None:
-    driver.click(target, nth)
-    _settle(driver, url, timeout)
-
-
-def _pick_format(driver: Driver, url: str, timeout: float, option: str | None) -> None:
-    """Pick the new deck's format, when the screen has the dropdown for it."""
-    dropdown = Target("label", "Format")
-    if not driver.is_visible(dropdown):
-        return
-    if option is None:
-        raise DriverError(NO_FORMAT)
-    driver.fill(dropdown, option)
-    _settle(driver, url, timeout)
-
-
-def _take_new_deck(
-    driver: Driver, url: str, timeout: float, option_format: str | None
-) -> None:
-    """On the target choice screen, in any of its shapes, choose a new deck."""
-    for name in ("Create a new deck", "Import as a new deck"):
-        button = Target("button", name)
-        if driver.is_visible(button):
-            _pick_format(driver, url, timeout, option_format)
-            _press(driver, url, timeout, button)
-            return
-    option = Target("text", "Create a new deck")
-    go_on = Target("button", "Continue")
-    if driver.is_visible(option) and driver.is_visible(go_on):
-        _press(driver, url, timeout, option)
-        _pick_format(driver, url, timeout, option_format)
-        _press(driver, url, timeout, go_on)
-
-
-def _resolve_loadout(driver: Driver, url: str, timeout: float) -> None:
-    """Wear a candidate of each pending loadout group; never "Leave empty"."""
-    for row in LOADOUT_ROWS:
-        pending = Target("key", f"leave_empty_{row}")
-        if not driver.is_visible(pending):
-            continue
-        candidates = Target("key_prefix", f"eq__{row}__")
-        for nth in range(driver.count(candidates)):
-            _press(driver, url, timeout, candidates, nth)
-            if not driver.is_visible(pending):
-                break
-        else:
-            raise _alert_failure(driver, f"no candidate of {row} can be worn")
-
-
-def _pick_loadout(driver: Driver, url: str, timeout: float) -> None:
-    """Answer the new deck's open loadout pick on its Deck tab and save."""
-    _resolve_loadout(driver, url, timeout)
-    save = Target("key", "deck_edit_save")
-    if not driver.is_enabled(save):
-        raise _alert_failure(driver, "'Save' is disabled")
-    _press(driver, url, timeout, save)
-    if driver.is_visible(save):
-        raise _alert_failure(driver, "the loadout pick was not saved")
-
-
 def _import_behind_the_app(step: ImportFixtureStep, status: dict[str, Any]) -> None:
     """Create a deck in the web app's test database (``scripts/import_fixture.py``)."""
     if status.get("database") != "test" or not status.get("path"):
@@ -968,35 +651,12 @@ def _import_behind_the_app(step: ImportFixtureStep, status: dict[str, Any]) -> N
 def _import_fixture(
     step: ImportFixtureStep, driver: Driver, url: str, timeout: float
 ) -> None:
-    """Create a deck from the step's fixtures.
-
-    In Streamlit through its import box, which must be open; behind the web
-    app, which then shows its deck list.
-    """
+    """Create a deck from the step's fixtures; the app then shows its deck list."""
     status = driver.web_status()
-    if status is not None:
-        _import_behind_the_app(step, status)
-        _load(driver, url, "/", timeout)
-        return
-    box = Target("key", "import_box")
-    run = Target("key", "import_run")
-    if not driver.is_visible(run):
-        raise DriverError(NO_IMPORT_BOX)
-    for name in step.fixtures():
-        driver.upload(box, fixture_path(SCRIPT_DIR.parent, name))
-        _settle(driver, url, timeout)
-    if not driver.is_enabled(run):
-        raise _alert_failure(driver, "'Import' is disabled")
-    _press(driver, url, timeout, run)
-    deck = Target("tab", "Matchups")
-    if not driver.is_visible(deck):
-        _take_new_deck(driver, url, timeout, step.format)
-    try:
-        driver.wait_for(deck, timeout)
-    except DriverError as error:
-        raise _alert_failure(driver, f"no deck page: {error}") from error
-    if driver.is_visible(PICK_NEEDED):
-        _pick_loadout(driver, url, timeout)
+    if status is None:
+        raise DriverError(NOT_A_TEST_APP_REASON)
+    _import_behind_the_app(step, status)
+    _load(driver, url, "/", timeout)
 
 
 def _act(step: Step, driver: Driver, url: str, timeout: float) -> None:
@@ -1009,9 +669,6 @@ def _act(step: Step, driver: Driver, url: str, timeout: float) -> None:
             driver.click(step.target, step.nth)
         case FillStep():
             driver.fill(step.target, step.value)
-        case UploadStep():
-            path = fixture_path(SCRIPT_DIR.parent, step.fixture)
-            driver.upload(step.target, path)
         case WaitForStep():
             driver.wait_for(step.target, step.timeout or timeout)
         case ImportFixtureStep():
@@ -1148,15 +805,10 @@ def _read_steps(path: Path) -> list[Step]:
         msg = f"the step file can't be read: {error}"
         raise UsageError(msg) from error
     for number, step in enumerate(steps, 1):
-        match step:
-            case UploadStep():
-                fixtures = [step.fixture]
-            case ImportFixtureStep():
-                fixtures = step.fixtures()
-            case _:
-                continue
+        if not isinstance(step, ImportFixtureStep):
+            continue
         try:
-            for name in fixtures:
+            for name in step.fixtures():
                 fixture_path(SCRIPT_DIR.parent, name)
         except UsageError as error:
             msg = f"step {number} ({step.do}): {error}"

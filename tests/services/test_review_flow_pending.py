@@ -248,7 +248,7 @@ def test_follow_only_row_and_buttons() -> None:
 def test_preserving_a_move_keeps_the_matchup_result(
     tmp_sample_library: None, db: CardDatabase, text_export: Callable[..., str]
 ) -> None:
-    """Ignore leaves the matchup's printed deck as it was."""
+    """Ignore leaves the matchup's outs and deck size as they were (its ins follow the moved start)."""
     deck_id = services.confirm_sync(
         services.stage_sync(
             services.importing.parse_inputs(text_export(), None), NEW_DECK
@@ -263,7 +263,7 @@ def test_preserving_a_move_keeps_the_matchup_result(
         page = services.matchup_page(deck_id, pk(hero))
         assert page is not None
         assert page.result is not None
-        return page.result.full_deck
+        return page.result.outs, page.result.match_deck_count, page.result.turn_order
 
     before = printed()
     staged = services.stage_sync(

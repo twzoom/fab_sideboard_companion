@@ -63,7 +63,6 @@ def test_pitch_zero_is_sent() -> None:
         (mv.MatchupsTabView, ms.MatchupsOut),
         (mv.MatchupPageView, ms.MatchupOut),
         (mv.ResultView, ms.ResultOut),
-        (mv.LoadoutRow, ms.LoadoutRowOut),
         (mv.FlagView, ms.FlagViewOut),
         (mv.FlagsView, ms.FlagsOut),
         (mv.TargetPage, ms.TargetPageOut),

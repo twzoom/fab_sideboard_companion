@@ -90,4 +90,4 @@ def preview_by_key(
         inputs, found, cards, rule_id=rule_id, tag_name=tag_name
     )
     shown = suggestion_plan.preview(inputs, plan, cards, today=core.today())
-    return shown, suggestion_views.preview_view(shown, cards, default, namer)
+    return shown, suggestion_views.preview_view(shown, default, namer)

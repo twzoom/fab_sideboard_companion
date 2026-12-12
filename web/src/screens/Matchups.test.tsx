@@ -66,6 +66,12 @@ test("a Silver Age deck is full at 40 cards", async () => {
   expect(found.getByText("2 short of 40")).toBeVisible();
 });
 
+test("the PDF preview is one link away from the plan", async () => {
+  open(api().answers);
+  const link = await screen.findByRole("link", { name: "Preview the PDF" });
+  expect(link).toHaveAttribute("href", "/decks/1/print");
+});
+
 test("search finds a hero by its label or full name", async () => {
   const list = tab({ rows: [row("Dorinthea Ironsong", { label: "Dori" }), row("Fang")] });
   open(api({}, list).answers);
@@ -300,16 +306,6 @@ test("the note is saved when the box loses focus, and kept when the save fails",
   });
 });
 
-test("a note that is saved shows in the print preview", async () => {
-  const saved = page("Dorinthea", { note: "Keep the blades" });
-  const { answers, record } = api();
-  open({ ...answers, "/api/decks/1/matchup/note": record("note", () => saved) });
-  await userEvent.type(await screen.findByRole("textbox", { name: "Notes" }), "Keep the blades");
-  await userEvent.tab();
-  const sheet = within(await screen.findByRole("region", { name: "Print preview" }));
-  expect(await sheet.findByText("Keep the blades")).toBeVisible();
-});
-
 const WARNING: FlagViewOut = {
   level: "warning",
   kind: "warning",
@@ -470,26 +466,6 @@ test("a deck that needs a default loadout shows the message and no plans", async
   });
   open(api({}, list).answers);
   expect(await screen.findByText("Pick the default loadout on the Deck tab first.")).toBeVisible();
-});
-
-test("the preview shows what comes in and out", async () => {
-  const changed = page("Dorinthea", {
-    result: {
-      outs: [{ card: { name: "Red card", pitch: 1 }, count: 1 }],
-      ins: [{ card: { name: "Side card", pitch: 1 }, count: 2 }],
-      loadout: [],
-      match_deck_count: 61,
-      turn_order: "First",
-      full_deck: [],
-    },
-    note: "Block early",
-  });
-  open(api({ Dorinthea: changed }).answers);
-  const sheet = within(await screen.findByRole("region", { name: "Print preview" }));
-  expect(sheet.getByText("+2")).toBeVisible();
-  expect(sheet.getByText("−1")).toBeVisible();
-  expect(sheet.getByText("61 cards")).toBeVisible();
-  expect(sheet.getByText("Block early")).toBeVisible();
 });
 
 test("an acknowledged stacking flag is withdrawn for its pair of rules", async () => {

@@ -78,10 +78,8 @@ export const page = (hero: string, extra: Partial<MatchupOut> = {}): MatchupOut 
   result: {
     outs: [],
     ins: [],
-    loadout: [],
     match_deck_count: 60,
     turn_order: "First (default)",
-    full_deck: [],
   },
   flags: { open: [], infos: [], acknowledged: [] },
   message: null,

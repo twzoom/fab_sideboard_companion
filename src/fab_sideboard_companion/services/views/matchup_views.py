@@ -18,7 +18,6 @@ stacking fingerprint in ``acknowledged_fingerprints`` silences nothing.
 """
 
 import datetime as dt
-from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -26,7 +25,6 @@ from fab_sideboard_companion.domain.enums import (
     EquipZone,
     FlagLevel,
     MatchupStatus,
-    Pitch,
     PlanKind,
     TurnOrder,
 )
@@ -36,16 +34,11 @@ from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
 from fab_sideboard_companion.services.views import deck_views
-from fab_sideboard_companion.services.views.models import (
-    LoadoutLine,
-    ZoneLine,
-    ZoneList,
-)
 
 if TYPE_CHECKING:
+    from collections import Counter
     from collections.abc import Collection, Iterable, Mapping
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.hero_names import HeroNamer
@@ -65,14 +58,6 @@ CHOICE_MESSAGE = "Pick the default loadout on the Deck tab first."
 CHOICE_DEFAULT = "default"
 NOTE_PREVIEW_LENGTH = 80
 """The most characters of a note the Matchups tab shows."""
-_PITCH_LABELS = {
-    Pitch.RED: "Red",
-    Pitch.YELLOW: "Yellow",
-    Pitch.BLUE: "Blue",
-    Pitch.PURPLE: "Purple",
-    Pitch.WHITE: "No pitch",
-}
-_PITCH_ORDER = (Pitch.RED, Pitch.YELLOW, Pitch.BLUE, Pitch.PURPLE, Pitch.WHITE)
 
 
 # --- Turn order ---------------------------------------------------------------
@@ -203,15 +188,6 @@ def _deck_changes(result: MatchupResult) -> tuple[Counter[CardKey], Counter[Card
     return now - before, before - now
 
 
-@dataclass(frozen=True)
-class LoadoutRow:
-    """One line of the result's loadout: ``replaced`` is what it held at the start."""
-
-    line: LoadoutLine
-    changed: bool
-    replaced: CardKey | None = None
-
-
 def _slots(loadout: Loadout) -> dict[str, tuple[CardKey | None, ...]]:
     """Return the loadout by row group (lowercase: "hands", "head", ..., "other")."""
     assignment = assign_modular(loadout)
@@ -231,29 +207,6 @@ def changed_zones(start: Loadout, now: Loadout) -> tuple[str, ...]:
     before = _slots(start)
     after = _slots(now)
     return tuple(name for name in after if before[name] != after[name])
-
-
-def _loadout_rows(result: MatchupResult, cards: CardDatabase) -> tuple[LoadoutRow, ...]:
-    now = result.resolved.config.loadout
-    changed = changed_zones(result.start.loadout, now)
-    before = _slots(result.start.loadout)
-    rows: list[LoadoutRow] = []
-    seen: Counter[str] = Counter()
-    for line in deck_views.loadout_lines(now, cards):
-        name = line.group.lower()
-        index = seen[name]
-        seen[name] += 1
-        old = before.get(name, ())
-        replaced = old[index] if index < len(old) else None
-        is_changed = name in changed
-        rows.append(
-            LoadoutRow(
-                line,
-                is_changed,
-                replaced if is_changed and replaced != line.key else None,
-            )
-        )
-    return tuple(rows)
 
 
 @dataclass(frozen=True)
@@ -559,36 +512,23 @@ class MatchupsTabView:
 
 @dataclass(frozen=True)
 class ResultView:
-    """A resolved matchup: Out, In, the loadout and the whole match deck."""
+    """A resolved matchup: Out, In, the size of the match deck and the turn order."""
 
     outs: tuple[tuple[int, CardKey], ...]
     ins: tuple[tuple[int, CardKey], ...]
-    loadout: tuple[LoadoutRow, ...]
     match_deck_count: int
     turn_order: str
-    full_deck: tuple[ZoneList, ...]
 
 
 def _counted(counts: Counter[CardKey]) -> tuple[tuple[int, CardKey], ...]:
     return tuple((count, key) for key, count in sorted(counts.items()))
 
 
-def _full_deck(match_deck: Counter[CardKey]) -> tuple[ZoneList, ...]:
-    lists: list[ZoneList] = []
-    for pitch in _PITCH_ORDER:
-        counts = {k: n for k, n in match_deck.items() if k.pitch is pitch}
-        if counts:
-            lines = tuple(ZoneLine(n, key) for key, n in sorted(counts.items()))
-            lists.append(ZoneList(_PITCH_LABELS[pitch], sum(counts.values()), lines))
-    return tuple(lists)
-
-
 def result_view(
     result: MatchupResult,
-    cards: CardDatabase,
     deck_default: TurnOrder | None = None,
 ) -> ResultView:
-    """Return Out / In against the start, the loadout rows and the full deck."""
+    """Return Out / In against the start, the deck size and the turn order."""
     ins, outs = _deck_changes(result)
     match_deck = result.resolved.config.match_deck
     if result.matchup.key.built_in and deck_default is not None:
@@ -603,10 +543,8 @@ def result_view(
     return ResultView(
         outs=_counted(outs),
         ins=_counted(ins),
-        loadout=_loadout_rows(result, cards),
         match_deck_count=match_deck.total(),
         turn_order=turn,
-        full_deck=_full_deck(match_deck),
     )
 
 

@@ -8741,41 +8741,6 @@
         "title": "LineOut",
         "description": "One line of a rule; only an ``editable`` one can change its count."
       },
-      "LoadoutLineOut": {
-        "properties": {
-          "group": {
-            "type": "string",
-            "title": "Group"
-          },
-          "icon": {
-            "type": "string",
-            "title": "Icon"
-          },
-          "key": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CardOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "note": {
-            "type": "string",
-            "title": "Note"
-          }
-        },
-        "type": "object",
-        "required": [
-          "group",
-          "icon",
-          "key",
-          "note"
-        ],
-        "title": "LoadoutLineOut",
-        "description": "One line of the loadout (``LoadoutLine``); ``key`` is ``None`` for an empty slot."
-      },
       "LoadoutPick": {
         "type": "string",
         "enum": [
@@ -8784,35 +8749,6 @@
         ],
         "title": "LoadoutPick",
         "description": "Why the main equipment, overflowing the slots, still needs a default pick."
-      },
-      "LoadoutRowOut": {
-        "properties": {
-          "line": {
-            "$ref": "#/components/schemas/LoadoutLineOut"
-          },
-          "changed": {
-            "type": "boolean",
-            "title": "Changed"
-          },
-          "replaced": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CardOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "line",
-          "changed",
-          "replaced"
-        ],
-        "title": "LoadoutRowOut",
-        "description": "One loadout line, with what it held at the start when it changed."
       },
       "MatchupOut": {
         "properties": {
@@ -10203,13 +10139,6 @@
           "ins": {
             "$ref": "#/components/schemas/Counted"
           },
-          "loadout": {
-            "items": {
-              "$ref": "#/components/schemas/LoadoutRowOut"
-            },
-            "type": "array",
-            "title": "Loadout"
-          },
           "match_deck_count": {
             "type": "integer",
             "title": "Match Deck Count"
@@ -10217,23 +10146,14 @@
           "turn_order": {
             "type": "string",
             "title": "Turn Order"
-          },
-          "full_deck": {
-            "items": {
-              "$ref": "#/components/schemas/ZoneOut"
-            },
-            "type": "array",
-            "title": "Full Deck"
           }
         },
         "type": "object",
         "required": [
           "outs",
           "ins",
-          "loadout",
           "match_deck_count",
-          "turn_order",
-          "full_deck"
+          "turn_order"
         ],
         "title": "ResultOut",
         "description": "A resolved matchup (``ResultView``)."

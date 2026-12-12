@@ -169,14 +169,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.row [data-change="in"],
-.paperLine [data-change="in"] {
+.row [data-change="in"] {
   color: #6fcf97;
   font-weight: 600;
 }
 
-.row [data-change="out"],
-.paperLine [data-change="out"] {
+.row [data-change="out"] {
   color: #f08a8a;
   font-weight: 600;
 }
@@ -185,43 +183,6 @@
   display: flex;
   align-items: center;
   margin-bottom: 6px;
-}
-
-.paperSheet {
-  padding: 14px 16px;
-  border-radius: 4px;
-  background: #faf8f3;
-  color: #1d1d1d;
-  font-size: 13px;
-}
-
-.paperSheet .paperLine [data-change="in"] {
-  color: #19713f;
-}
-
-.paperSheet .paperLine [data-change="out"] {
-  color: #a52a2a;
-}
-
-.paperTitle {
-  display: flex;
-  justify-content: space-between;
-  font-size: 15px;
-}
-
-.paperGap {
-  margin-top: 6px;
-}
-
-.paperLine {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.paperNote {
-  margin: 8px 0 0;
-  white-space: pre-wrap;
 }
 
 .toggle {

@@ -1056,13 +1056,12 @@ def deck_from_exports(
         pdf = _real_change_keys(pdf, database)
     hero, totals = _resolve(database, text, pdf)
     names = choice.get("nicknames") or HeroNicknames({})
+    matchups_read = pdf.matchups if pdf is not None else ()
     fmt, options = _format(
         hero,
         text,
         choice.get("fmt"),
-        lambda: inferred_format(
-            hero, pdf.matchups if pdf is not None else (), database, names
-        ),
+        lambda: inferred_format(hero, matchups_read, database, names),
     )
     if pdf is not None:
         pdf = _resolve_pictured(pdf, totals)

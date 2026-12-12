@@ -232,8 +232,9 @@ its id is never reused.
 The Decks page holds the one **drop box** (the whole page on a first visit): it takes a card list txt (a file or pasted
 text), a decklist registration pdf, or both, and tells them apart by content. Dropping, choosing or pasting only fills
 it; the box holds at most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. Import
-always creates a new deck, whatever saved deck has the same link or hero. The format is asked only when the exports
-and the matchup heroes leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, Export PDF, matchups
+always creates a new deck, whatever saved deck has the same link or hero. The format is asked only when the exports and
+the matchup heroes leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, Export
+PDF, matchups
 without a hero, cards no matchup mentions, import notes).
 
 A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open

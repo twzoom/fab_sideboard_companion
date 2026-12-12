@@ -182,11 +182,10 @@ EVERY_KIND = [
     {"do": "goto"},
     {"do": "click", "button": "Import", "nth": 1},
     {"do": "fill", "label": "Format", "value": "text"},
-    {"do": "upload", "key_prefix": "import_box", "fixture": "deck1.txt"},
     {"do": "wait_for", "text": "Not started", "exact": False, "timeout": 5},
     {"do": "screenshot", "name": "first"},
     {"do": "click", "tab": "Matchups"},
-    {"do": "screenshot", "name": "second_one-2", "key": "mlist_export"},
+    {"do": "screenshot", "name": "second_one-2", "text": "Export"},
 ]
 
 
@@ -239,10 +238,6 @@ class FakeDriver:
         """Record the text."""
         self._record("fill", target, value)
 
-    def upload(self, target: object, path: Path) -> None:
-        """Record the file."""
-        self._record("upload", target, path)
-
     def wait_for(self, target: object, timeout: float) -> None:
         """Find the banner, if any."""
         if target == ui_screenshots.BANNER_TARGET:
@@ -253,24 +248,8 @@ class FakeDriver:
             return
         self._record("wait_for", target, timeout)
 
-    def is_visible(self, target: object) -> bool:
-        """See nothing."""
-        return False
-
-    def is_enabled(self, target: object) -> bool:
-        """Enable nothing."""
-        return False
-
-    def count(self, target: object) -> int:
-        """Match nothing."""
-        return 0
-
-    def visible_alert_text(self) -> str:
-        """Show no alert."""
-        return ""
-
     def web_status(self) -> dict[str, Any] | None:
-        """Be the app ``status`` says: Streamlit's without one."""
+        """Be the app ``status`` says: not the web app without one."""
         return self.status
 
     def current_url(self) -> str:
@@ -311,10 +290,10 @@ def test_steps_parse_every_kind() -> None:
     assert steps[0].path == "/"
     assert steps[1].nth == 1
     assert steps[1].target == target("button", "Import")
-    assert steps[4].target == target("text", "Not started", exact=False)
-    assert steps[4].timeout == 5
-    assert steps[5].targets() == []
-    assert steps[7].targets() == [target("key", "mlist_export")]
+    assert steps[3].target == target("text", "Not started", exact=False)
+    assert steps[3].timeout == 5
+    assert steps[4].targets() == []
+    assert steps[6].targets() == [target("text", "Export")]
 
 
 @pytest.mark.parametrize(
@@ -323,7 +302,7 @@ def test_steps_parse_every_kind() -> None:
         {"do": "click"},
         {"do": "click", "button": "a", "tab": "b"},
         {"do": "fill", "value": "x"},
-        {"do": "screenshot", "name": "x", "text": "a", "key": "b"},
+        {"do": "screenshot", "name": "x", "text": "a", "label": "b"},
     ],
 )
 def test_step_needs_exactly_one_target(step: dict[str, Any]) -> None:
@@ -334,7 +313,7 @@ def test_step_needs_exactly_one_target(step: dict[str, Any]) -> None:
 
 def test_exact_only_for_named_targets() -> None:
     assert "exact goes only with" in refusal(
-        {"do": "click", "key": "a", "exact": False}
+        {"do": "click", "label": "a", "exact": False}
     )
 
 
@@ -474,56 +453,15 @@ def test_the_copy_banner_is_refused_and_the_fallback_banner_accepted() -> None:
     assert ui_screenshots.TEST_DB_BANNER in fallback
 
 
-def test_st_key_class_sanitizes() -> None:
-    key = " pick_Head_Hope's End (red), 2 "
-    assert ui_screenshots.st_key_class(key) == "pick_Head_Hope-s-End--red---2"
-
-
 def test_target_locators() -> None:
     spec = ui_screenshots.LocatorSpec
     locate = ui_screenshots.target_locator
-    assert locate(target("button", "Go", exact=False), "click") == spec(
+    assert locate(target("button", "Go", exact=False)) == spec(
         "role", "Go", role="button", exact=False
     )
-    assert locate(target("tab", "Deck"), "click") == spec("role", "Deck", role="tab")
-    assert locate(target("text", "Hi"), "show") == spec("text", "Hi")
-    assert locate(target("label", "Name"), "fill") == spec("label", "Name")
-    assert locate(target("label", "Drop"), "upload") == spec(
-        "css",
-        '[data-testid="stFileUploader"]',
-        has_text="Drop",
-        inner='input[type="file"]',
-    )
-    assert locate(target("key", "a b"), "click") == spec(
-        "css", ".st-key-a-b", inner="button"
-    )
-    assert locate(target("key", "a"), "fill").inner == "input, textarea"
-    assert locate(target("key", "a"), "show").inner is None
-    assert locate(target("key_prefix", "mlist_create_"), "upload") == spec(
-        "css", '[class*="st-key-mlist_create_"]', inner='input[type="file"]'
-    )
-
-
-class FakeElement:
-    """A Playwright locator holding the controls that ``inner`` selects."""
-
-    def __init__(self, name: str, inner: str = "") -> None:
-        """Match one control for the selector ``inner``, none for others."""
-        self.name = name
-        self.inner = inner
-
-    def locator(self, selector: str) -> FakeElement:
-        """Return the controls ``selector`` finds."""
-        return FakeElement(selector if selector == self.inner else "")
-
-    def count(self) -> int:
-        """Count a found control as one."""
-        return 1 if self.name else 0
-
-    @property
-    def first(self) -> FakeElement:
-        """Return the only match."""
-        return self
+    assert locate(target("tab", "Deck")) == spec("role", "Deck", role="tab")
+    assert locate(target("text", "Hi")) == spec("text", "Hi")
+    assert locate(target("label", "Name")) == spec("label", "Name")
 
 
 class FakePage:
@@ -552,16 +490,6 @@ class FakePage:
         self.now += milliseconds / 1000
 
 
-def test_target_locators_inner_control_or_container() -> None:
-    driver = ui_screenshots.PlaywrightDriver(cast("Any", FakePage()), 1)
-    keyed = target("key", "a")
-    container = FakeElement("container", inner="button")
-    assert driver._control(container, keyed, "click").name == "button"
-    empty = FakeElement("container")
-    assert driver._control(empty, keyed, "click") is empty
-    assert driver._control(container, target("text", "a"), "click") is container
-
-
 class FakeField:
     """A matched control that records what is done with it."""
 
@@ -571,12 +499,10 @@ class FakeField:
         wrapper: FakeField | None = None,
         *,
         in_form: bool = False,
-        combobox: bool = False,
     ) -> None:
         """Be a ``tag`` element, a hidden choice input if it has a ``wrapper``."""
         self.tag = tag
         self.in_form = in_form
-        self.combobox = combobox
         self.wrapper = wrapper
         self.done: list[str] = []
 
@@ -596,13 +522,9 @@ class FakeField:
         """Record the text."""
         self.done.append(f"fill {value}")
 
-    def evaluate(self, script: str) -> tuple[str, bool, bool]:
-        """Answer with the tag name, whether in a form and whether a combobox."""
-        return self.tag, self.in_form, self.combobox
-
-    def focus(self) -> None:
-        """Record the focus."""
-        self.done.append("focus")
+    def evaluate(self, script: str) -> tuple[str, bool]:
+        """Answer with the tag name and whether in a form."""
+        return self.tag, self.in_form
 
     def blur(self) -> None:
         """Record the blur."""
@@ -631,151 +553,6 @@ def test_fill_commits_the_value(
     assert field.done == ["fill v", commit]
 
 
-class FakeOptions:
-    """The entries of a pretend dropdown, opened by typing or the arrow key."""
-
-    def __init__(
-        self,
-        field: FakeField,
-        entries: list[tuple[str | None, str, int]],
-        opened_by: str,
-    ) -> None:
-        """Show ``entries`` once ``field`` has done ``opened_by``."""
-        self.field = field
-        self.entries = entries
-        self.opened_by = opened_by
-
-    @property
-    def first(self) -> FakeOptions:
-        """Wait on the list itself."""
-        return self
-
-    def wait_for(self, *, state: str, timeout: float | None = None) -> None:
-        """Time out while the dropdown is closed."""
-        if self.opened_by not in self.field.done:
-            msg = "Timeout"
-            raise ui_screenshots.PlaywrightError(msg)
-
-    def evaluate_all(self, script: str) -> list[tuple[str | None, str, int]]:
-        """Return the entries."""
-        return self.entries
-
-    def nth(self, index: int) -> FakeField:
-        """Return an entry; clicking it is recorded on the field."""
-        entry = FakeField("DIV")
-        entry.click = lambda: self.field.done.append(f"pick {self.entries[index][1]}")
-        return entry
-
-
-def combobox_fill(
-    monkeypatch: pytest.MonkeyPatch,
-    value: str,
-    entries: list[tuple[str | None, str, int]],
-    opened_by: str,
-) -> FakeField:
-    field = FakeField(in_form=True, combobox=True)
-    page = FakePage()
-    options = FakeOptions(field, entries, opened_by)
-    monkeypatch.setattr(page, "locator", lambda _selector: options, raising=False)
-    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
-    monkeypatch.setattr(driver, "_element", lambda *_args: field)
-    driver.fill(target("label", "Heroes"), value)
-    return field
-
-
-HEROES: list[tuple[str | None, str, int]] = [
-    ("__select_matches__", "Select 2 matches", 3),
-    ("1", "Bravo", 3),
-]
-
-
-@pytest.mark.parametrize(
-    ("opened_by", "arrow"),
-    [("fill Bravo", []), ("press ArrowDown", ["press ArrowDown"])],
-)
-def test_fill_combobox_opens_picks_and_closes(
-    monkeypatch: pytest.MonkeyPatch, opened_by: str, arrow: list[str]
-) -> None:
-    entries = [*HEROES, ("2", "Bravo, Showstopper", 3)]
-    field = combobox_fill(monkeypatch, "Bravo", entries, opened_by)
-    assert field.done == [
-        "focus",
-        "fill ",
-        "fill Bravo",
-        *arrow,
-        "pick Bravo",
-        "blur",
-    ]
-
-
-def test_fill_combobox_fails_without_a_pick(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    with pytest.raises(ui_screenshots.DriverError) as error:
-        combobox_fill(monkeypatch, "Kano", [(None, "No results", 0)], "fill Kano")
-    assert str(error.value).startswith("label 'Heroes': no option matches 'Kano'")
-    with pytest.raises(ui_screenshots.DriverError, match="label 'Heroes': Timeout"):
-        combobox_fill(monkeypatch, "Kano", [], "never")
-
-
-def options(*entries: tuple[str | None, str]) -> list[Any]:
-    return [ui_screenshots.Option(key, text, len(entries)) for key, text in entries]
-
-
-MATCHES = ("__select_matches__", "Select 2 matches")
-ADD = ("__creatable__", "Add: agg")
-
-
-@pytest.mark.parametrize(
-    ("value", "entries", "picked"),
-    [
-        # The exact text wins over other matches.
-        ("Bravo", [MATCHES, ("1", "Bravo, Showstopper"), ("2", "Bravo")], 2),
-        # The only option containing the value, whatever its case.
-        ("showstop", [("1", "Bravo, Showstopper")], 0),
-        ("pitch:1", [("1", "pitch:1 · 12 cards"), ("2", "pitch:2 · 1 card")], 0),
-        # New input, where the widget takes it: part of an option is not it.
-        ("agg", [("__creatable__", "Add: agg")], 0),
-        ("agg", [("1", "control"), ADD], 1),
-        ("agg", [("1", "aggro"), ADD], 1),
-        ("agg", [ADD, ("1", "aggro"), ("2", "aggressive")], 0),
-        ("agg", [ADD, ("1", "aggro"), ("2", "agg")], 2),
-        ("agg", [ADD, ("1", "aggro"), ("2", "Agg")], 2),  # only the case differs
-        ("agg", [ADD, ("1", "Agg"), ("2", "agg")], 2),  # the exact text first
-        # Never the entry that selects several, even by its own text.
-        ("Select 2 matches", [MATCHES, ("1", "Select 2 matches")], 1),
-    ],
-)
-def test_choose_option(
-    value: str, entries: list[tuple[str | None, str]], picked: int
-) -> None:
-    assert ui_screenshots.choose_option(value, options(*entries)) == picked
-
-
-@pytest.mark.parametrize(
-    ("value", "entries", "message"),
-    [
-        ("a", [MATCHES, ("1", "Azalea"), ("2", "Aurora")], "(Azalea; Aurora)"),
-        ("Kano", [(None, "No results")], "no option matches 'Kano'"),
-        ("Select", [("__select_all__", "Select all")], "no option matches"),
-        ("zzz", [("1", "Azalea")], "no option matches 'zzz'"),
-    ],
-)
-def test_choose_option_refuses(
-    value: str, entries: list[tuple[str | None, str]], message: str
-) -> None:
-    with pytest.raises(ui_screenshots.DriverError) as error:
-        ui_screenshots.choose_option(value, options(*entries))
-    assert message in str(error.value)
-
-
-def test_choose_option_in_a_partly_shown_list() -> None:
-    shown = [ui_screenshots.Option("1", "Azalea", 40)]
-    with pytest.raises(ui_screenshots.DriverError, match="several options"):
-        ui_screenshots.choose_option("Aza", shown)
-    assert ui_screenshots.choose_option("Azalea", shown) == 0
-
-
 def test_click_on_a_hidden_choice_input_clicks_its_label(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -785,230 +562,8 @@ def test_click_on_a_hidden_choice_input_clicks_its_label(
     monkeypatch.setattr(driver, "_element", lambda *_args: box)
     driver.click(target("label", "Fat deck"), 0)
     assert (label.done, box.done) == (["click"], [])
-    driver.click(target("key", "other"), 0)
+    driver.click(target("text", "other"), 0)
     assert box.done == ["click"]
-
-
-class FakeChips:
-    """File chip names, each a pair of the shown text and the title."""
-
-    def __init__(self, chips: list[tuple[str, str]]) -> None:
-        """Match ``chips``."""
-        self.chips = chips
-
-    def and_(self, other: FakeChips) -> FakeChips:
-        """Keep the chips that ``other`` matches too."""
-        return FakeChips([chip for chip in self.chips if chip in other.chips])
-
-    def filter(
-        self, *, has_text: str | None = None, visible: bool | None = None
-    ) -> FakeChips:
-        """Keep the chips showing ``has_text``; every chip is visible."""
-        if has_text is None:
-            return self
-        return FakeChips([chip for chip in self.chips if has_text in chip[0]])
-
-    @property
-    def first(self) -> FakeChips:
-        """Wait on the matches themselves."""
-        return self
-
-    def wait_for(self, *, state: str) -> None:
-        """Time out when nothing matches."""
-        if not self.chips:
-            msg = "Timeout 1000ms exceeded."
-            raise ui_screenshots.PlaywrightError(msg)
-
-
-class FakeSpinner:
-    """The upload spinners, recording what is waited for."""
-
-    def __init__(self) -> None:
-        """Have waited for nothing."""
-        self.waited: list[str] = []
-
-    @property
-    def first(self) -> FakeSpinner:
-        """Return the only spinner."""
-        return self
-
-    def wait_for(self, *, state: str) -> None:
-        """Record the awaited state."""
-        self.waited.append(state)
-
-
-class FakeUploader:
-    """A matched uploader: no drop box inside."""
-
-    @property
-    def first(self) -> FakeUploader:
-        """Return the only match."""
-        return self
-
-    def wait_for(self, *, state: str) -> None:
-        """Be visible."""
-
-    def locator(self, selector: str) -> FakeUploader:
-        """Look inside."""
-        return self
-
-    def count(self) -> int:
-        """Find no drop box."""
-        return 0
-
-
-class FakeUploadPage(FakePage):
-    """A page showing the chips of uploaded files."""
-
-    def __init__(self, *chips: tuple[str, str]) -> None:
-        """Show ``chips``."""
-        super().__init__()
-        self.chips = list(chips)
-        self.spinner = FakeSpinner()
-        self.given: list[Path] = []
-
-    def locator(self, selector: str) -> FakeChips | FakeSpinner:
-        """Return the chip names or the spinners."""
-        found = {
-            ui_screenshots.FILE_NAME: FakeChips(self.chips),
-            ui_screenshots.UPLOAD_SPINNER: self.spinner,
-        }
-        return found[selector]
-
-    def get_by_title(self, text: str, *, exact: bool = False) -> FakeChips:
-        """Match titles whole if ``exact``, else any part, ignoring case."""
-        return FakeChips(
-            [
-                chip
-                for chip in self.chips
-                if (chip[1] == text if exact else text.lower() in chip[1].lower())
-            ]
-        )
-
-    def set_input_files(self, path: Path) -> None:
-        """Record the file given to the uploader."""
-        self.given.append(path)
-
-
-def upload(monkeypatch: pytest.MonkeyPatch, page: FakeUploadPage, path: Path) -> None:
-    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
-    monkeypatch.setattr(driver, "_element", lambda *_args: page)
-    monkeypatch.setattr(driver, "_matches", lambda *_args: FakeUploader())
-    driver.upload(target("label", "Drop"), path)
-
-
-def test_upload_waits_for_a_shortened_file_name(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakeUploadPage(("zyggy_d...t_only.pdf", "zyggy_decklist_only.pdf"))
-    path = Path("zyggy_decklist_only.pdf")
-    upload(monkeypatch, page, path)
-    assert page.given == [path]
-    assert page.spinner.waited == ["hidden"]
-
-
-def test_upload_ignores_a_chip_of_another_file(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakeUploadPage(("old_deck1.pdf", "old_deck1.pdf"))
-    with pytest.raises(ui_screenshots.DriverError, match="Timeout"):
-        upload(monkeypatch, page, Path("deck1.pdf"))
-
-
-class FakeNames:
-    """The visible texts a drop box page shows, matched as a locator does."""
-
-    def __init__(self, texts: list[str]) -> None:
-        """Match ``texts``."""
-        self.texts = texts
-
-    def or_(self, other: FakeNames) -> FakeNames:
-        """Match either."""
-        return FakeNames([*self.texts, *other.texts])
-
-    def filter(self, *, visible: bool = True, has_text: str | None = None) -> FakeNames:
-        """Keep the texts holding ``has_text``; every text is visible."""
-        if has_text is None:
-            return self
-        return FakeNames([text for text in self.texts if has_text in text])
-
-    @property
-    def first(self) -> FakeNames:
-        """Wait on the matches themselves."""
-        return self
-
-    def wait_for(self, *, state: str) -> None:
-        """Time out when nothing matches."""
-        if not self.texts:
-            msg = "Timeout 1000ms exceeded."
-            raise ui_screenshots.PlaywrightError(msg)
-
-    def count(self) -> int:
-        """Count the matches."""
-        return len(self.texts)
-
-    def all_inner_texts(self) -> list[str]:
-        """Return the matches."""
-        return self.texts
-
-
-class FakeBoxPage(FakePage):
-    """A page with the drop box: it names items, or alerts about a file."""
-
-    def __init__(self, items: list[str], alerts: list[str]) -> None:
-        """Show ``items`` and ``alerts`` after a file is given."""
-        super().__init__()
-        self.items = items
-        self.alerts = alerts
-        self.given: list[Path] = []
-
-    def locator(self, selector: str) -> FakeBoxPage | FakeNames:
-        """Return the alerts, or itself as the box and its parts."""
-        if selector == ui_screenshots.ERROR_ALERT:
-            return FakeNames(self.alerts)
-        return self
-
-    def get_by_text(self, text: str, *, exact: bool = False) -> FakeNames:
-        """Return the items named ``text``."""
-        return FakeNames([item for item in self.items if item == text])
-
-    def count(self) -> int:
-        """Say the box has its zone."""
-        return 1
-
-    def wait_for(self, *, state: str) -> None:
-        """Be visible."""
-
-    @property
-    def first(self) -> FakeBoxPage:
-        """Return the only box."""
-        return self
-
-    def set_input_files(self, path: Path) -> None:
-        """Record the file given to the box."""
-        self.given.append(path)
-
-
-def give_box(monkeypatch: pytest.MonkeyPatch, page: FakeBoxPage, path: Path) -> None:
-    driver = ui_screenshots.PlaywrightDriver(cast("Any", page), 1)
-    monkeypatch.setattr(driver, "_matches", lambda *_args: page)
-    driver.upload(target("key", "import_box"), path)
-
-
-def test_upload_to_the_drop_box_waits_for_the_item(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakeBoxPage(["deck1.pdf"], [])
-    give_box(monkeypatch, page, Path("deck1.pdf"))
-    assert page.given == [Path("deck1.pdf")]
-
-
-def test_upload_to_the_drop_box_fails_with_its_refusal(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakeBoxPage([], ["deck1.pdf is empty."])
-    with pytest.raises(ui_screenshots.DriverError, match="is empty"):
-        give_box(monkeypatch, page, Path("deck1.pdf"))
 
 
 def settle(monkeypatch: pytest.MonkeyPatch, page: FakePage) -> None:
@@ -1071,7 +626,6 @@ def test_run_steps_in_order(checkout: Path, tmp_path: Path) -> None:
         *load_calls,  # the goto step
         *("click", "wait_idle"),
         *("fill", "wait_idle"),
-        *("upload", "wait_idle"),
         *("wait_for", "wait_idle"),
         "screenshot",
         *("click", "wait_idle"),
@@ -1080,8 +634,6 @@ def test_run_steps_in_order(checkout: Path, tmp_path: Path) -> None:
     assert driver.calls[0] == ("goto", f"{APP}/")
     assert ("click", target("button", "Import"), 1) in driver.calls
     assert ("fill", target("label", "Format"), "text") in driver.calls
-    uploaded = next(call for call in driver.calls if call[0] == "upload")
-    assert uploaded[2] == (fixtures / "deck1.txt").resolve()
     waited = next(call for call in driver.calls if call[0] == "wait_for")
     assert waited[2] == 5  # the step's own timeout wins
     assert ("wait_idle", 9) in driver.calls
@@ -1172,126 +724,6 @@ def test_goto_without_banner_names_its_step(
     assert "screenshot" not in names(driver)  # no error.png of that app
 
 
-class ImportDriver(FakeDriver):
-    """A driver on a pretend app that walks through the import screens."""
-
-    def __init__(
-        self,
-        *,
-        screen: str = "import",
-        after_read: str = "deck",
-        pending: dict[str, list[bool]] | None = None,
-        review_alert: str = "",
-        dropdown: bool = False,
-    ) -> None:
-        """Go from ``screen`` to ``after_read``; ``pending`` rows await a pick.
-
-        Each row lists its candidates: whether the app lets it be worn.
-        """
-        super().__init__()
-        self.screen = screen
-        self.after_read = after_read
-        self.pending = dict(pending or {})
-        self.alert = ""
-        self.review_alert = review_alert
-        self.dropdown = dropdown
-        """The target choice screen asks for the new deck's format."""
-        self.read_disabled = False
-        self.create_fails = False
-        """Creating the deck ends on the failure page, which shows the alert."""
-        self.picked = False
-        self.save_fails = False
-
-    def _shown(self) -> set[tuple[str, str]]:
-        buttons = {
-            "import": [],
-            "create_button": ["Create a new deck"],
-            "import_button": ["Import as a new deck"],
-            "radio": ["Continue"],
-        }
-        shown = {("button", name) for name in buttons.get(self.screen, [])}
-        if self.screen == "import":
-            shown.add(("key", "import_run"))
-        if self.screen == "radio":
-            shown.add(("text", "Create a new deck"))
-        if self.dropdown and self.screen in ("create_button", "radio"):
-            shown.add(("label", "Format"))
-        if self.screen == "deck":
-            shown.add(("tab", "Matchups"))
-            if self.pending:
-                shown.add(("text", "need the pick"))
-            if self.pending or self.picked:
-                shown |= {("key", f"leave_empty_{row}") for row in self.pending}
-                shown.add(("key", "deck_edit_save"))
-        return shown
-
-    def is_visible(self, target: object) -> bool:
-        """See what the screen has."""
-        wanted = cast("Any", target)
-        return (wanted.kind, wanted.value) in self._shown()
-
-    def is_enabled(self, target: object) -> bool:
-        """Enable what is shown; "Save" once nothing is pending."""
-        value = cast("Any", target).value
-        if value == "deck_edit_save" and self.pending:
-            return False
-        if value == "import_run" and self.read_disabled:
-            return False
-        return self.is_visible(target)
-
-    def count(self, target: object) -> int:
-        """Count a row's candidates."""
-        value = cast("Any", target).value
-        row = value.removeprefix("eq__").removesuffix("__")
-        return len(self.pending.get(row, []))
-
-    def click(self, target: object, nth: int) -> None:
-        """Move on as the app would."""
-        super().click(target, nth)
-        match cast("Any", target).value:
-            case "import_run":
-                self.screen = self.after_read
-                self.alert = self.review_alert
-                if self.screen == "deck":
-                    self._create()
-            case "Create a new deck" if self.screen == "radio":
-                pass
-            case "Create a new deck" | "Import as a new deck" | "Continue":
-                self._create()
-            case "deck_edit_save" if self.save_fails:
-                self.alert = "The deck changed."
-            case "deck_edit_save":
-                self.picked = False
-            case value:
-                row = value.removeprefix("eq__").removesuffix("__")
-                if self.pending[row][nth]:
-                    del self.pending[row]
-                    self.picked = True
-                    self.alert = ""
-                else:
-                    self.alert = f"{row} item {nth}\ndoesn't fit"
-
-    def _create(self) -> None:
-        """Create the new deck, or stay on its failure page."""
-        self.screen = "failed" if self.create_fails else "deck"
-
-    def wait_for(self, target: object, timeout: float) -> None:
-        """Find only what the screen has."""
-        if target != ui_screenshots.BANNER_TARGET and not self.is_visible(target):
-            msg = "timeout"
-            raise ui_screenshots.DriverError(msg)
-        super().wait_for(target, timeout)
-
-    def visible_alert_text(self) -> str:
-        """Show the current alert."""
-        return self.alert
-
-    def actions(self) -> list[tuple[Any, ...]]:
-        """Return the calls that act on the app, after the first load."""
-        quiet = ("goto", "banner", "wait_idle", "screenshot")
-        return [call for call in self.calls if call[0] not in quiet]
-
-
 @pytest.fixture
 def import_fixtures(checkout: Path) -> Path:
     folder = ui_screenshots.SCRIPT_DIR.parent / "tests" / "fixtures" / "fabrary"
@@ -1305,203 +737,11 @@ def import_fixtures(checkout: Path) -> Path:
 IMPORT = {"do": "import_fixture", "text": "deck1.txt"}
 
 
-def clicked(name: str, nth: int = 0) -> tuple[str, object, int]:
-    return ("click", target("button", name), nth)
-
-
-def imported() -> tuple[str, object, int]:
-    return ("click", target("key", "import_run"), 0)
-
-
-def picked(row: str, nth: int) -> tuple[str, object, int]:
-    return ("click", target("key_prefix", f"eq__{row}__"), nth)
-
-
-def saved() -> tuple[str, object, int]:
-    return ("click", target("key", "deck_edit_save"), 0)
-
-
-def test_import_fixture_sequence(import_fixtures: Path, tmp_path: Path) -> None:
-    driver = ImportDriver(pending={"head": [True, True], "modular": [True]})
-    run(driver, tmp_path, {**IMPORT, "pdf": "deck1.pdf"})
-    assert driver.actions() == [
-        ("upload", target("key", "import_box"), import_fixtures / "deck1.txt"),
-        ("upload", target("key", "import_box"), import_fixtures / "deck1.pdf"),
-        imported(),
-        ("wait_for", target("tab", "Matchups"), 9),
-        picked("head", 0),
-        picked("modular", 0),
-        saved(),
-    ]
-    # Every action is followed by a wait for the app.
-    for number, call in enumerate(driver.calls[:-1]):
-        if call[0] in ("fill", "upload", "click"):
-            assert driver.calls[number + 1][0] == "wait_idle"
-
-
-def test_import_fixture_pdf_alone(import_fixtures: Path, tmp_path: Path) -> None:
-    driver = ImportDriver()
-    run(driver, tmp_path, {"do": "import_fixture", "pdf": "deck1.pdf"})
-    assert [call[0] for call in driver.actions()] == ["upload", "click", "wait_for"]
-
-
-def test_import_fixture_choice_radio_shape(
-    import_fixtures: Path, tmp_path: Path
-) -> None:
-    driver = ImportDriver(after_read="radio")
-    run(driver, tmp_path, IMPORT)
-    assert driver.actions()[2:4] == [
-        ("click", target("text", "Create a new deck"), 0),
-        clicked("Continue"),
-    ]
-
-
-@pytest.mark.parametrize(
-    ("screen", "button"),
-    [
-        ("create_button", "Create a new deck"),
-        ("import_button", "Import as a new deck"),
-    ],
-)
-def test_import_fixture_choice_button_shapes(
-    import_fixtures: Path, tmp_path: Path, screen: str, button: str
-) -> None:
-    driver = ImportDriver(after_read=screen)
-    run(driver, tmp_path, IMPORT)
-    assert driver.actions()[2] == clicked(button)
-    assert driver.screen == "deck"
-
-
-@pytest.mark.parametrize(
-    ("screen", "before", "button"),
-    [
-        ("create_button", [], "Create a new deck"),
-        ("radio", [("click", target("text", "Create a new deck"), 0)], "Continue"),
-    ],
-)
-def test_import_fixture_picks_the_format(
-    import_fixtures: Path,
-    tmp_path: Path,
-    screen: str,
-    before: list[tuple[str, object, int]],
-    button: str,
-) -> None:
-    driver = ImportDriver(after_read=screen, dropdown=True)
-    run(driver, tmp_path, {**IMPORT, "format": "Living Legend"})
-    expected = [
-        *before,
-        ("fill", target("label", "Format"), "Living Legend"),
-        clicked(button),
-    ]
-    assert driver.actions()[2 : 2 + len(expected)] == expected
-
-
-@pytest.mark.parametrize("screen", ["create_button", "radio"])
-def test_import_fixture_format_dropdown_needs_the_field(
-    import_fixtures: Path, tmp_path: Path, screen: str
-) -> None:
-    driver = ImportDriver(after_read=screen, dropdown=True)
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, IMPORT)
-    message = ui_screenshots.NO_FORMAT
-    assert str(error.value) == f"step 1 (import_fixture): {message}"
-    assert driver.screen == screen
-
-
-def test_import_fixture_format_without_a_dropdown_is_unused(
-    import_fixtures: Path, tmp_path: Path
-) -> None:
-    driver = ImportDriver()
-    run(driver, tmp_path, {**IMPORT, "format": "Living Legend"})
-    assert "Living Legend" not in [call[-1] for call in driver.actions()]
-    assert driver.screen == "deck"
-
-
 @pytest.mark.parametrize("value", ["", 1])
 def test_import_fixture_format_must_be_an_option_text(value: object) -> None:
     text = json.dumps({"steps": [{**IMPORT, "format": value}]})
     with pytest.raises(ui_screenshots.UsageError, match="format"):
         ui_screenshots.load_steps(text)
-
-
-def test_import_fixture_tries_next_candidate(
-    import_fixtures: Path, tmp_path: Path
-) -> None:
-    driver = ImportDriver(pending={"hands": [False, True, True]})
-    run(driver, tmp_path, IMPORT)
-    assert driver.actions()[-3:] == [picked("hands", 0), picked("hands", 1), saved()]
-    refused = ImportDriver(pending={"hands": [False, False]})
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(refused, tmp_path, IMPORT)
-    assert str(error.value) == "step 1 (import_fixture): hands item 1 doesn't fit"
-    assert refused.actions()[-2:] == [picked("hands", 0), picked("hands", 1)]
-
-
-@pytest.mark.parametrize(
-    ("driver", "message"),
-    [
-        (ImportDriver(after_read="import"), "no deck page: timeout"),
-        (
-            ImportDriver(after_read="import", review_alert="Line 3: no such card"),
-            "Line 3: no such card",
-        ),
-        (ImportDriver(pending={"elsewhere": [True]}), "'Save' is disabled"),
-    ],
-)
-def test_import_fixture_fails_on_the_way(
-    import_fixtures: Path, tmp_path: Path, driver: ImportDriver, message: str
-) -> None:
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, IMPORT)
-    assert str(error.value) == f"step 1 (import_fixture): {message}"
-    assert saved() not in driver.actions()
-
-
-def test_import_fixture_pick_not_saved(import_fixtures: Path, tmp_path: Path) -> None:
-    driver = ImportDriver(pending={"hands": [True]})
-    driver.save_fails = True
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, IMPORT)
-    assert str(error.value) == "step 1 (import_fixture): The deck changed."
-
-
-@pytest.mark.parametrize("alert", ["", "The file is too big."])
-def test_import_fixture_import_disabled(
-    import_fixtures: Path, tmp_path: Path, alert: str
-) -> None:
-    driver = ImportDriver()
-    driver.read_disabled = True
-    driver.alert = alert
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, IMPORT)
-    message = alert or "'Import' is disabled"
-    assert str(error.value) == f"step 1 (import_fixture): {message}"
-    assert imported() not in driver.actions()
-
-
-@pytest.mark.parametrize(
-    ("alert", "message"),
-    [("", "no deck page: timeout"), ("The review is stale.", "The review is stale.")],
-)
-def test_import_fixture_no_deck_page(
-    import_fixtures: Path, tmp_path: Path, alert: str, message: str
-) -> None:
-    driver = ImportDriver(review_alert=alert)
-    driver.create_fails = True
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, IMPORT)
-    assert str(error.value) == f"step 1 (import_fixture): {message}"
-    assert driver.actions()[-1] == imported()
-
-
-def test_import_fixture_fails_outside_import_box(
-    import_fixtures: Path, tmp_path: Path
-) -> None:
-    driver = ImportDriver(screen="deck")
-    with pytest.raises(ui_screenshots.RunError) as error:
-        run(driver, tmp_path, IMPORT)
-    assert str(error.value) == "step 1 (import_fixture): open the import box first"
-    assert driver.actions() == []
 
 
 @pytest.fixture
@@ -1676,14 +916,12 @@ def test_run_checks_fixtures_before_the_browser(
     run_args: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     Path(run_args[4]).write_text(
-        json.dumps(
-            {"steps": [{"do": "upload", "text": "x", "fixture": "../secret.pdf"}]}
-        ),
+        json.dumps({"steps": [{"do": "import_fixture", "text": "../secret.txt"}]}),
         encoding="utf-8",
     )
     launch = FakeLaunch()
     assert ui_screenshots.main(run_args, launch=launch) == 2
-    assert "step 1 (upload):" in capsys.readouterr().err
+    assert "step 1 (import_fixture):" in capsys.readouterr().err
     assert launch.calls == []
 
 

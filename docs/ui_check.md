@@ -1,7 +1,7 @@
 # UI check: screenshots of the app
 
-`scripts/ui_screenshots.py` drives the running web app (or the frozen Streamlit app, by hand) with a headless browser
-and saves screenshots, so an agent can compare a screen with its mockup. It runs a JSON step file written for the
+`scripts/ui_screenshots.py` drives the running web app with a headless browser and saves
+screenshots, so an agent can compare a screen with its mockup. It runs a JSON step file written for the
 change at hand.
 
 ## Running
@@ -15,7 +15,7 @@ pr-flow checked N --note TEXT [--head SHA]   # after comparing; a later commit m
 ```
 
 `ship` and `merge` need that record when a path under `[visible] paths` of `.claude/workflow.toml` changed, or once
-`--visible` was passed. By hand: start the app on a test database (`just run-web --test-db`; never `pr-flow review`,
+`--visible` was passed. By hand: start the app on a test database (`just run-test-db`; never `pr-flow review`,
 whose app may show the owner's data), then `uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out
 DIR` (or `--url http://localhost:PORT`). `uv --directory <worktree> run ...` runs that branch's script and fixtures
 (give absolute `--steps` and `--out`).
@@ -24,30 +24,18 @@ DIR` (or `--url http://localhost:PORT`). `uv --directory <worktree> run ...` run
 
 - Only a local app (`localhost` or `127.0.0.1`) that shows the test-database banner; a step that
   leaves that origin, also in a new tab, fails.
-- Only the redacted fixtures of `tests/fixtures/fabrary/` can be uploaded or imported. Never the owner's exports or
+- Only the redacted fixtures of `tests/fixtures/fabrary/` can be imported. Never the owner's exports or
   database.
 - `--out` must be outside the repository; the script deletes its earlier screenshots there.
 
 ## Step file
 
 `{"steps": [...]}`, run in order after the home page has loaded; each step's `do` names its kind: `goto` (a new
-page load; unsaved input is gone), `click`, `fill`, `upload`, `wait_for`, `screenshot`
-and `import_fixture` (creates a deck from fixtures; `format`: `CC`, `SAGE` or `LL`, where the exports state none).
-In the web app `import_fixture` writes to its test database and opens the deck list. The Decks page's own drop box
-is not driven by `upload` (that step looks for Streamlit's uploader). `fixture`,
-`text` and `pdf` are file names inside `tests/fixtures/fabrary/`. A step names one target: `button`, `tab`, `label`,
-`text`, or in Streamlit `key` and `key_prefix`; only visible elements match. The tabs and the Decks and Export
-buttons of the web app are links: use `text`.
-
-Streamlit traps:
-
-- `st.link_button` is a link: use `text`. Click a checkbox or toggle by `label`: a `key` click may hit its container.
-- Keys appear in the page with every character outside `a-zA-Z0-9_-` as `-`; give the key as the code does. A prefix
-  also matches inside another key (`import_` finds `import_box` and `import_run`).
-- `fill` on a selectbox that takes new input adds the value unless it equals an option; one `fill` per multiselect
-  option.
-- `import_fixture` starts only on the "Import Deck" page. After it, the first step that reruns the app puts the deck
-  page back on its Deck tab: click the wanted `tab` again.
+page load; unsaved input is gone), `click`, `fill`, `wait_for`, `screenshot` and `import_fixture` (creates a deck
+from fixtures; `format`: `CC`, `SAGE` or `LL`, where the exports state none). `import_fixture` writes to the test
+database and opens the deck list; the Decks page's own drop box is not driven. `text` and `pdf` of that step are
+file names inside `tests/fixtures/fabrary/`. A step names one target: `button`, `tab`, `label` or `text`; only
+visible elements match. The tabs and the Decks and Export buttons are links: use `text`.
 
 ## Example
 

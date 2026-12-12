@@ -411,13 +411,30 @@ function Cards({
     : editor.main.slice(0, Math.max(MAIN_ROWS, changed(editor.main)));
   const hidden = editor.main.length - shownRows.length;
   return (
-    <>
-      {editor.sideboard.length > 0 && (
-        <section aria-label="Bring in from the sideboard">
+    <div className={classes.columns}>
+      <div className={classes.cards}>
+        {editor.sideboard.length > 0 && (
+          <section aria-label="Bring in from the sideboard">
+            <Title order={3} size="sm" className={classes.heading}>
+              Bring in from the sideboard
+            </Title>
+            {editor.sideboard.map((line) => (
+              <CardRow
+                canShare={!disabled && page.target === null}
+                key={cardId(line.key)}
+                deckId={deckId}
+                line={line}
+                edits={edits}
+                disabled={disabled}
+              />
+            ))}
+          </section>
+        )}
+        <section aria-label="Main deck">
           <Title order={3} size="sm" className={classes.heading}>
-            Bring in from the sideboard
+            Main deck
           </Title>
-          {editor.sideboard.map((line) => (
+          {shownRows.map((line) => (
             <CardRow
               canShare={!disabled && page.target === null}
               key={cardId(line.key)}
@@ -427,65 +444,52 @@ function Cards({
               disabled={disabled}
             />
           ))}
-        </section>
-      )}
-      <section aria-label="Main deck">
-        <Title order={3} size="sm" className={classes.heading}>
-          Main deck
-        </Title>
-        {shownRows.map((line) => (
-          <CardRow
-            canShare={!disabled && page.target === null}
-            key={cardId(line.key)}
-            deckId={deckId}
-            line={line}
-            edits={edits}
-            disabled={disabled}
-          />
-        ))}
-        {hidden > 0 && (
-          <div className={classes.row}>
-            <Text className={classes.name} c="dimmed">
-              {hidden} more main deck {hidden === 1 ? "card" : "cards"}
-            </Text>
-            <Button size="compact-xs" variant="subtle" onClick={() => setAll(true)}>
-              Show all
-            </Button>
-          </div>
-        )}
-      </section>
-      {editor.equipment.length > 0 && (
-        <section aria-label="Equipment">
-          <Title order={3} size="sm" className={classes.heading}>
-            Equipment
-          </Title>
-          {slotKeys(editor.equipment).map(([key, slot]) => (
-            <div key={key} className={classes.slot}>
-              <Text size="sm" c="dimmed" w={76}>
-                {slot.group}
+          {hidden > 0 && (
+            <div className={classes.row}>
+              <Text className={classes.name} c="dimmed">
+                {hidden} more main deck {hidden === 1 ? "card" : "cards"}
               </Text>
-              <Group gap={6}>
-                <Button size="compact-sm" variant="filled" aria-pressed="true">
-                  {slot.worn.name}
-                </Button>
-                {slot.options.map((option) => (
-                  <Button
-                    key={option.name}
-                    size="compact-sm"
-                    variant="default"
-                    aria-pressed="false"
-                    disabled={disabled}
-                    onClick={() => void edits.setEquipment(slot.worn, option)}
-                  >
-                    {option.name}
-                  </Button>
-                ))}
-              </Group>
+              <Button size="compact-xs" variant="subtle" onClick={() => setAll(true)}>
+                Show all
+              </Button>
             </div>
-          ))}
+          )}
         </section>
+      </div>
+      {editor.equipment.length > 0 && (
+        <aside className={classes.aside}>
+          <section aria-label="Equipment">
+            <Title order={3} size="sm" className={classes.heading}>
+              Equipment
+            </Title>
+            {slotKeys(editor.equipment).map(([key, slot]) => (
+              <div key={key} className={classes.slot}>
+                <Text size="sm" c="dimmed" w={76}>
+                  {slot.group}
+                </Text>
+                <Group gap={6}>
+                  <Button size="compact-sm" variant="filled" aria-pressed="true">
+                    {slot.worn.name}
+                  </Button>
+                  {slot.options.map((option) => (
+                    <Button
+                      key={option.name}
+                      size="compact-sm"
+                      variant="default"
+                      aria-pressed="false"
+                      disabled={disabled}
+                      onClick={() => void edits.setEquipment(slot.worn, option)}
+                    >
+                      {option.name}
+                    </Button>
+                  ))}
+                </Group>
+              </div>
+            ))}
+          </section>
+        </aside>
       )}
-    </>
+    </div>
   );
 }
 

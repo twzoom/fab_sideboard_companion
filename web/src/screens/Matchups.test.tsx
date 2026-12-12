@@ -248,6 +248,14 @@ test("equipment: a click wears the item; a refusal says so", async () => {
   });
 });
 
+test("equipment sits in the side column, beside the cards, as on the deck page", async () => {
+  const { answers } = api();
+  open(answers);
+  const equipment = await screen.findByRole("region", { name: "Equipment" });
+  expect(equipment.closest("aside")).not.toBeNull();
+  expect(screen.getByRole("region", { name: "Main deck" }).closest("aside")).toBeNull();
+});
+
 test("equipment that is refused says why", async () => {
   const { answers, record } = api();
   open({

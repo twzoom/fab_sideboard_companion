@@ -154,7 +154,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
         <Section
           title="Not started"
           count={notStarted.length}
-          open
+          searching={needle !== ""}
           action={
             <Button
               size="compact-xs"

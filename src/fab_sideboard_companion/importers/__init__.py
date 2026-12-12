@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import Format
+    from fab_sideboard_companion.domain.hero_names import HeroNicknames
 
 __all__ = [
     "ImportFailedError",
@@ -127,8 +128,9 @@ class ParsedExports:
     hero the PDF prints as an image, the resolved card's name) and
     ``hero_key`` the hero card it resolves to; ``deck_link`` is the text
     export's deck id, ``None`` without one. ``format`` is the stated format,
-    else the one inferred from the hero, ``None`` when the user has to pick it
-    from ``format_options`` (else ``()``). ``pdf_deck_name`` is Fabrary's deck
+    else the one inferred from the hero, else (a hero legal in CC and LL) from
+    the matchup heroes, ``None`` when the user has to pick it from
+    ``format_options`` (else ``()``). ``pdf_deck_name`` is Fabrary's deck
     name read from the decklist registration pdf's file name
     (``deck_name_from_file_name``), ``None`` without one. The PDF's page-1
     personal data is never kept: the parsed export drops it.
@@ -227,10 +229,11 @@ def _dry_build(
     database: CardDatabase,
     text: FabraryTextExport | None,
     pdf: FabraryPdfExport | None,
+    nicknames: HeroNicknames | None,
 ) -> ImportedDeck:
     """Build once without a previous deck so input errors surface at parse."""
     try:
-        return deck_from_exports(database, text=text, pdf=pdf)
+        return deck_from_exports(database, text=text, pdf=pdf, nicknames=nicknames)
     except FabraryDeckError as error:
         if text is not None and pdf is not None:
             _fail("exports", error.errors, _BUILD_ADVICE)
@@ -248,11 +251,14 @@ def parse_exports(
     pdf: bytes | Path | None = None,
     *,
     pdf_file_name: str | None = None,
+    nicknames: HeroNicknames | None = None,
 ) -> ParsedExports:
     """Parse a card list txt, a decklist registration pdf or both (at least one).
 
     ``pdf_file_name`` is the decklist registration pdf's file name; it gives
-    ``ParsedExports.pdf_deck_name`` (ignored without a PDF).
+    ``ParsedExports.pdf_deck_name`` (ignored without a PDF). ``nicknames`` are the
+    app-wide hero nicknames, which help read the matchup names that infer the
+    format of a registration pdf alone (``inferred_format``).
 
     Parsing validates fully: the card list txt is checked against the card
     database (``check_cards``), with both their decklists must agree
@@ -295,7 +301,7 @@ def parse_exports(
         case _:
             msg = "Nothing to import: give a card list txt, a decklist registration pdf or both."
             raise ImportFailedError(msg)
-    built = _dry_build(database, text_export, pdf_export)
+    built = _dry_build(database, text_export, pdf_export, nicknames)
     return ParsedExports(
         text=text_export,
         pdf=pdf_export,
@@ -313,13 +319,17 @@ def parse_exports(
 
 
 def parse_inputs(
-    database: CardDatabase, *inputs: str | bytes, pdf_file_name: str | None = None
+    database: CardDatabase,
+    *inputs: str | bytes,
+    pdf_file_name: str | None = None,
+    nicknames: HeroNicknames | None = None,
 ) -> ParsedExports:
     """Parse the contents of one import box: one or two inputs, any order.
 
     Each input is told apart by content (``input_kind``); one of each kind at
     most. Empty inputs (a blank paste box) are skipped. ``pdf_file_name`` is
-    the PDF's file name (``parse_exports``).
+    the PDF's file name and ``nicknames`` the app-wide hero nicknames
+    (``parse_exports``).
 
     Raises:
         ImportFailedError: as ``parse_exports``, or two inputs of one kind.
@@ -345,6 +355,7 @@ def parse_inputs(
         text=text[0] if text else None,
         pdf=pdf[0] if pdf else None,
         pdf_file_name=pdf_file_name,
+        nicknames=nicknames,
     )
 
 

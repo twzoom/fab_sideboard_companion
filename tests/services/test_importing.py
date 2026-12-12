@@ -140,7 +140,7 @@ def test_dropped_text_file_is_the_card_list_txt(
 def test_parse_items_passes_pdf_file_name(
     monkeypatch: pytest.MonkeyPatch, library: services.core.Library
 ) -> None:
-    """Only the PDF's file name is passed on; pasted text has none."""
+    """Only the PDF's file name is passed on (pasted text has none), and the nicknames."""
     calls: list[dict[str, object]] = []
 
     def capture(_cards: object, *_inputs: object, **kwargs: object) -> None:
@@ -151,10 +151,11 @@ def test_parse_items_passes_pdf_file_name(
     dropped = ImportItem(InputKind.PDF, "Test Deck deck list.pdf", 5, b"%PDF-")
     services.importing.parse_items((pasted, dropped))
     services.importing.parse_items((pasted,))
-    assert calls == [
-        {"pdf_file_name": "Test Deck deck list.pdf"},
-        {"pdf_file_name": None},
+    assert [call["pdf_file_name"] for call in calls] == [
+        "Test Deck deck list.pdf",
+        None,
     ]
+    assert all(call["nicknames"] == services.core.hero_nicknames() for call in calls)
 
 
 def test_dropped_file_over_two_megabytes_is_refused_unread(

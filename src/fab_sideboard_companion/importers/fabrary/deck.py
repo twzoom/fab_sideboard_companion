@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.importers.fabrary.matchups import suggest_plan
 from fab_sideboard_companion.importers.fabrary.name_images import (
     normalize_name,
     printed_as_text,
@@ -33,7 +35,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
@@ -53,6 +55,14 @@ FORMAT_TITLES: Mapping[Format, str] = MappingProxyType(
     }
 )
 """Format names as Fabrary writes them, for messages."""
+
+MAX_ROTATED_HEROES = 3
+"""Most matchup heroes that are Living Legend only for a PDF-only deck to be
+Classic Constructed (owner decision). Classic Constructed is by far the most
+popular format, so a deck that could be CC probably is. At most 3 heroes have
+rotated into Living Legend in a single weekend, so a CC deck may still hold
+plans for up to 3 heroes that are no longer CC-legal; the heroes that reached
+Living Legend tend to be the strongest, so an LL deck has plans for many."""
 
 _ELLIPSES = ("...", "…")
 _MAX_LISTED = 5
@@ -90,6 +100,14 @@ class FormatChoice(TypedDict, total=False):
     fmt: Format | None
     """The format of a decklist registration pdf alone: the sync target deck's, or
     the user's pick; ignored when the exports leave no choice open."""
+
+
+class BuildChoice(FormatChoice, total=False):
+    """The optional keywords of ``deck_from_exports``: ``fmt`` and the nicknames."""
+
+    nicknames: HeroNicknames | None
+    """The app-wide hero nicknames, to read the matchup names that infer the
+    format (``inferred_format``); none when left out."""
 
 
 class SplitNoteKind(StrEnum):
@@ -147,8 +165,9 @@ class ImportedDeck:
     """A deck built from Fabrary exports, before the user confirms the split.
 
     ``format`` is ``None`` when the exports leave it open (registration pdf only,
-    no ``fmt`` given, a hero legal in several formats or none); then
-    ``format_options`` holds the formats to pick from, else it is ``()``.
+    no ``fmt`` given, a hero legal in several formats or none, and the matchup
+    heroes don't tell, ``inferred_format``); then ``format_options`` holds the
+    formats to pick from, else it is ``()``.
     ``decklist`` holds the imported split (main equipment stays in
     ``default_loadout``; the caller derives the default loadout with
     ``derive_default`` and the deck's stored choice). ``deck_link`` is the
@@ -593,12 +612,53 @@ def format_options(hero: Card) -> tuple[Format, ...]:
     return legal or tuple(Format)
 
 
+def inferred_format(
+    hero: Card,
+    matchups: Iterable[FabraryMatchup],
+    database: CardDatabase,
+    nicknames: HeroNicknames,
+) -> Format | None:
+    """Return the format the matchup heroes tell for a CC-or-LL hero, else ``None``.
+
+    Only for a hero legal in exactly Classic Constructed and Living Legend and
+    not banned in CC (a banned one keeps the picker), with at least one matchup.
+    Each matchup name is read as in the matchup import (``suggest_plan``, over
+    the heroes legal in either format, ``nicknames`` included); the heroes it
+    resolves to count once however many matchups name them. A name that names
+    no hero, or only a short name a CC and an LL-only hero share, counts nobody.
+    At most ``MAX_ROTATED_HEROES`` heroes legal in Living Legend only: CC, else LL.
+    """
+    if hero_formats(hero) != (Format.CC, Format.LL) or hero.banned.get(Format.CC):
+        return None
+    names = [matchup.name for matchup in matchups]
+    if not names:
+        return None
+    heroes = [
+        card
+        for card in database
+        if card.is_hero
+        and not card.is_back_face
+        and (card.legality.get(Format.CC, False) or card.legality.get(Format.LL, False))
+    ]
+    rotated = {card.key for card in heroes if not card.legality.get(Format.CC, False)}
+    named = {
+        key
+        for name in names
+        for key in suggest_plan(name, heroes, nicknames=nicknames).heroes
+    }
+    return Format.CC if len(named & rotated) <= MAX_ROTATED_HEROES else Format.LL
+
+
 def _format(
-    hero: Card, text: FabraryTextExport | None, chosen: Format | None
+    hero: Card,
+    text: FabraryTextExport | None,
+    chosen: Format | None,
+    inferred: Callable[[], Format | None],
 ) -> tuple[Format | None, tuple[Format, ...]]:
     """Return the deck's format, or ``None`` and the formats to pick it from.
 
-    The card list txt's, else ``chosen``, else the hero's one legal format.
+    The card list txt's, else ``chosen``, else the hero's one legal format, else
+    ``inferred()`` (the matchup heroes tell).
     """
     if text is not None:
         return text.format, ()
@@ -607,6 +667,8 @@ def _format(
     legal = hero_formats(hero)
     if len(legal) == 1:
         return legal[0], ()
+    if (found := inferred()) is not None:
+        return found, ()
     return None, format_options(hero)
 
 
@@ -950,7 +1012,7 @@ def deck_from_exports(
     pdf: FabraryPdfExport | None = None,
     previous: DeckList | None = None,
     keep_split: bool = False,
-    **choice: Unpack[FormatChoice],
+    **choice: Unpack[BuildChoice],
 ) -> ImportedDeck:
     """Build a deck from a card list txt, a decklist registration pdf, or both.
 
@@ -959,9 +1021,11 @@ def deck_from_exports(
     export; name, format and deck link from the card list txt. PDF only: the
     name is the hero's and the deck link ``None``; the format is ``fmt`` (the
     sync target deck's, or the user's pick), else the one format the hero is
-    legal in, ignoring bans (``hero_formats``), else open (``format`` is
-    ``None``, ``format_options`` holds the choices). ``fmt`` is ignored with a
-    card list txt. Nothing else in the build depends on the format, and no hero
+    legal in, ignoring bans (``hero_formats``), else (CC and LL) the format the
+    matchup heroes tell (``inferred_format``, with ``nicknames``), else open
+    (``format`` is ``None``, ``format_options`` holds the choices). ``fmt`` is ignored with a
+    card list txt. ``nicknames`` (the app-wide ones; none when left out) are used
+    to read the matchup names. Nothing else in the build depends on the format, and no hero
     fails it for its legality.
 
     Split: with a PDF it is inferred from the matchups (``previous`` is not
@@ -991,7 +1055,15 @@ def deck_from_exports(
     if pdf is not None:
         pdf = _real_change_keys(pdf, database)
     hero, totals = _resolve(database, text, pdf)
-    fmt, options = _format(hero, text, choice.get("fmt"))
+    names = choice.get("nicknames") or HeroNicknames({})
+    fmt, options = _format(
+        hero,
+        text,
+        choice.get("fmt"),
+        lambda: inferred_format(
+            hero, pdf.matchups if pdf is not None else (), database, names
+        ),
+    )
     if pdf is not None:
         pdf = _resolve_pictured(pdf, totals)
         pdf = _resolve_cut_changes(pdf, database, totals)

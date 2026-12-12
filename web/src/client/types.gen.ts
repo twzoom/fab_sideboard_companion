@@ -5,6 +5,22 @@ export type ClientOptions = {
 };
 
 /**
+ * ApplyIn
+ *
+ * Apply a previewed suggestion; ``keep`` are the matchups to leave as they are.
+ */
+export type ApplyIn = {
+    /**
+     * Draft
+     */
+    draft: string;
+    /**
+     * Keep
+     */
+    keep: Array<PlanIn>;
+};
+
+/**
  * ArchiveSuggestionOut
  *
  * A hero whose live matchups are illegal now (``ArchiveSuggestionRow``).
@@ -234,6 +250,22 @@ export type CopiesIn = {
     count: number;
 };
 
+/**
+ * CountIn
+ *
+ * A new count for the line at ``index``.
+ */
+export type CountIn = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Count
+     */
+    count: number;
+};
+
 export type Counted = Array<CardCountOut>;
 
 /**
@@ -442,6 +474,30 @@ export type EditOut = {
 };
 
 /**
+ * EditRuleIn
+ *
+ * An edit of a rule: whom it applies to and the lines' new counts.
+ */
+export type EditRuleIn = {
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+    /**
+     * Opponent Tags
+     */
+    opponent_tags: Array<string>;
+    /**
+     * Classes Talents
+     */
+    classes_talents: Array<string>;
+    /**
+     * Counts
+     */
+    counts: Array<CountIn>;
+};
+
+/**
  * EditorLineOut
  *
  * One deck card of the editor (``EditorLine``).
@@ -496,6 +552,29 @@ export type EditorOut = {
      * Equipment
      */
     equipment: Array<EquipSlotOut>;
+};
+
+/**
+ * EntryOut
+ *
+ * A matchup of the preview.
+ */
+export type EntryOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * In Pattern
+     */
+    in_pattern: boolean;
+    /**
+     * Default Keep
+     */
+    default_keep: boolean;
+    now: SideOut;
+    after: SideOut;
 };
 
 /**
@@ -807,6 +886,62 @@ export type GridRowOut = {
 };
 
 /**
+ * GroupHeroesIn
+ *
+ * The heroes a group has from now on (none: the group is gone).
+ */
+export type GroupHeroesIn = {
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+};
+
+/**
+ * GroupIn
+ *
+ * A new group: its name and at least one hero.
+ */
+export type GroupIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+};
+
+/**
+ * GroupNameIn
+ *
+ * A group's new name.
+ */
+export type GroupNameIn = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * GroupOut
+ *
+ * An opponent group (tag) with its heroes.
+ */
+export type GroupOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+};
+
+/**
  * HeroOut
  *
  * A hero without a matchup: ``hero`` is the full name, ``label`` what is shown.
@@ -986,6 +1121,31 @@ export type LeaveEmptyIn = {
      * Subject
      */
     subject: string;
+};
+
+/**
+ * LineOut
+ *
+ * One line of a rule; only an ``editable`` one can change its count.
+ */
+export type LineOut = {
+    /**
+     * Index
+     */
+    index: number;
+    /**
+     * Text
+     */
+    text: string;
+    side: Side;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Editable
+     */
+    editable: boolean;
 };
 
 /**
@@ -1265,6 +1425,18 @@ export type MoveIn = {
 };
 
 /**
+ * MoveRuleIn
+ *
+ * Move a rule one place: -1 up, 1 down.
+ */
+export type MoveRuleIn = {
+    /**
+     * Step
+     */
+    step: number;
+};
+
+/**
  * NameIn
  *
  * The deck's own name.
@@ -1274,6 +1446,19 @@ export type NameIn = {
      * Name
      */
     name: string;
+};
+
+/**
+ * NewFlagOut
+ *
+ * A flag the matchup gains.
+ */
+export type NewFlagOut = {
+    level: FlagLevel;
+    /**
+     * Message
+     */
+    message: string;
 };
 
 /**
@@ -1287,6 +1472,22 @@ export type NoteIn = {
      * Text
      */
     text: string;
+};
+
+/**
+ * OptionOut
+ *
+ * A choice: the stored ``name`` and the ``label`` shown.
+ */
+export type OptionOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Label
+     */
+    label: string;
 };
 
 /**
@@ -1434,6 +1635,50 @@ export type PlanOut = {
 export type PlanTurnOrderIn = {
     plan: PlanIn;
     order: TurnOrder | null;
+};
+
+/**
+ * PreviewIn
+ *
+ * Preview a suggestion; ``tag_name`` names the group of a missing-tag one.
+ */
+export type PreviewIn = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Tag Name
+     */
+    tag_name?: string | null;
+};
+
+/**
+ * PreviewOut
+ *
+ * What accepting a suggestion would change; ``draft`` goes back to apply it.
+ */
+export type PreviewOut = {
+    /**
+     * Draft
+     */
+    draft: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Caption
+     */
+    caption: string;
+    /**
+     * Blocked
+     */
+    blocked: string;
+    /**
+     * Entries
+     */
+    entries: Array<EntryOut>;
 };
 
 /**
@@ -1587,6 +1832,55 @@ export type RankingRowOut = {
 };
 
 /**
+ * ReachIn
+ *
+ * A condition not saved yet, to see whom it reaches.
+ */
+export type ReachIn = {
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+    /**
+     * Opponent Tags
+     */
+    opponent_tags: Array<string>;
+    /**
+     * Classes Talents
+     */
+    classes_talents: Array<string>;
+};
+
+/**
+ * ReachOut
+ *
+ * A matchup a rule applies to; ``on`` is false where it is switched off.
+ */
+export type ReachOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * On
+     */
+    on: boolean;
+};
+
+/**
+ * ReachedOut
+ *
+ * The heroes a condition matches.
+ */
+export type ReachedOut = {
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+};
+
+/**
  * ResultOut
  *
  * A resolved matchup (``ResultView``).
@@ -1646,6 +1940,19 @@ export type RulePairOut = {
 };
 
 /**
+ * RulePlanIn
+ *
+ * Switch a rule on or off in one matchup.
+ */
+export type RulePlanIn = {
+    plan: PlanIn;
+    /**
+     * On
+     */
+    on: boolean;
+};
+
+/**
  * SavedOut
  *
  * What saving an edit did.
@@ -1697,6 +2004,82 @@ export type ShareIn = {
 };
 
 /**
+ * SharedRuleOut
+ *
+ * A general rule (``SharedRuleView``).
+ */
+export type SharedRuleOut = {
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Condition
+     */
+    condition: string;
+    /**
+     * Lines
+     */
+    lines: Array<LineOut>;
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+    /**
+     * Opponent Tags
+     */
+    opponent_tags: Array<string>;
+    /**
+     * Classes Talents
+     */
+    classes_talents: Array<string>;
+    /**
+     * Reach
+     */
+    reach: Array<ReachOut>;
+    /**
+     * Is Swap
+     */
+    is_swap: boolean;
+};
+
+/**
+ * SharedRulesOut
+ *
+ * The shared rules page: rules, suggestions, groups and the choice lists.
+ */
+export type SharedRulesOut = {
+    /**
+     * Rules
+     */
+    rules: Array<SharedRuleOut>;
+    /**
+     * Suggestions
+     */
+    suggestions: Array<SuggestionOut>;
+    /**
+     * Hero Options
+     */
+    hero_options: Array<OptionOut>;
+    /**
+     * Groups
+     */
+    groups: Array<GroupOut>;
+    /**
+     * Group Hero Options
+     */
+    group_hero_options: Array<string>;
+    /**
+     * Class Options
+     */
+    class_options: Array<string>;
+};
+
+/**
  * SharedSwapOut
  *
  * A shared swap (``SharedSwapView``): where it is on, by plan.
@@ -1729,6 +2112,31 @@ export type SharedSwapOut = {
 export type SheetField = 'turn_order' | 'deck_size' | 'cards' | 'equipment' | 'note';
 
 /**
+ * Side
+ *
+ * Which way a line moves its target: into the match deck or out of it.
+ */
+export type Side = 'add' | 'remove';
+
+/**
+ * SideOut
+ *
+ * One side of a previewed matchup.
+ */
+export type SideOut = {
+    outs: Counted;
+    ins: Counted;
+    /**
+     * Match Deck Count
+     */
+    match_deck_count: number;
+    /**
+     * New Flags
+     */
+    new_flags: Array<NewFlagOut>;
+};
+
+/**
  * SlotRowOut
  *
  * One slot row of the default loadout (``SlotRow``).
@@ -1754,6 +2162,22 @@ export type SlotRowOut = {
      * Left Empty
      */
     left_empty: boolean;
+};
+
+/**
+ * SpanOut
+ *
+ * A piece of a suggestion's text; ``strong`` ones are shown bold.
+ */
+export type SpanOut = {
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Strong
+     */
+    strong: boolean;
 };
 
 /**
@@ -1909,6 +2333,34 @@ export type StatusOut = {
      */
     card_data: string | null;
     problem: ProblemOut | null;
+};
+
+/**
+ * SuggestionOut
+ *
+ * A rule suggestion (``SuggestionRow``): ``key`` names its pattern.
+ */
+export type SuggestionOut = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Text
+     */
+    text: Array<SpanOut>;
+    /**
+     * Heroes
+     */
+    heroes: string;
+    /**
+     * Hero Names
+     */
+    hero_names: Array<string>;
+    /**
+     * Needs Name
+     */
+    needs_name: boolean;
 };
 
 /**
@@ -3899,3 +4351,489 @@ export type MovePdfStatResponses = {
 };
 
 export type MovePdfStatResponse = MovePdfStatResponses[keyof MovePdfStatResponses];
+
+export type SharedRulesData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-rules';
+};
+
+export type SharedRulesErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SharedRulesError = SharedRulesErrors[keyof SharedRulesErrors];
+
+export type SharedRulesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type SharedRulesResponse = SharedRulesResponses[keyof SharedRulesResponses];
+
+export type DeleteSharedRuleData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+        /**
+         * Rule Id
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-rules/{rule_id}';
+};
+
+export type DeleteSharedRuleErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeleteSharedRuleError = DeleteSharedRuleErrors[keyof DeleteSharedRuleErrors];
+
+export type DeleteSharedRuleResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type DeleteSharedRuleResponse = DeleteSharedRuleResponses[keyof DeleteSharedRuleResponses];
+
+export type EditSharedRuleData = {
+    body: EditRuleIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+        /**
+         * Rule Id
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-rules/{rule_id}';
+};
+
+export type EditSharedRuleErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type EditSharedRuleError = EditSharedRuleErrors[keyof EditSharedRuleErrors];
+
+export type EditSharedRuleResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type EditSharedRuleResponse = EditSharedRuleResponses[keyof EditSharedRuleResponses];
+
+export type SharedRuleReachData = {
+    body: ReachIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-rules/reach';
+};
+
+export type SharedRuleReachErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SharedRuleReachError = SharedRuleReachErrors[keyof SharedRuleReachErrors];
+
+export type SharedRuleReachResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReachedOut;
+};
+
+export type SharedRuleReachResponse = SharedRuleReachResponses[keyof SharedRuleReachResponses];
+
+export type MoveSharedRuleData = {
+    body: MoveRuleIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+        /**
+         * Rule Id
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-rules/{rule_id}/move';
+};
+
+export type MoveSharedRuleErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MoveSharedRuleError = MoveSharedRuleErrors[keyof MoveSharedRuleErrors];
+
+export type MoveSharedRuleResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type MoveSharedRuleResponse = MoveSharedRuleResponses[keyof MoveSharedRuleResponses];
+
+export type SetSharedRuleOnData = {
+    body: RulePlanIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+        /**
+         * Rule Id
+         */
+        rule_id: string;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/shared-rules/{rule_id}/plans';
+};
+
+export type SetSharedRuleOnErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetSharedRuleOnError = SetSharedRuleOnErrors[keyof SetSharedRuleOnErrors];
+
+export type SetSharedRuleOnResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type SetSharedRuleOnResponse = SetSharedRuleOnResponses[keyof SetSharedRuleOnResponses];
+
+export type AddGroupData = {
+    body: GroupIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/groups';
+};
+
+export type AddGroupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type AddGroupError = AddGroupErrors[keyof AddGroupErrors];
+
+export type AddGroupResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type AddGroupResponse = AddGroupResponses[keyof AddGroupResponses];
+
+export type SetGroupHeroesData = {
+    body: GroupHeroesIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/groups/{name}/heroes';
+};
+
+export type SetGroupHeroesErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetGroupHeroesError = SetGroupHeroesErrors[keyof SetGroupHeroesErrors];
+
+export type SetGroupHeroesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type SetGroupHeroesResponse = SetGroupHeroesResponses[keyof SetGroupHeroesResponses];
+
+export type RenameGroupData = {
+    body: GroupNameIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+        /**
+         * Name
+         */
+        name: string;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/groups/{name}/name';
+};
+
+export type RenameGroupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type RenameGroupError = RenameGroupErrors[keyof RenameGroupErrors];
+
+export type RenameGroupResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type RenameGroupResponse = RenameGroupResponses[keyof RenameGroupResponses];
+
+export type PreviewSuggestionData = {
+    body: PreviewIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/suggestions/preview';
+};
+
+export type PreviewSuggestionErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type PreviewSuggestionError = PreviewSuggestionErrors[keyof PreviewSuggestionErrors];
+
+export type PreviewSuggestionResponses = {
+    /**
+     * Successful Response
+     */
+    200: PreviewOut;
+};
+
+export type PreviewSuggestionResponse = PreviewSuggestionResponses[keyof PreviewSuggestionResponses];
+
+export type ApplySuggestionData = {
+    body: ApplyIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/suggestions/apply';
+};
+
+export type ApplySuggestionErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ApplySuggestionError = ApplySuggestionErrors[keyof ApplySuggestionErrors];
+
+export type ApplySuggestionResponses = {
+    /**
+     * Successful Response
+     */
+    200: SharedRulesOut;
+};
+
+export type ApplySuggestionResponse = ApplySuggestionResponses[keyof ApplySuggestionResponses];

@@ -15,7 +15,12 @@ from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
 from fab_sideboard_companion.changes.matchup_lifecycle import NotSuggestedError
-from fab_sideboard_companion.changes.review import ReviewPendingError
+from fab_sideboard_companion.changes.review import (
+    NoPendingReviewError,
+    PendingUnreadableError,
+    ReviewPendingError,
+)
+from fab_sideboard_companion.changes.review_apply import ReviewIncompleteError
 from fab_sideboard_companion.changes.suggestion_apply import StaleSuggestionError
 from fab_sideboard_companion.changes.sync_stage import (
     FormatNeededError,
@@ -77,6 +82,10 @@ class NotReadyError(Exception):
 
 class DeckUnreadableError(Exception):
     """The deck's list can't be read with the card data (its page says why)."""
+
+
+class NoReviewError(Exception):
+    """The deck has no pending review."""
 
 
 class PdfNotReadyError(Exception):
@@ -160,6 +169,8 @@ async def _conflict(_request: Request, error: Exception) -> JSONResponse:
         NotSuggestedError: "not_suggested",
         LoadoutChoiceNeededError: "loadout_pick_needed",
         DeckUnreadableError: "deck_unreadable",
+        ReviewIncompleteError: "review_incomplete",
+        PendingUnreadableError: "review_unreadable",
     }
     code = codes.get(type(error), "conflict")
     message = str(error) or "This deck's list can't be read: see the Deck page."
@@ -221,6 +232,10 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotSuggestedError, _conflict)
     app.add_exception_handler(LoadoutChoiceNeededError, _conflict)
     app.add_exception_handler(DeckUnreadableError, _conflict)
+    app.add_exception_handler(ReviewIncompleteError, _conflict)
+    app.add_exception_handler(PendingUnreadableError, _conflict)
+    app.add_exception_handler(NoReviewError, _not_found("no_review"))
+    app.add_exception_handler(NoPendingReviewError, _not_found("no_review"))
     app.add_exception_handler(IndexError, _refused)
     app.add_exception_handler(ImportFailedError, _import_failed)
     app.add_exception_handler(PdfNotReadyError, _pdf_not_ready)

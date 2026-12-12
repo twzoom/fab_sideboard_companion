@@ -1,12 +1,15 @@
 import { Alert, Button, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useParams } from "@tanstack/react-router";
+import { Link, Outlet, useMatches, useParams } from "@tanstack/react-router";
+import { useState } from "react";
 import { errorMessage, FORMAT_NAMES } from "../api";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
 import { NotFound } from "../screens/NotFound";
+import { UpdateDialog } from "../screens/UpdateDialog";
 import { Banner } from "./Banner";
 import classes from "./Frame.module.css";
 import { LinkButton } from "./links";
+import { PendingBanner } from "./PendingBanner";
 import { PitchBar } from "./PitchBar";
 import { useScrollMemory } from "./scrollMemory";
 import { DECK_TABS, useDeckTab } from "./tabs";
@@ -22,9 +25,13 @@ export function DeckFrame() {
 function OpenDeck({ deckId }: { deckId: string }) {
   const { data: deck, error } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
   const tab = useDeckTab();
+  const [updating, setUpdating] = useState(false);
+  const onReview = useMatches({
+    select: (matches) => matches.at(-1)?.fullPath.startsWith("/decks/$deckId/review") ?? false,
+  });
   const scroll = useScrollMemory(`${deckId}|${tab}`, deck !== undefined);
   // The matchups and print tabs lay out their own columns, each scrolling on its own.
-  const fills = tab === "/decks/$deckId/matchups" || tab === "/decks/$deckId/print";
+  const fills = !onReview && (tab === "/decks/$deckId/matchups" || tab === "/decks/$deckId/print");
   if (deck === undefined) {
     if (error === null) return null;
     return (
@@ -50,14 +57,27 @@ function OpenDeck({ deckId }: { deckId: string }) {
               {tab.label}
             </Link>
           ))}
+          {deck.review_pending && (
+            <Link to="/decks/$deckId/review" params={{ deckId }} className={classes.tab}>
+              Review
+            </Link>
+          )}
         </nav>
-        <Button variant="default" size="xs" disabled title="Not in the new app yet">
+        <Button
+          variant="default"
+          size="xs"
+          disabled={deck.review_pending}
+          title={deck.review_pending ? "A review is pending" : undefined}
+          onClick={() => setUpdating(true)}
+        >
           Update from Fabrary
         </Button>
         <LinkButton to="/decks/$deckId/print" params={{ deckId }} size="xs">
           Export PDF
         </LinkButton>
       </div>
+      {deck.review_pending && !onReview && <PendingBanner deckId={deck.deck_id} />}
+      {updating && <UpdateDialog deckId={deck.deck_id} opened onClose={() => setUpdating(false)} />}
       {deck.problem !== null && (
         <Alert color="red" radius={0}>
           {deck.problem}

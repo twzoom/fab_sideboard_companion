@@ -9,7 +9,9 @@ import { MatchupEditor } from "./MatchupEditor";
 import { MatchupList } from "./MatchupList";
 import { MatchupPaper } from "./MatchupPaper";
 import classes from "./Matchups.module.css";
+import { NewCardFlags, NewCards } from "./NewCards";
 import { SuggestionHint } from "./SuggestionHint";
+import { UpdateBanner } from "./UpdateBanner";
 import { type PlanRef, planRef } from "./usePlanEdits";
 import { ViewToggle } from "./ViewToggle";
 
@@ -41,6 +43,8 @@ export function Matchups() {
     <div className={classes.screen}>
       <div className={classes.banner}>
         <ImportBanner deckId={id} />
+        <UpdateBanner deckId={id} />
+        <NewCards deckId={id} />
       </div>
       <div className={classes.toggle}>
         <ViewToggle deckId={id} value="one" />
@@ -63,6 +67,7 @@ export function Matchups() {
               )
             ) : page.data !== undefined ? (
               <>
+                <NewCardFlags deckId={id} plan={page.data.plan} />
                 <MatchupEditor
                   key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
                   deckId={id}

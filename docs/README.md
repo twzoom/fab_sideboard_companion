@@ -310,6 +310,16 @@ many heroes a condition not saved yet reaches. `POST .../suggestions/preview` (a
 missing-tag one) keeps the previewed suggestion in the drafts store and `POST .../suggestions/apply` takes its `draft`
 and the plans to keep as they are (a 409 when the rules changed since). A gone suggestion is a 409 `not_suggested`.
 
+The update routes (`api/update_routes.py`): `POST /api/decks/{id}/update` reads the box's entries and stages them as a sync
+into that deck (the `draft` in the drafts store, nothing saved; `replace` drops an earlier draft; another hero is a 422
+`import_failed`, a deck with a pending review a 422 `review_pending`) and answers the review's view; `POST .../update/split`
+stages the same exports with the other PDF split mode; `POST .../update/confirm` saves it (`pending`: a matchup changes
+and the review waits) and `DELETE /api/updates?draft=` drops a draft. The pending review is stored with the deck:
+`GET .../review` (404 `no_review`, or `state: needs_pick` for a sync waiting for a default loadout pick), `PUT
+.../review/choice|choice-all|fix` (each answers the fresh review), `POST .../review/apply` (409 `review_incomplete` while
+an Ignore has an error) and `DELETE .../review`. The new sideboard cards: `GET .../new-cards` and `GET .../matchup/new-cards`
+(one plan), `POST .../new-cards/dismiss` and `.../dismiss-matchup`.
+
 ## Credits
 
 The equipment and weapon icons come from [game-icons.net](https://game-icons.net) under

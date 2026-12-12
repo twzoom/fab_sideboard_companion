@@ -129,6 +129,32 @@ export type BoxOut = {
 };
 
 /**
+ * BreakOut
+ *
+ * A rule the update newly breaks.
+ */
+export type BreakOut = {
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    card: CardOut;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Fixes
+     */
+    fixes: Array<FixOptionOut>;
+    chosen: FixOptionOut | null;
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+};
+
+/**
  * CardCoreIn
  *
  * Lock or unlock a card (the ``core`` tag).
@@ -218,6 +244,47 @@ export type CardTagRowOut = {
 };
 
 /**
+ * CauseOut
+ *
+ * One cause with the matchups it affects.
+ */
+export type CauseOut = {
+    /**
+     * Ref
+     */
+    ref: string;
+    /**
+     * Title
+     */
+    title: string;
+    default: Choice;
+    /**
+     * Rows
+     */
+    rows: Array<RowOut>;
+    /**
+     * Can Preserve All
+     */
+    can_preserve_all: boolean;
+};
+
+/**
+ * ChangeGroupOut
+ *
+ * One kind of decklist change with its lines.
+ */
+export type ChangeGroupOut = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Lines
+     */
+    lines: Array<string>;
+};
+
+/**
  * CheckIn
  *
  * The entries a drop box holds so far, oldest first.
@@ -227,6 +294,55 @@ export type CheckIn = {
      * Entries
      */
     entries: Array<BoxEntryIn>;
+};
+
+/**
+ * Choice
+ *
+ * What a sync review does with a cause.
+ *
+ * ``FOLLOW`` is shown as "Apply" and ``PRESERVE`` as "Ignore" (owner
+ * decision); identifiers and stored values keep the older words.
+ */
+export type Choice = 'follow' | 'preserve';
+
+/**
+ * ChoiceAllIn
+ *
+ * Choose Apply or Ignore of a cause for every matchup that offers it.
+ */
+export type ChoiceAllIn = {
+    /**
+     * Ref
+     */
+    ref: string;
+    choice: Choice;
+};
+
+/**
+ * ChoiceIn
+ *
+ * Choose Apply or Ignore of a cause for one matchup.
+ */
+export type ChoiceIn = {
+    /**
+     * Ref
+     */
+    ref: string;
+    plan: PlanIn;
+    choice: Choice;
+};
+
+/**
+ * ConfirmIn
+ *
+ * Confirm this draft.
+ */
+export type ConfirmIn = {
+    /**
+     * Draft
+     */
+    draft: string;
 };
 
 /**
@@ -394,6 +510,25 @@ export type DeckSummaryOut = {
      * Review Pending
      */
     review_pending: boolean;
+};
+
+/**
+ * DismissIn
+ *
+ * Dismiss this card.
+ */
+export type DismissIn = {
+    card: CardOut;
+};
+
+/**
+ * DismissMatchupIn
+ *
+ * Dismiss this card for one matchup.
+ */
+export type DismissMatchupIn = {
+    card: CardOut;
+    plan: PlanIn;
 };
 
 /**
@@ -654,6 +789,42 @@ export type ErrorBody = {
  */
 export type ErrorOut = {
     error: ErrorBody;
+};
+
+/**
+ * FixIn
+ *
+ * Choose the fix of a break; no ``kind`` clears it.
+ */
+export type FixIn = {
+    /**
+     * Rule Id
+     */
+    rule_id: string;
+    card: CardOut;
+    kind?: FixKind | null;
+    replacement?: CardOut | null;
+};
+
+/**
+ * FixKind
+ *
+ * What a fix does to a broken rule.
+ */
+export type FixKind = 'replace' | 'clamp' | 'fill' | 'drop';
+
+/**
+ * FixOptionOut
+ *
+ * One offered fix.
+ */
+export type FixOptionOut = {
+    kind: FixKind;
+    card: CardOut | null;
+    /**
+     * Text
+     */
+    text: string;
 };
 
 /**
@@ -1449,6 +1620,52 @@ export type NameIn = {
 };
 
 /**
+ * NewCardMatchupOut
+ *
+ * A matchup suggested for a new card: why, and the matchup page's info text.
+ */
+export type NewCardMatchupOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Reasons
+     */
+    reasons: Array<string>;
+    /**
+     * Flag
+     */
+    flag: string;
+};
+
+/**
+ * NewCardOut
+ *
+ * A new sideboard card with the matchups suggested for it.
+ */
+export type NewCardOut = {
+    key: CardOut;
+    /**
+     * Matchups
+     */
+    matchups: Array<NewCardMatchupOut>;
+};
+
+/**
+ * NewCardsOut
+ *
+ * The new sideboard cards that have a matchup to suggest.
+ */
+export type NewCardsOut = {
+    /**
+     * Cards
+     */
+    cards: Array<NewCardOut>;
+};
+
+/**
  * NewFlagOut
  *
  * A flag the matchup gains.
@@ -1907,6 +2124,58 @@ export type ResultOut = {
 };
 
 /**
+ * ReviewOut
+ *
+ * The pending review (``ReviewView``); ``problem`` replaces the rest.
+ */
+export type ReviewOut = {
+    state: ReviewState;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Changes
+     */
+    changes: Array<string>;
+    /**
+     * Breaks
+     */
+    breaks: Array<BreakOut>;
+    /**
+     * Causes
+     */
+    causes: Array<CauseOut>;
+    /**
+     * Matchups
+     */
+    matchups: number;
+    /**
+     * Preserving
+     */
+    preserving: number;
+    /**
+     * Blockers
+     */
+    blockers: Array<string>;
+    /**
+     * Problem
+     */
+    problem: string | null;
+    /**
+     * Can Apply
+     */
+    can_apply: boolean;
+};
+
+/**
+ * ReviewState
+ *
+ * What a pending sync waits for.
+ */
+export type ReviewState = 'review' | 'needs_pick';
+
+/**
  * RowIn
  *
  * Put one deck card's row back at the saved split.
@@ -1921,6 +2190,36 @@ export type RowIn = {
      */
     name: string;
     pitch: Pitch;
+};
+
+/**
+ * RowOut
+ *
+ * One matchup under a cause.
+ */
+export type RowOut = {
+    plan: PlanOut;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Change
+     */
+    change: string;
+    /**
+     * Offered
+     */
+    offered: Array<Choice>;
+    chosen: Choice;
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Follow Only
+     */
+    follow_only: boolean;
 };
 
 /**
@@ -2181,6 +2480,40 @@ export type SpanOut = {
 };
 
 /**
+ * SplitChoiceOut
+ *
+ * One split the review offers.
+ */
+export type SplitChoiceOut = {
+    mode: PdfSplitMode;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Caption
+     */
+    caption: string;
+    /**
+     * Chosen
+     */
+    chosen: boolean;
+};
+
+/**
+ * SplitIn
+ *
+ * Stage the draft again with this PDF split mode.
+ */
+export type SplitIn = {
+    /**
+     * Draft
+     */
+    draft: string;
+    split_mode: PdfSplitMode;
+};
+
+/**
  * SplitModeIn
  *
  * The deck's PDF split mode.
@@ -2437,6 +2770,131 @@ export type UnreleasedOut = {
      * Release Date
      */
     release_date: string | null;
+};
+
+/**
+ * UpdateIn
+ *
+ * The box's entries; ``replace`` is the earlier draft this one takes the place of.
+ */
+export type UpdateIn = {
+    /**
+     * Entries
+     */
+    entries: Array<BoxEntryIn>;
+    /**
+     * Replace
+     */
+    replace?: string | null;
+};
+
+/**
+ * UpdateOut
+ *
+ * A staged update: its draft id and what the review shows.
+ */
+export type UpdateOut = {
+    /**
+     * Draft
+     */
+    draft: string;
+    view: UpdateViewOut;
+};
+
+/**
+ * UpdateViewOut
+ *
+ * The update review (``UpdateView``).
+ */
+export type UpdateViewOut = {
+    /**
+     * Sources
+     */
+    sources: string;
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Format
+     */
+    format: string;
+    /**
+     * No Changes
+     */
+    no_changes: boolean;
+    /**
+     * Changes
+     */
+    changes: Array<string>;
+    /**
+     * Kept Name
+     */
+    kept_name: string | null;
+    /**
+     * Link Warning
+     */
+    link_warning: string | null;
+    /**
+     * Splits
+     */
+    splits: Array<SplitChoiceOut>;
+    /**
+     * Differences
+     */
+    differences: Array<string>;
+    /**
+     * Groups
+     */
+    groups: Array<ChangeGroupOut>;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
+    /**
+     * Log
+     */
+    log: Array<string>;
+    /**
+     * Split Kept Note
+     */
+    split_kept_note: string | null;
+};
+
+/**
+ * UpdatedOut
+ *
+ * What confirming an update, or finishing its review, did.
+ */
+export type UpdatedOut = {
+    /**
+     * Deck Id
+     */
+    deck_id: number;
+    /**
+     * Deck Name
+     */
+    deck_name: string;
+    /**
+     * Pending
+     */
+    pending: boolean;
+    /**
+     * Version Added
+     */
+    version_added: boolean;
+    /**
+     * Matchups Created
+     */
+    matchups_created: number;
+    /**
+     * Matchups Waiting
+     */
+    matchups_waiting: boolean;
+    /**
+     * Warnings
+     */
+    warnings: Array<string>;
 };
 
 /**
@@ -3984,6 +4442,184 @@ export type ShareSwapResponses = {
 
 export type ShareSwapResponse = ShareSwapResponses[keyof ShareSwapResponses];
 
+export type NewCardsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/new-cards';
+};
+
+export type NewCardsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type NewCardsError = NewCardsErrors[keyof NewCardsErrors];
+
+export type NewCardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NewCardsOut;
+};
+
+export type NewCardsResponse = NewCardsResponses[keyof NewCardsResponses];
+
+export type MatchupNewCardsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+        kind?: PlanKind;
+        /**
+         * Name
+         */
+        name?: string;
+    };
+    url: '/api/decks/{deck_id}/matchup/new-cards';
+};
+
+export type MatchupNewCardsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type MatchupNewCardsError = MatchupNewCardsErrors[keyof MatchupNewCardsErrors];
+
+export type MatchupNewCardsResponses = {
+    /**
+     * Successful Response
+     */
+    200: NewCardsOut;
+};
+
+export type MatchupNewCardsResponse = MatchupNewCardsResponses[keyof MatchupNewCardsResponses];
+
+export type DismissNewCardData = {
+    body: DismissIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/new-cards/dismiss';
+};
+
+export type DismissNewCardErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DismissNewCardError = DismissNewCardErrors[keyof DismissNewCardErrors];
+
+export type DismissNewCardResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DismissNewCardResponse = DismissNewCardResponses[keyof DismissNewCardResponses];
+
+export type DismissNewCardForMatchupData = {
+    body: DismissMatchupIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/new-cards/dismiss-matchup';
+};
+
+export type DismissNewCardForMatchupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DismissNewCardForMatchupError = DismissNewCardForMatchupErrors[keyof DismissNewCardForMatchupErrors];
+
+export type DismissNewCardForMatchupResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DismissNewCardForMatchupResponse = DismissNewCardForMatchupResponses[keyof DismissNewCardForMatchupResponses];
+
 export type ResetPdfSettingsData = {
     body?: never;
     path?: never;
@@ -4837,3 +5473,423 @@ export type ApplySuggestionResponses = {
 };
 
 export type ApplySuggestionResponse = ApplySuggestionResponses[keyof ApplySuggestionResponses];
+
+export type StageUpdateData = {
+    body: UpdateIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/update';
+};
+
+export type StageUpdateErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type StageUpdateError = StageUpdateErrors[keyof StageUpdateErrors];
+
+export type StageUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateOut;
+};
+
+export type StageUpdateResponse = StageUpdateResponses[keyof StageUpdateResponses];
+
+export type SetUpdateSplitData = {
+    body: SplitIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/update/split';
+};
+
+export type SetUpdateSplitErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SetUpdateSplitError = SetUpdateSplitErrors[keyof SetUpdateSplitErrors];
+
+export type SetUpdateSplitResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdateOut;
+};
+
+export type SetUpdateSplitResponse = SetUpdateSplitResponses[keyof SetUpdateSplitResponses];
+
+export type ConfirmUpdateData = {
+    body: ConfirmIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/update/confirm';
+};
+
+export type ConfirmUpdateErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ConfirmUpdateError = ConfirmUpdateErrors[keyof ConfirmUpdateErrors];
+
+export type ConfirmUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdatedOut;
+};
+
+export type ConfirmUpdateResponse = ConfirmUpdateResponses[keyof ConfirmUpdateResponses];
+
+export type CancelUpdateData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Draft
+         */
+        draft: string;
+    };
+    url: '/api/updates';
+};
+
+export type CancelUpdateErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CancelUpdateError = CancelUpdateErrors[keyof CancelUpdateErrors];
+
+export type CancelUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type CancelUpdateResponse = CancelUpdateResponses[keyof CancelUpdateResponses];
+
+export type DiscardReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review';
+};
+
+export type DiscardReviewErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DiscardReviewError = DiscardReviewErrors[keyof DiscardReviewErrors];
+
+export type DiscardReviewResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DiscardReviewResponse = DiscardReviewResponses[keyof DiscardReviewResponses];
+
+export type DeckReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review';
+};
+
+export type DeckReviewErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeckReviewError = DeckReviewErrors[keyof DeckReviewErrors];
+
+export type DeckReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewOut;
+};
+
+export type DeckReviewResponse = DeckReviewResponses[keyof DeckReviewResponses];
+
+export type ChooseReviewMatchupData = {
+    body: ChoiceIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review/choice';
+};
+
+export type ChooseReviewMatchupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ChooseReviewMatchupError = ChooseReviewMatchupErrors[keyof ChooseReviewMatchupErrors];
+
+export type ChooseReviewMatchupResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewOut;
+};
+
+export type ChooseReviewMatchupResponse = ChooseReviewMatchupResponses[keyof ChooseReviewMatchupResponses];
+
+export type ChooseReviewAllData = {
+    body: ChoiceAllIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review/choice-all';
+};
+
+export type ChooseReviewAllErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ChooseReviewAllError = ChooseReviewAllErrors[keyof ChooseReviewAllErrors];
+
+export type ChooseReviewAllResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewOut;
+};
+
+export type ChooseReviewAllResponse = ChooseReviewAllResponses[keyof ChooseReviewAllResponses];
+
+export type ChooseReviewFixData = {
+    body: FixIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review/fix';
+};
+
+export type ChooseReviewFixErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ChooseReviewFixError = ChooseReviewFixErrors[keyof ChooseReviewFixErrors];
+
+export type ChooseReviewFixResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewOut;
+};
+
+export type ChooseReviewFixResponse = ChooseReviewFixResponses[keyof ChooseReviewFixResponses];
+
+export type ApplyReviewData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review/apply';
+};
+
+export type ApplyReviewErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ApplyReviewError = ApplyReviewErrors[keyof ApplyReviewErrors];
+
+export type ApplyReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: UpdatedOut;
+};
+
+export type ApplyReviewResponse = ApplyReviewResponses[keyof ApplyReviewResponses];

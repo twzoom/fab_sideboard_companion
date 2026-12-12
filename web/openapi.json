@@ -2771,6 +2771,328 @@
         }
       }
     },
+    "/api/decks/{deck_id}/new-cards": {
+      "get": {
+        "summary": "New Cards",
+        "description": "Return the new sideboard cards with the matchups suggested for each.",
+        "operationId": "new_cards",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewCardsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/matchup/new-cards": {
+      "get": {
+        "summary": "Matchup New Cards",
+        "description": "Return the new cards suggested for one matchup.",
+        "operationId": "matchup_new_cards",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "hero",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Hero"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlanKind",
+              "default": "plain"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewCardsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/new-cards/dismiss": {
+      "post": {
+        "summary": "Dismiss New Card",
+        "description": "Drop the new card for good.",
+        "operationId": "dismiss_new_card",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/new-cards/dismiss-matchup": {
+      "post": {
+        "summary": "Dismiss New Card For Matchup",
+        "description": "Stop suggesting the new card for one matchup.",
+        "operationId": "dismiss_new_card_for_matchup",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissMatchupIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/pdf-settings": {
       "get": {
         "summary": "Pdf Settings",
@@ -4363,6 +4685,768 @@
           }
         }
       }
+    },
+    "/api/decks/{deck_id}/update": {
+      "post": {
+        "summary": "Stage Update",
+        "description": "Read the entries and stage them as a sync into the open deck; nothing is saved.",
+        "operationId": "stage_update",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/update/split": {
+      "post": {
+        "summary": "Set Update Split",
+        "description": "Stage the same exports again with the chosen PDF split mode.",
+        "operationId": "set_update_split",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/update/confirm": {
+      "post": {
+        "summary": "Confirm Update",
+        "description": "Save the update: at once, or as a pending review when a matchup changes.",
+        "operationId": "confirm_update",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatedOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/updates": {
+      "delete": {
+        "summary": "Cancel Update",
+        "description": "Drop the draft; an unknown one is no error.",
+        "operationId": "cancel_update",
+        "parameters": [
+          {
+            "name": "draft",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/review": {
+      "get": {
+        "summary": "Deck Review",
+        "description": "Return the deck's pending review (404 `no_review` without one).",
+        "operationId": "deck_review",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Discard Review",
+        "description": "Drop the pending review (and the Fabrary matchups it held).",
+        "operationId": "discard_review",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/review/choice": {
+      "put": {
+        "summary": "Choose Review Matchup",
+        "description": "Choose Apply or Ignore of a cause for one matchup.",
+        "operationId": "choose_review_matchup",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/review/choice-all": {
+      "put": {
+        "summary": "Choose Review All",
+        "description": "Choose Apply or Ignore of a cause for every matchup that offers it.",
+        "operationId": "choose_review_all",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceAllIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/review/fix": {
+      "put": {
+        "summary": "Choose Review Fix",
+        "description": "Choose the fix of a broken rule; no kind clears it.",
+        "operationId": "choose_review_fix",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/decks/{deck_id}/review/apply": {
+      "post": {
+        "summary": "Apply Review",
+        "description": "Finish the review: save the update with the choices.",
+        "operationId": "apply_review",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatedOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4551,6 +5635,56 @@
         "title": "BoxOut",
         "description": "What the box holds, and why anything was refused."
       },
+      "BreakOut": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/FixOptionOut"
+            },
+            "type": "array",
+            "title": "Fixes"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FixOptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heroes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Heroes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "card",
+          "text",
+          "fixes",
+          "chosen",
+          "heroes"
+        ],
+        "title": "BreakOut",
+        "description": "A rule the update newly breaks."
+      },
       "CardCoreIn": {
         "properties": {
           "name": {
@@ -4680,6 +5814,64 @@
         "title": "CardTagRowOut",
         "description": "One card of the deck with its tags (``CardTagRow``)."
       },
+      "CauseOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "default": {
+            "$ref": "#/components/schemas/Choice"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "can_preserve_all": {
+            "type": "boolean",
+            "title": "Can Preserve All"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "title",
+          "default",
+          "rows",
+          "can_preserve_all"
+        ],
+        "title": "CauseOut",
+        "description": "One cause with the matchups it affects."
+      },
+      "ChangeGroupOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "lines"
+        ],
+        "title": "ChangeGroupOut",
+        "description": "One kind of decklist change with its lines."
+      },
       "CheckIn": {
         "properties": {
           "entries": {
@@ -4696,6 +5888,69 @@
         ],
         "title": "CheckIn",
         "description": "The entries a drop box holds so far, oldest first."
+      },
+      "Choice": {
+        "type": "string",
+        "enum": [
+          "follow",
+          "preserve"
+        ],
+        "title": "Choice",
+        "description": "What a sync review does with a cause.\n\n``FOLLOW`` is shown as \"Apply\" and ``PRESERVE`` as \"Ignore\" (owner\ndecision); identifiers and stored values keep the older words."
+      },
+      "ChoiceAllIn": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "choice"
+        ],
+        "title": "ChoiceAllIn",
+        "description": "Choose Apply or Ignore of a cause for every matchup that offers it."
+      },
+      "ChoiceIn": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "plan",
+          "choice"
+        ],
+        "title": "ChoiceIn",
+        "description": "Choose Apply or Ignore of a cause for one matchup."
+      },
+      "ConfirmIn": {
+        "properties": {
+          "draft": {
+            "type": "string",
+            "title": "Draft"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft"
+        ],
+        "title": "ConfirmIn",
+        "description": "Confirm this draft."
       },
       "CopiesIn": {
         "properties": {
@@ -4957,6 +6212,36 @@
         ],
         "title": "DeckSummaryOut",
         "description": "One deck of the deck list (``DeckSummary``)."
+      },
+      "DismissIn": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card"
+        ],
+        "title": "DismissIn",
+        "description": "Dismiss this card."
+      },
+      "DismissMatchupIn": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PlanIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "plan"
+        ],
+        "title": "DismissMatchupIn",
+        "description": "Dismiss this card for one matchup."
       },
       "EditIn": {
         "properties": {
@@ -5360,6 +6645,84 @@
         ],
         "title": "ErrorOut",
         "description": "Every error answer of the API."
+      },
+      "FixIn": {
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FixKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replacement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "card"
+        ],
+        "title": "FixIn",
+        "description": "Choose the fix of a break; no ``kind`` clears it."
+      },
+      "FixKind": {
+        "type": "string",
+        "enum": [
+          "replace",
+          "clamp",
+          "fill",
+          "drop"
+        ],
+        "title": "FixKind",
+        "description": "What a fix does to a broken rule."
+      },
+      "FixOptionOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FixKind"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "card",
+          "text"
+        ],
+        "title": "FixOptionOut",
+        "description": "One offered fix."
       },
       "FlagIn": {
         "properties": {
@@ -6641,6 +8004,75 @@
         "title": "NameIn",
         "description": "The deck's own name."
       },
+      "NewCardMatchupOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "flag": {
+            "type": "string",
+            "title": "Flag"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "reasons",
+          "flag"
+        ],
+        "title": "NewCardMatchupOut",
+        "description": "A matchup suggested for a new card: why, and the matchup page's info text."
+      },
+      "NewCardOut": {
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "matchups": {
+            "items": {
+              "$ref": "#/components/schemas/NewCardMatchupOut"
+            },
+            "type": "array",
+            "title": "Matchups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "matchups"
+        ],
+        "title": "NewCardOut",
+        "description": "A new sideboard card with the matchups suggested for it."
+      },
+      "NewCardsOut": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/NewCardOut"
+            },
+            "type": "array",
+            "title": "Cards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "title": "NewCardsOut",
+        "description": "The new sideboard cards that have a matchup to suggest."
+      },
       "NewFlagOut": {
         "properties": {
           "level": {
@@ -7327,6 +8759,92 @@
         "title": "ResultOut",
         "description": "A resolved matchup (``ResultView``)."
       },
+      "ReviewOut": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "breaks": {
+            "items": {
+              "$ref": "#/components/schemas/BreakOut"
+            },
+            "type": "array",
+            "title": "Breaks"
+          },
+          "causes": {
+            "items": {
+              "$ref": "#/components/schemas/CauseOut"
+            },
+            "type": "array",
+            "title": "Causes"
+          },
+          "matchups": {
+            "type": "integer",
+            "title": "Matchups"
+          },
+          "preserving": {
+            "type": "integer",
+            "title": "Preserving"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blockers"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "can_apply": {
+            "type": "boolean",
+            "title": "Can Apply"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "name",
+          "changes",
+          "breaks",
+          "causes",
+          "matchups",
+          "preserving",
+          "blockers",
+          "problem",
+          "can_apply"
+        ],
+        "title": "ReviewOut",
+        "description": "The pending review (``ReviewView``); ``problem`` replaces the rest."
+      },
+      "ReviewState": {
+        "type": "string",
+        "enum": [
+          "review",
+          "needs_pick"
+        ],
+        "title": "ReviewState",
+        "description": "What a pending sync waits for."
+      },
       "RowIn": {
         "properties": {
           "draft": {
@@ -7355,6 +8873,58 @@
         ],
         "title": "RowIn",
         "description": "Put one deck card's row back at the saved split."
+      },
+      "RowOut": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanOut"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          },
+          "offered": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array",
+            "title": "Offered"
+          },
+          "chosen": {
+            "$ref": "#/components/schemas/Choice"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "follow_only": {
+            "type": "boolean",
+            "title": "Follow Only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "label",
+          "change",
+          "offered",
+          "chosen",
+          "error",
+          "follow_only"
+        ],
+        "title": "RowOut",
+        "description": "One matchup under a cause."
       },
       "RulePairOut": {
         "properties": {
@@ -7732,6 +9302,52 @@
         ],
         "title": "SpanOut",
         "description": "A piece of a suggestion's text; ``strong`` ones are shown bold."
+      },
+      "SplitChoiceOut": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/PdfSplitMode"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "chosen": {
+            "type": "boolean",
+            "title": "Chosen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "title",
+          "caption",
+          "chosen"
+        ],
+        "title": "SplitChoiceOut",
+        "description": "One split the review offers."
+      },
+      "SplitIn": {
+        "properties": {
+          "draft": {
+            "type": "string",
+            "title": "Draft"
+          },
+          "split_mode": {
+            "$ref": "#/components/schemas/PdfSplitMode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "split_mode"
+        ],
+        "title": "SplitIn",
+        "description": "Stage the draft again with this PDF split mode."
       },
       "SplitModeIn": {
         "properties": {
@@ -8130,6 +9746,212 @@
         ],
         "title": "UnreleasedOut",
         "description": "A hero not released yet (``UnreleasedHero``)."
+      },
+      "UpdateIn": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/BoxEntryIn"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "replace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "title": "UpdateIn",
+        "description": "The box's entries; ``replace`` is the earlier draft this one takes the place of."
+      },
+      "UpdateOut": {
+        "properties": {
+          "draft": {
+            "type": "string",
+            "title": "Draft"
+          },
+          "view": {
+            "$ref": "#/components/schemas/UpdateViewOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft",
+          "view"
+        ],
+        "title": "UpdateOut",
+        "description": "A staged update: its draft id and what the review shows."
+      },
+      "UpdateViewOut": {
+        "properties": {
+          "sources": {
+            "type": "string",
+            "title": "Sources"
+          },
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "no_changes": {
+            "type": "boolean",
+            "title": "No Changes"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "kept_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Name"
+          },
+          "link_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Warning"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitChoiceOut"
+            },
+            "type": "array",
+            "title": "Splits"
+          },
+          "differences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Differences"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeGroupOut"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "log": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Log"
+          },
+          "split_kept_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split Kept Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources",
+          "hero",
+          "format",
+          "no_changes",
+          "changes",
+          "kept_name",
+          "link_warning",
+          "splits",
+          "differences",
+          "groups",
+          "notes",
+          "log",
+          "split_kept_note"
+        ],
+        "title": "UpdateViewOut",
+        "description": "The update review (``UpdateView``)."
+      },
+      "UpdatedOut": {
+        "properties": {
+          "deck_id": {
+            "type": "integer",
+            "title": "Deck Id"
+          },
+          "deck_name": {
+            "type": "string",
+            "title": "Deck Name"
+          },
+          "pending": {
+            "type": "boolean",
+            "title": "Pending"
+          },
+          "version_added": {
+            "type": "boolean",
+            "title": "Version Added"
+          },
+          "matchups_created": {
+            "type": "integer",
+            "title": "Matchups Created"
+          },
+          "matchups_waiting": {
+            "type": "boolean",
+            "title": "Matchups Waiting"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deck_id",
+          "deck_name",
+          "pending",
+          "version_added",
+          "matchups_created",
+          "matchups_waiting",
+          "warnings"
+        ],
+        "title": "UpdatedOut",
+        "description": "What confirming an update, or finishing its review, did."
       },
       "ZoneLineOut": {
         "properties": {

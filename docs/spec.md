@@ -232,7 +232,13 @@ In the new web app the Decks page holds the one drop box (the whole page on a fi
 fills it, "Import" reads it and always creates a new deck, whatever saved deck has the same link or hero (updating is a
 later step). The format is asked only when the exports leave it open. The deck then opens on Matchups with a
 dismissible banner (matchups imported, Export PDF, matchups without a hero, cards no matchup mentions, import notes).
-The Streamlit description below stands until the cut-over.
+The deck's "Update from Fabrary" (left, under the banner) opens a dialog on the open deck, never leaving it: it takes the
+same box (PDF and/or card list txt), refuses an export for another hero, then shows the one-page sync review (deck
+changes, the split choice when it matters, decklist changes, things to check, the import log) with Confirm and Cancel.
+A sync that changes no matchup is saved at once with a "Deck updated" banner; otherwise it is stored as a pending
+review and the deck opens on its Review page (Change handling). The dialog needs no target choice, no new deck and no
+plan copy. A stored sync that only waits for a default loadout pick can be discarded there; the pick itself is still
+Streamlit's. The Streamlit description below stands until the cut-over.
 
 **One "Import Deck" page** has one box for a card list txt (a file or pasted text), a decklist registration pdf, or
 both; the tool tells them apart by content. Drop a file on the box, choose one, or paste with Ctrl+V; the box holds at
@@ -664,7 +670,7 @@ existing rules.
 * **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
   matchup whose deck already holds the card or whose hero rules name it is not suggested.
 * **Add rule** opens the matchup with a new hero rule prefilled (the card as an added line, or an equipment swap);
-  nothing changes until you save it. **Dismiss** drops the card (in the box) or hides it for that matchup (on its
+  nothing changes until you save it (the new app has no rule editor: its box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
   page). A suggestion also goes when the card leaves the sideboard.
 
 ## Rule suggestions from observed patterns

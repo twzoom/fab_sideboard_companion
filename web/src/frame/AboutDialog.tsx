@@ -26,7 +26,12 @@ function withLinks(text: string): ReactNode[] {
 export function AboutDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { data } = useQuery({ ...aboutOptions(), enabled: opened });
   return (
-    <Modal opened={opened} onClose={onClose} title="About">
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title="About"
+      closeButtonProps={{ "aria-label": "Close about" }}
+    >
       {data !== undefined && (
         <>
           <Text size="sm" mb="md">

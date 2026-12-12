@@ -32,6 +32,7 @@ export function SettingsPanel({ opened, onClose, update }: Props) {
       opened={opened}
       onClose={onClose}
       position="right"
+      closeButtonProps={{ "aria-label": "Close settings" }}
       size={460}
       title={<Title order={2}>Settings</Title>}
     >

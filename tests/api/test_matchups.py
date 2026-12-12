@@ -12,7 +12,7 @@ from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, _banned
+from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, _banned, _hero_draft
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -360,3 +360,68 @@ def test_target_options_and_create(client: TestClient, deck: int) -> None:
     for bad in (DORI_NAME, "@go:first"):
         refused = client.post(_url(deck, "matchups/target"), json={"name": bad})
         assert refused.status_code == 422
+
+
+def test_a_hero_without_a_plan_gets_only_the_chosen_plan(
+    client: TestClient, deck: int
+) -> None:
+    second = {"hero": DORI_NAME, "kind": "second", "name": ""}
+    found = client.post(
+        _url(deck, "matchup/variant"), json={"plan": second, "use_rules": []}
+    )
+    assert found.status_code == 200
+    assert found.json()["plans"] == [second]
+    tab = client.get(_url(deck, "matchups")).json()
+    assert [(r["plan"]["hero"], r["plan"]["kind"]) for r in tab["rows"]] == [
+        (BRAVO_NAME, "plain"),
+        (DORI_NAME, "second"),
+    ]
+    assert DORI_NAME not in {h["hero"] for h in tab["not_started"]}
+
+
+def test_variant_refusals_of_a_hero_and_a_name(
+    client: TestClient,
+    deck: int,
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+) -> None:
+    create = _url(deck, "matchup/variant")
+    nobody = {"hero": "Nobody", "kind": "first", "name": ""}
+    assert (
+        client.post(create, json={"plan": nobody, "use_rules": []}).status_code == 422
+    )
+    clash = _plan("custom", "Going first")
+    assert client.post(create, json={"plan": clash, "use_rules": []}).status_code == 422
+    _banned(monkeypatch, library, DORI_NAME, Format.CC)
+    banned = {"hero": DORI_NAME, "kind": "first", "name": ""}
+    assert (
+        client.post(create, json={"plan": banned, "use_rules": []}).status_code == 422
+    )
+
+
+def test_delete_dialog_counts_hero_rules_and_words_targets(
+    client: TestClient, deck: int
+) -> None:
+    first = PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
+    client.post(_url(deck, "matchup/variant"), json={"plan": _plan(), "use_rules": []})
+    assert services.save_rule(deck, _hero_draft("Own"), None, plan=first) == ()
+    two = client.get(_url(deck, "matchup/delete-dialog"), params=_plan()).json()
+    assert "1 hero rule used by no other plan is deleted too." in two["text"]
+    client.post(_url(deck, "matchups/target"), json={"name": "@class:guardian"})
+    plan = {"hero": "@class:guardian", "kind": "plain", "name": ""}
+    target = client.get(_url(deck, "matchup/delete-dialog"), params=plan).json()
+    assert target["title"] == "Delete the matchup against Guardian?"
+    assert "goes back" not in target["text"]
+
+
+def test_delete_dialog_of_an_archived_plan(
+    client: TestClient,
+    deck: int,
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+) -> None:
+    _banned(monkeypatch, library, BRAVO_NAME, Format.CC)
+    client.post(_url(deck, "matchups/archive"), json={"heroes": [BRAVO_NAME]})
+    found = client.get(_url(deck, "matchup/delete-dialog"), params=PLAN).json()
+    assert found["confirm"] == "Delete matchup"
+    assert "goes back to Not started" in found["text"]

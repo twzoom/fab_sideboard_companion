@@ -12,16 +12,20 @@ export function Section({
   title,
   count,
   open = false,
+  searching = false,
   action,
   children,
 }: {
   title: string;
   count: number;
   open?: boolean;
+  /** A search is on: the section shows its matches whether or not it was opened. */
+  searching?: boolean;
   action?: ReactNode;
   children: ReactNode;
 }) {
-  const [shown, setShown] = useState(open);
+  const [opened, setOpened] = useState(open);
+  const shown = opened || searching;
   const id = useId();
   return (
     <section>
@@ -31,7 +35,7 @@ export function Section({
           className={classes.toggle}
           aria-expanded={shown}
           aria-controls={id}
-          onClick={() => setShown(!shown)}
+          onClick={() => setOpened(!shown)}
         >
           <span aria-hidden>{shown ? "▾" : "▸"}</span>
           <span>{`${title} (${count})`}</span>

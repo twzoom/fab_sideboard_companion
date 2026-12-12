@@ -294,6 +294,11 @@ fresh plan: `PUT .../matchup/copies|equipment|note|turn-order`, `POST .../matchu
 withdraw-pair|hero`. `POST .../matchups` creates matchups for heroes (keeping the new-hero suggestion) and
 `POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale). A missing plan is a
 404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`.
+Plans: `GET .../matchup/variant-options?hero=` says which kinds and hero rules a new plan can have; `POST
+.../matchup/variant` creates it and `PUT .../matchup/variant-name` renames a custom one (both answer with the plan's
+page); `GET .../matchup/delete-dialog` words what a delete takes along (title, text, button) and `DELETE .../matchup`
+deletes the plan and answers with the fresh list. `GET .../matchups/targets` lists the classes, talents and tags that
+can get a matchup and `POST .../matchups/target` creates the plain one.
 
 The grid's routes: `GET .../matchups/grid` lists the hero plans (not archived, no class or tag matchups) against the
 deck's cards, with the shared swaps and the classes, talents and tags of those heroes as groups.

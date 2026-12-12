@@ -196,7 +196,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
         </Section>
       )}
       {unreleased.length > 0 && (
-        <Section title="Unreleased" count={unreleased.length}>
+        <Section title="Unreleased" count={unreleased.length} searching={needle !== ""}>
           <UnreleasedRows
             heroes={unreleased}
             busy={create.isPending}
@@ -206,7 +206,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
         </Section>
       )}
       {covered.length > 0 && (
-        <Section title="Covered" count={covered.length}>
+        <Section title="Covered" count={covered.length} searching={needle !== ""}>
           <CoveredRows
             heroes={covered}
             busy={create.isPending}
@@ -215,7 +215,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
         </Section>
       )}
       {archived.length > 0 && (
-        <Section title="Archived" count={archived.length}>
+        <Section title="Archived" count={archived.length} searching={needle !== ""}>
           <ArchivedRows
             rows={archived}
             onOpen={(row) => show(planRef(row.plan))}

@@ -27,6 +27,7 @@ export function NicknamesBlock() {
       queryClient.setQueryData(nicknamesQueryKey(), saved);
       setProblem(null);
       done();
+      await queryClient.invalidateQueries();
     } catch (error) {
       setProblem(errorMessage(error));
     }
@@ -37,6 +38,7 @@ export function NicknamesBlock() {
       const saved = await remove.mutateAsync({ query: { hero: target } });
       queryClient.setQueryData(nicknamesQueryKey(), saved);
       setProblem(null);
+      await queryClient.invalidateQueries();
     } catch (error) {
       setProblem(errorMessage(error));
     }

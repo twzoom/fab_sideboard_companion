@@ -278,7 +278,8 @@ The Settings panel's routes: `GET`/`PUT /api/settings` (unreleased heroes, autom
 `GET`/`PUT`/`DELETE /api/nicknames` (the hero of a delete is the `hero` query), `GET /api/card-data` (version and
 pending update summary), `POST /api/card-data/update` (one at a time: a second is a 409 `update_running`),
 `/dismiss` and `/quiet`, and `GET /api/about` (the Legend Story Studios notice and the icon credit). The card data
-routes (but dismiss and quiet) answer with a startup problem too.
+routes need no ready library: with a startup problem `GET /api/card-data` answers no version and no summary, the update
+runs and `/api/about` answers; dismiss and quiet, like the settings and nickname routes, are refused with a 503.
 
 The Print screen's routes: `GET`/`PUT`/`DELETE /api/pdf-settings` read, save and reset the print settings;
 `GET /api/decks/{id}/print` gives the counts (printing, needs attention, archived), why nothing can print and the PDF

@@ -224,3 +224,19 @@ test("About shows the notice word for word and the credit as a link", async () =
   );
   expect(within(dialog).queryByRole("img")).toBeNull();
 });
+
+test("a saved setting refetches what is behind the panel", async () => {
+  let decks = 0;
+  const { answers } = settingsAnswers({
+    "/api/decks": () => {
+      decks += 1;
+      return ANSWERS["/api/decks"];
+    },
+  });
+  openApp("/decks", answers);
+  const panel = await openSettings();
+  await waitFor(() => expect(decks).toBeGreaterThan(0));
+  const before = decks;
+  await userEvent.click(await within(panel).findByRole("switch", { name: /Show unreleased/ }));
+  await waitFor(() => expect(decks).toBeGreaterThan(before));
+});

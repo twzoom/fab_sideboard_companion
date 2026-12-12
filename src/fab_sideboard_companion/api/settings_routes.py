@@ -113,9 +113,10 @@ def _summary() -> CardUpdateOut | None:
 )
 def card_data() -> CardDataOut:
     """Return the card data version and the update summary not yet dismissed."""
-    if services.startup_problem() is not None:
-        return CardDataOut(version=services.app_status().card_data, summary=None)
-    return CardDataOut(version=services.card_data_version(), summary=_summary())
+    status = services.app_status()
+    if status.problem is not None:
+        return CardDataOut(version=status.card_data, summary=None)
+    return CardDataOut(version=status.card_data, summary=_summary())
 
 
 @card_data_router.post(

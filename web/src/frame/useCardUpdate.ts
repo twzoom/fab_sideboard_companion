@@ -14,7 +14,7 @@ export const FADE_MS = 10_000;
  * neither stops it nor loses its answer. An update that flagged no deck leaves a short message
  * that fades; one that did leaves its summary in the card data block until it is dismissed.
  */
-export function useCardUpdate() {
+export function useCardUpdate(watching: boolean) {
   const queryClient = useQueryClient();
   const update = useMutation(updateCardDataMutation());
   const quiet = useMutation(takeQuietUpdateMutation());
@@ -22,10 +22,11 @@ export function useCardUpdate() {
   const [lines, setLines] = useState<string[] | null>(null);
 
   useEffect(() => {
-    if (lines === null) return;
+    // The message fades only while the panel is open: closed, nobody would see it.
+    if (lines === null || !watching) return;
     const timer = window.setTimeout(() => setLines(null), FADE_MS);
     return () => window.clearTimeout(timer);
-  }, [lines]);
+  }, [lines, watching]);
 
   async function run() {
     setMessage(null);

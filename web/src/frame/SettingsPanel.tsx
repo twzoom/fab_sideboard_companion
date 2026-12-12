@@ -50,18 +50,24 @@ function Settings() {
   const [problem, setProblem] = useState<string | null>(null);
   if (data === undefined) return null;
 
-  /** Saves `patch` on the latest stored settings, so quick changes compose. */
+  /**
+   * Saves `patch` on the latest settings. The change shows at once (a quick second change
+   * builds on it); every query is refetched after the save, as the screens behind the panel
+   * show these settings (unreleased heroes, pitch warning), and after a refusal, to show
+   * what is stored.
+   */
   async function change(patch: Partial<SettingsModel>) {
     const latest = queryClient.getQueryData<SettingsModel>(settingsQueryKey());
     if (latest === undefined) return;
+    const next = { ...latest, ...patch };
+    queryClient.setQueryData(settingsQueryKey(), next);
     try {
-      const saved = await save.mutateAsync({ body: { ...latest, ...patch } });
-      queryClient.setQueryData(settingsQueryKey(), saved);
+      await save.mutateAsync({ body: next });
       setProblem(null);
     } catch (error) {
       setProblem(errorMessage(error));
-      await queryClient.invalidateQueries({ queryKey: settingsQueryKey() });
     }
+    await queryClient.invalidateQueries();
   }
 
   function color(key: Color, patch: Partial<ColorWarningModel>) {

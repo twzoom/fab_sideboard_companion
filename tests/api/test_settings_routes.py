@@ -4,6 +4,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion import services
+from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
 from fab_sideboard_companion.services.about import LSS_NOTICE
 from fab_sideboard_companion.services.views.card_update_views import (
@@ -149,3 +150,37 @@ def test_about_notice(client: TestClient) -> None:
         "FaB Sideboard Companion is in no way affiliated with Legend Story Studios."
     )
     assert "game-icons.net" in found["credit"]
+
+
+def _missing() -> None:
+    msg = "No card data: run the fetch command"
+    raise CardDataMissingError(msg)
+
+
+def test_routes_during_a_startup_problem(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(services.core, "load_card_data", _missing)
+    assert client.get("/api/about").status_code == 200
+    found = client.get("/api/card-data")
+    assert found.status_code == 200
+    assert found.json()["summary"] is None
+    for method, path in (
+        ("get", "/api/settings"),
+        ("get", "/api/nicknames"),
+        ("post", "/api/card-data/dismiss"),
+        ("post", "/api/card-data/quiet"),
+    ):
+        assert client.request(method, path).status_code == 503, path
+
+
+def test_quiet_update_returns_its_lines(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lines = ("Card data updated", "now v2", "1 new hero")
+    monkeypatch.setattr(services, "take_quiet_card_update", lambda: lines)
+    assert client.post("/api/card-data/quiet").json() == {"lines": list(lines)}

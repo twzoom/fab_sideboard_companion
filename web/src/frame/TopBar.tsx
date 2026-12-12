@@ -15,7 +15,7 @@ export function TopBar({ ready }: { ready: boolean }) {
   const { deckId } = useParams({ strict: false });
   const [settings, setSettings] = useState(false);
   const [about, setAbout] = useState(false);
-  const update = useCardUpdate();
+  const update = useCardUpdate(settings);
   const { data: cardData } = useQuery({ ...cardDataOptions(), enabled: ready });
   return (
     <div className={classes.top}>

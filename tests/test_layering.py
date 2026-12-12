@@ -119,3 +119,38 @@ def test_unknown_subpackage_fails(tmp_path: Path) -> None:
     write_modules(tmp_path, {"extra/__init__.py": ""})
 
     assert forbidden_imports(tmp_path) == ["extra: subpackage not in the layer table"]
+
+
+STREAMLIT_PLACES = (
+    "src",
+    "tests",
+    "scripts",
+    "docs",
+    "web/src",
+    ".github",
+    ".claude/workflow.md",
+    ".claude/workflow.toml",
+    "CLAUDE.md",
+    "pyproject.toml",
+    "uv.lock",
+    "justfile",
+    ".gitignore",
+)
+"""Where the removed Streamlit app must not come back."""
+
+
+def test_no_streamlit_left() -> None:
+    root = SOURCE.parents[1]
+    found: list[str] = []
+    for place in STREAMLIT_PLACES:
+        folder = root / place
+        files = [folder] if folder.is_file() else sorted(folder.rglob("*"))
+        found.extend(
+            path.relative_to(root).as_posix()
+            for path in files
+            if path.is_file()
+            and path != Path(__file__).resolve()
+            and "__pycache__" not in path.parts
+            and b"streamlit" in path.read_bytes().lower()
+        )
+    assert found == []

@@ -1,7 +1,7 @@
 """Pure builders of the PDF export page's texts.
 
 ``services.export_view`` and ``services.export_pdf`` fill ``ExportView`` and
-``ExportResult``; the screen only draws what they hold. ``change_setting`` is
+``ExportResult``; the UI only draws what they hold. ``change_setting`` is
 how the page edits a ``PdfSettings``: a refused change raises a readable
 ``ValueError``.
 """

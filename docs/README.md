@@ -326,4 +326,4 @@ The equipment and weapon icons come from [game-icons.net](https://game-icons.net
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), not this project's MIT license. Icons made by Lorc,
 Delapouite, Sbed, Zajkonur, Skoll and John Colburn. The files in `src/fab_sideboard_companion/domain/icon_art/` are
 unchanged but renamed (`ATTRIBUTION.md` there names each original and its artist, `LICENSE.txt` the license); the app
-and the PDF draw them in the text color. The app's sidebar shows the same credit.
+and the PDF draw them in the text color. The app's About dialog shows the same credit.

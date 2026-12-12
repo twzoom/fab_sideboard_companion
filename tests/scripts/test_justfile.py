@@ -29,6 +29,10 @@ def test_full_suite_requires_card_data() -> None:
     assert '[env("FAB_REQUIRE_CARD_DATA", "1")]\ntest-full' in JUSTFILE
 
 
+def test_browser_test_recipe_opts_in() -> None:
+    assert '[env("FAB_BROWSER_TEST", "1")]\ntest-browser' in JUSTFILE
+
+
 def test_web_recipes_run_commands_of_the_web_script() -> None:
     script = (ROOT / "scripts" / "web.py").read_text(encoding="utf-8")
     commands = re.findall(r"scripts/web\.py (\w+)", JUSTFILE)

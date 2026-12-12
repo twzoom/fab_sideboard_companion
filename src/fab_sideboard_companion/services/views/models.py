@@ -352,7 +352,7 @@ class MatchupLine:
     note: str
 
 
-# --- Import of a new deck (the new app) ------------------------------
+# --- Import of a new deck ------------------------------
 
 
 class MatchupState(StrEnum):

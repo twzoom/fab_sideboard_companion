@@ -3,6 +3,7 @@
 import importlib.util
 import os
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -22,7 +23,7 @@ def require_enabled() -> None:
         pytest.skip(f"browser test: set {ENABLE_VARIABLE}=1 to run it")
 
 
-def skip_or_fail(reason: str) -> None:
+def skip_or_fail(reason: str) -> NoReturn:
     """Skip the test, or fail it when ``FAB_REQUIRE_BROWSER=1`` (CI)."""
     if os.environ.get(REQUIRE_VARIABLE) == "1":
         pytest.fail(f"{reason}; {REQUIRE_VARIABLE}=1 requires it")

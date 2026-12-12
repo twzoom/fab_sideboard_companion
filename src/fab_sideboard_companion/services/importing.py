@@ -288,7 +288,7 @@ def deck_format(deck_id: int) -> Format:
         return repo.get_deck(session, deck_id).format
 
 
-# --- Import of a new deck (the new app) -----------------------------------------------
+# --- Import of a new deck -----------------------------------------------
 
 
 def import_new_deck(

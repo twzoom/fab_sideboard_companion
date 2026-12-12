@@ -4,7 +4,7 @@
 values (a card picked or not, counts, booleans), converts to and from a
 ``Rule`` (``draft_from_rule``, ``build_rule``) and says what is wrong in
 readable lines, never raw pydantic text. Every line has a ``uid`` that never
-changes when lines are removed (the screen keys its widgets by it).
+changes when lines are removed (a UI can key its widgets by it).
 """
 
 from dataclasses import dataclass, replace
@@ -289,7 +289,7 @@ def hero_impact_text(
 
     ``on_in`` are the plans that have the rule on, ``None`` for an opponent with
     a single plain matchup. ``opponent`` is what the sentence calls it. Plain
-    text: the screen escapes it.
+    text: the UI escapes it.
     """
     if on_in is None:
         sentence = "It is removed from this matchup"

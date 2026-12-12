@@ -1,7 +1,7 @@
 """Pure view of a pending change review: causes, matchups, breaks.
 
 No store: ``build`` turns a ``changes.review.Review`` into the
-plain data ``screens/change_review.py`` draws. Choices are the review's own
+plain data the web app's Review screen draws. Choices are the review's own
 (``Review.choice_of``), so the view always shows what finishing the review would do.
 """
 

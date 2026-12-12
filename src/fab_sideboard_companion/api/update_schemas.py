@@ -135,7 +135,7 @@ class ReviewState(StrEnum):
 
     REVIEW = "review"
     NEEDS_PICK = "needs_pick"
-    """A default loadout pick the new app can't ask for yet."""
+    """A default loadout pick the app can't ask for."""
 
 
 class ReviewOut(_Out):

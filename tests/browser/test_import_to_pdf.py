@@ -4,7 +4,10 @@ import io
 from pathlib import Path
 
 import pdfplumber
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect, sync_playwright
+
+from tests.browser.browser_helpers import skip_or_fail
 
 SAGE_PDF = Path(__file__).parents[1] / "fixtures" / "fabrary" / "sage.pdf"
 """The Silver Age deck of Fai: four matchups; "Wax On" cuts one Compounding Anger."""
@@ -12,7 +15,12 @@ SAGE_PDF = Path(__file__).parents[1] / "fixtures" / "fabrary" / "sage.pdf"
 
 def test_import_edit_and_print(app_url: str, browser_folder: None) -> None:
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        try:
+            browser = playwright.chromium.launch(headless=True)
+        except PlaywrightError as error:
+            skip_or_fail(
+                f"no browser ({error.message.splitlines()[0]}); just install-browser"
+            )
         page = browser.new_page()
         page.goto(app_url)
 

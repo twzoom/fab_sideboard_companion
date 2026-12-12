@@ -370,7 +370,7 @@ equipment card and weapon, there and in the decklist, gets a small one-color ico
 About) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
 companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 
-**Pitch display (app setting).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
+**Pitch display (app setting; the web app doesn't offer it, owner decision).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
 name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be
 with a thin dark outline. The setting is app-wide and saved in the deck library file, so it survives restarts. Where no
 dots can be drawn (option lists) the text form is used. Dots appear only in card listings (decklist, review changes,
@@ -410,7 +410,7 @@ strategic ones are yours.
   `talent:`, `kw:`, `kw-unconditional:`, `kw-conditional:`, `token-makes:`, `token-uses:`). Opponent tags are a
   separate vocabulary: the same word as an opponent tag and a role tag never mixes. An opponent tag exists while a
   hero has it or a matchup targets it.
-* Role and opponent tags can be renamed: the new name replaces the old one on cards or heroes, in rankings and in
+* Opponent tags can be renamed (role tags too in the library; the web app doesn't offer that, owner decision): the new name replaces the old one on cards or heroes, in rankings and in
   rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
 * Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output); renaming one
   renames its entry, in the same position.
@@ -537,7 +537,8 @@ A cell shows the plan's change from the default; names and heroes stay in view w
 | Warning | Over 60 in CC or LL; rules stacking on one card or tag; going first or second against the opponent's tag; a skipped cut of a core card; an enabled color's count changed by at least its threshold                                            | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, new sideboard cards); a general rule action skipped in this matchup                                                                                                                                                               | Never blocks                                                                                            |
 
-* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning.
+* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning. The web app doesn't offer it
+  (owner decision).
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each
   matchup.
 * A stacking warning is acknowledged per pair of rules: once acknowledged, it stays quiet in every matchup where that
@@ -637,11 +638,8 @@ the suggestion engine offers to fold frozen rules back into tag rules where a pa
 
 **Open loadout picks.** When a sync the import did not pick for (nothing fits; see Editing the loadout) or an edit
 leaves a default-loadout slot open (and the saved deck needed no pick), it is stored as pending without a review. The
-Deck tab's editor then shows the pending decklist with a warning naming the open slots; everything is editable, and
-"Save" (once every group is worn or left empty) applies the sync and the edits together. "Discard sync" drops it.
-After Save, matchups that change go to Apply or Ignore, otherwise it applies at once. A saved deck that already needs
-a pick has nothing to compare against, so a sync of it applies at once. The web app doesn't offer this pick (owner
-decision): a pending sync that waits for one can only be discarded.
+web app doesn't offer the pick (owner decision): the pending sync can only be discarded, and the Review page says so. A
+saved deck that already needs a pick has nothing to compare against, so a sync of it applies at once.
 
 **Additions**
 
@@ -657,7 +655,7 @@ existing rules.
 * **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
   matchup whose deck already holds the card or whose hero rules name it is not suggested.
 * **Add rule** opens the matchup with a new hero rule prefilled (the card as an added line, or an equipment swap);
-  nothing changes until you save it (the new app has no rule editor: its box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
+  nothing changes until you save it (the box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
   page). A suggestion also goes when the card leaves the sideboard.
 
 ## Rule suggestions from observed patterns
@@ -768,7 +766,7 @@ left out, and nothing is dropped to save space.
 * The changes, one per line, each starting with + or − (no "In" / "Out" labels): added equipment and weapons, added
   cards, a small separator (only when there are both added and removed lines), removed equipment and weapons, removed
   cards. Every line shows its count. Equipment and weapons are listed weapons first, then off-hand, quiver, head,
-  chest, arms, legs and zone-less Modular equipment, each by name (the new app screens use the same order); they show
+  chest, arms, legs and zone-less Modular equipment, each by name (the web app uses the same order); they show
   their icon after the name (and pitch); deck equipment is listed with the cards, with its icon. Icons are as large as
   the text, never under 11 pt. A matchup without changes says "No changes". The separator spans 75% of the column.
 * The note, as typed.

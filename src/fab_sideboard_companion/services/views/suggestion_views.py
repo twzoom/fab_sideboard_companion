@@ -1,6 +1,6 @@
 """Pure view builders of the rule suggestions.
 
-Texts are plain: the screens escape them. A suggestion's text is a tuple of
+Texts are plain: the UI escapes them. A suggestion's text is a tuple of
 ``Span``: the bold parts (card and tag names) are marked, not written as Markdown.
 """
 

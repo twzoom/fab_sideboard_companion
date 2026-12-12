@@ -1,7 +1,7 @@
 """The throwaway database of the app's ``--test-db`` mode.
 
 Owner decisions: with ``--test-db`` the app runs on a new, empty
-database file in its own temp folder, made ONCE per process (every rerun and
+database file in its own temp folder, made ONCE per process (every request and
 browser tab shares it), deleted when the process exits; leftover folders of
 killed runs are cleaned up safely when the next one starts.
 

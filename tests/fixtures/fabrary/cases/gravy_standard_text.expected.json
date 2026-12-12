@@ -2,8 +2,7 @@
   "pdf": {
     "imports": true,
     "hero": "Gravy Bones, Shipwrecked Looter",
-    "format": null,
-    "format_options": ["CC", "LL"],
+    "format": "CC",
     "card_total": 81,
     "matchups": 4
   },

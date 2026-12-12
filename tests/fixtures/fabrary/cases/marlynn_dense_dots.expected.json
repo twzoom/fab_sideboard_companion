@@ -2,8 +2,7 @@
   "pdf": {
     "imports": true,
     "hero": "Marlynn, Treasure Hunter",
-    "format": null,
-    "format_options": ["CC", "LL"],
+    "format": "CC",
     "card_total": 80,
     "matchups": 1
   },

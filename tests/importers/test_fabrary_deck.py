@@ -9,7 +9,9 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.importers.fabrary.deck import (
+    MAX_ROTATED_HEROES,
     FabraryDeckError,
     ImportedDeck,
     SplitNoteKind,
@@ -317,6 +319,115 @@ def test_pdf_only_hero_legal_in_several_offers_those(card_db: CardDatabase) -> N
     database = hero_legal_in(card_db, Format.CC, Format.SAGE)
     deck = deck_from_exports(database, pdf=pdf_export(hero="Twin Hero"))
     assert (deck.format, deck.format_options) == (None, (Format.CC, Format.SAGE))
+
+
+ROTATED = ["Zeta Rot", "Yodel Rot", "Xylo Rot", "Wren Rot", "Vex Rot"]
+"""Made-up heroes legal in Living Legend only, each with its own first word."""
+
+
+def with_rotated(card_db: CardDatabase, *extra: Card) -> CardDatabase:
+    """Return the sample database plus ``ROTATED`` and ``extra`` cards."""
+    rotated = [
+        copy_card(card_db, DORINTHEA, CardKey(name)).model_copy(
+            update={"legality": {fmt: fmt is Format.LL for fmt in Format}}
+        )
+        for name in ROTATED
+    ]
+    return with_cards(card_db, *rotated, *extra)
+
+
+def inferred(
+    database: CardDatabase,
+    names: list[str],
+    *,
+    fmt: Format | None = None,
+    nicknames: HeroNicknames | None = None,
+) -> tuple[Format | None, tuple[Format, ...]]:
+    """Return the format and options of a PDF-only import with matchups of ``names``."""
+    pdf = pdf_export(*(matchup(name, 40) for name in names))
+    deck = deck_from_exports(database, pdf=pdf, fmt=fmt, nicknames=nicknames)
+    return deck.format, deck.format_options
+
+
+@pytest.mark.parametrize("rotated", range(len(ROTATED) + 1))
+def test_pdf_only_format_inferred_from_matchup_heroes(
+    card_db: CardDatabase, rotated: int
+) -> None:
+    names = ["Bravo", *ROTATED[:rotated]]
+    expected = Format.CC if rotated <= MAX_ROTATED_HEROES else Format.LL
+    assert inferred(with_rotated(card_db), names) == (expected, ())
+
+
+def test_pdf_only_format_counts_heroes_not_matchups(card_db: CardDatabase) -> None:
+    names = [
+        "Zeta Rot",
+        "Zeta Rot First",
+        "Zeta Rot Second",
+        "Zeta Rot vs aggro",
+        "Zeta",
+    ]
+    assert inferred(with_rotated(card_db), names) == (Format.CC, ())
+
+
+def test_pdf_only_format_matchups_naming_no_hero_give_cc(card_db: CardDatabase) -> None:
+    assert inferred(card_db, ["Aggro", "Tempo"]) == (Format.CC, ())
+
+
+def test_pdf_only_format_shared_short_name_counts_nobody(card_db: CardDatabase) -> None:
+    shared = [
+        copy_card(card_db, DORINTHEA, CardKey("Shared One")),
+        copy_card(card_db, DORINTHEA, CardKey("Shared Two")).model_copy(
+            update={"legality": {fmt: fmt is Format.LL for fmt in Format}}
+        ),
+    ]
+    database = with_rotated(card_db, *shared)
+    names = ["Shared", *ROTATED[:3]]
+    assert inferred(database, names) == (Format.CC, ())
+
+
+def test_pdf_only_format_hero_list_counts_each_hero(card_db: CardDatabase) -> None:
+    names = ["Zeta Rot and Bravo", *ROTATED[1:4]]
+    assert inferred(with_rotated(card_db), names) == (Format.LL, ())
+
+
+def test_pdf_only_format_reads_nicknames(card_db: CardDatabase) -> None:
+    database = with_rotated(card_db)
+    names = ["Zed", *ROTATED[1:4]]
+    nicknames = HeroNicknames({"Zeta Rot": "Zed"})
+    assert inferred(database, names) == (Format.CC, ())
+    assert inferred(database, names, nicknames=nicknames) == (Format.LL, ())
+
+
+def test_pdf_only_format_without_matchups_stays_open(card_db: CardDatabase) -> None:
+    assert inferred(card_db, []) == (None, (Format.CC, Format.LL))
+
+
+def test_pdf_only_format_other_options_stay_open(card_db: CardDatabase) -> None:
+    database = hero_legal_in(card_db, Format.CC, Format.SAGE)
+    pdf = pdf_export(matchup("Aggro", 40), hero="Twin Hero")
+    deck = deck_from_exports(database, pdf=pdf)
+    assert (deck.format, deck.format_options) == (None, (Format.CC, Format.SAGE))
+
+
+def test_pdf_only_format_cc_banned_hero_stays_open(card_db: CardDatabase) -> None:
+    banned = copy_card(card_db, DORINTHEA, CardKey("Twin Hero")).model_copy(
+        update={"banned": {Format.CC: True}}
+    )
+    database = with_cards(card_db, banned)
+    pdf = pdf_export(matchup("Aggro", 40), hero="Twin Hero")
+    deck = deck_from_exports(database, pdf=pdf)
+    assert (deck.format, deck.format_options) == (None, (Format.CC, Format.LL))
+
+
+def test_pdf_only_format_fmt_wins(card_db: CardDatabase) -> None:
+    assert inferred(card_db, ["Bravo"], fmt=Format.LL) == (Format.LL, ())
+
+
+def test_pdf_only_format_txt_wins(card_db: CardDatabase) -> None:
+    database = with_rotated(card_db)
+    pdf = pdf_export(*(matchup(name, 40) for name in ROTATED))
+    deck = deck_from_exports(database, text=parse_text_export(TEXT), pdf=pdf)
+    assert (deck.format, deck.format_options) == (Format.CC, ())
 
 
 @pytest.mark.parametrize("hero", ["Dorinthea Ironsong", "Kayo, Armed and Dangerous"])

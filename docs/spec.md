@@ -232,8 +232,9 @@ its id is never reused.
 The Decks page holds the one **drop box** (the whole page on a first visit): it takes a card list txt (a file or pasted
 text), a decklist registration pdf, or both, and tells them apart by content. Dropping, choosing or pasting only fills
 it; the box holds at most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. Import
-always creates a new deck, whatever saved deck has the same link or hero. The format is asked only when the exports
-leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, Export PDF, matchups
+always creates a new deck, whatever saved deck has the same link or hero. The format is asked only when the exports and
+the matchup heroes leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, Export
+PDF, matchups
 without a hero, cards no matchup mentions, import notes).
 
 A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open
@@ -244,8 +245,11 @@ is stored as a pending review and the deck opens on its Review page (Change hand
 a default loadout pick can only be discarded there: the web app doesn't offer that pick (owner decision).
 
 * **Decklist registration pdf only:** a new deck whose hero is legal in exactly one format, ignoring bans, takes that
-  format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in several formats (every adult
-  CC hero is also LL legal) leaves you to pick one of those; a hero legal in none, any format (the deck then shows
+  format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in CC and LL (every adult
+  CC hero is) takes CC when the matchups name at most 3 distinct heroes that are LL only, else LL (owner decision: CC is
+  by far the most popular format, and at most 3 heroes rotate in a single weekend; the matchup names are read as in
+  the matchup import, nicknames included; the deck's settings change it later); without matchups, or a CC-banned hero,
+  you pick. A hero legal in other combinations leaves you to pick one of those; a hero legal in none, any format (the deck then shows
   the legality errors). A sync into an existing deck keeps that deck's format. The PDF's file name is Fabrary's deck
   name ("<name> deck list.pdf"; the suffix is dropped in any case or spacing, with a browser's " (1)" after it): it
   becomes the Fabrary name, and a new deck's own name. Without a usable file name a new deck is named after its

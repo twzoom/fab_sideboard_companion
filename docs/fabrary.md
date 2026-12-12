@@ -108,7 +108,8 @@ size is free:** only resolved matchup decks are size-checked, never the default.
   names were replaced in the file's text with placeholders of the same length (`P01xxxx`, ...), so its offsets hold.
 - `cases/` holds real exports of the owner's decks (`<deck>_<grid>_<pitch style>.pdf` plus `<deck>.txt`), exported
   with the profile fields blank. Each PDF has `<pdf stem>.expected.json` with an outcome for `pdf` and `pdf+txt`: hero,
-  format (`null` with `format_options` when open), card total (taken from the txt, never from the parser), matchup
-  count, or an expected error substring. Matchup names and notes are the owner's own text and are not checked. To add
+  format (`null` with `format_options` when open; a CC-and-LL hero's follows its matchup heroes, `inferred_format`), card
+  total (taken from the txt, never from the parser), matchup count, or an expected error substring. Matchup names and
+  notes are the owner's own text and are not checked. To add
   a case: copy the files in, run the privacy tests (they discover every PDF and txt), write the expected file. Cases
   that fail today are listed once in `XFAILS` in `test_fabrary_cases.py` (strict, with the cause).

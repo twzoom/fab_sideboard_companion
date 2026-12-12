@@ -7,9 +7,10 @@ short with "..." are resolved by card data (``resolve_sheet_line``).
 
 Main vs sideboard is inferred from the PDF's matchups: a card a matchup adds was
 in the sideboard (side = the most copies any one matchup adds), and the matchup
-sizes cross-check the result. A loadout card no matchup touches that rivals a cut
-one for a one-item zone is sideboard too (``_side_rival_equipment``). Without a PDF everything is main, or, for a text
-sync (or a decklist registration pdf sync of a deck that keeps its split, ``keep_split``), the
+sizes cross-check the result. A loadout card no matchup touches that rivals a
+cut one for a one-item zone is sideboard too (``_side_rival_equipment``).
+Without a PDF everything is main, or, for a text sync (or a decklist
+registration pdf sync of a deck that keeps its split, ``keep_split``), the
 previous split carries over. Cards then go to zones by card data.
 """
 
@@ -23,7 +24,11 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
-from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
+from fab_sideboard_companion.domain.loadout import (
+    NeedsChoice,
+    derive_default,
+    is_loadout_item,
+)
 from fab_sideboard_companion.importers.fabrary.matchups import suggest_plan
 from fab_sideboard_companion.importers.fabrary.name_images import (
     normalize_name,
@@ -828,7 +833,7 @@ def _side_rival_equipment(
         card = database.get(key)
         if (
             card.counts_toward_decklist
-            and (card.is_equipment or card.is_weapon)
+            and is_loadout_item(card)
             and not card.is_demi_hero
         ):
             main[key] = total - side[key]

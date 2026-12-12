@@ -84,7 +84,9 @@ plan; the rest import without a hero, under their Fabrary name (`changes/matchup
 
 Neither export marks the sideboard. The first import infers it from the PDF matchups and saves the deck without a
 review: per card, `side` is the most copies any matchup adds; the matchup sizes then check the main count.
-Sideboard equipment no matchup brings in can't be detected. Without matchups everything starts in main. A txt sync
+Sideboard equipment no matchup brings in can't be detected, except an untouched card that rivals a cut one for a
+one-item zone (head, chest, arms, legs): the cut one is main, the rival sideboard. Hands and modular items stay as
+they are. Without matchups everything starts in main. A txt sync
 keeps the approved split (added copies go to main, removed ones leave the sideboard first; owner decision). **Main-deck
 size is free:** only resolved matchup decks are size-checked, never the default.
 

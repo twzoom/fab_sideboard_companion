@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes.loadout_pick import pick_default
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
@@ -677,6 +678,30 @@ def test_untouched_rival_equipment_goes_to_side(card_db: CardDatabase) -> None:
     derived = derive_default(deck.default_loadout, rival_db(card_db), deck.hero)
     assert isinstance(derived, DerivedLoadout)
     assert derived.loadout.zone(EquipZone.HEAD) == HEAD
+
+
+def test_rival_equipment_import_needs_no_loadout_pick(card_db: CardDatabase) -> None:
+    """The import picks nothing: the cut head is equipped, no choice is asked."""
+    cards = rival_db(card_db)
+    cut = matchup("Kano", 8, change(-1, HEAD))
+    lines = [(1, key.name, SheetColumn.EQUIPMENT) for key in (HEAD, HEAD_B)]
+    pdf = pdf_export(cut, lines=[*lines, *DECK_LINES])
+    deck = deck_from_exports(cards, pdf=pdf)
+    assert pick_default(deck.decklist, deck.matchups, cards, None) is None
+
+
+def test_rival_equipment_keep_split_carries_the_previous_split(
+    card_db: CardDatabase,
+) -> None:
+    cards = rival_db(card_db)
+    lines = [(1, key.name, SheetColumn.EQUIPMENT) for key in (HEAD, HEAD_B)]
+    previous = deck_from_exports(
+        cards, pdf=pdf_export(lines=[*lines, *DECK_LINES])
+    ).decklist
+    pdf = pdf_export(matchup("Kano", 8, change(-1, HEAD)), lines=[*lines, *DECK_LINES])
+    deck = deck_from_exports(cards, pdf=pdf, previous=previous, keep_split=True)
+    assert deck.decklist.default_loadout == Counter({HEAD: 1, HEAD_B: 1})
+    assert not deck.decklist.side_equipment
 
 
 def test_untouched_rivals_without_evidence_stay_main(card_db: CardDatabase) -> None:

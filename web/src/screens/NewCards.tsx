@@ -90,17 +90,27 @@ export function NewCardFlags({ deckId, plan }: { deckId: number; plan: PlanOut }
   const queryClient = useQueryClient();
   const found = useQuery(matchupNewCardsOptions({ path, query }));
   const dismiss = useMutation(dismissNewCardForMatchupMutation());
+  const [failure, setFailure] = useState<string | null>(null);
   const cards: NewCardOut[] = found.data?.cards ?? [];
   if (cards.length === 0) return null;
 
   async function drop(card: CardOut) {
-    await dismiss.mutateAsync({ path, body: { card, plan } });
-    await queryClient.invalidateQueries({ queryKey: matchupNewCardsQueryKey({ path, query }) });
-    await queryClient.invalidateQueries({ queryKey: newCardsQueryKey({ path }) });
+    try {
+      await dismiss.mutateAsync({ path, body: { card, plan } });
+      await queryClient.invalidateQueries({ queryKey: matchupNewCardsQueryKey({ path, query }) });
+      await queryClient.invalidateQueries({ queryKey: newCardsQueryKey({ path }) });
+    } catch (error) {
+      setFailure(errorMessage(error));
+    }
   }
 
   return (
     <>
+      {failure !== null && (
+        <Alert color="red" mb="xs" role="alert">
+          {failure}
+        </Alert>
+      )}
       {cards.flatMap((card) =>
         card.matchups.map((matchup) => (
           <Alert key={`${card.key.name}|${card.key.pitch}`} color="blue" mb="xs">

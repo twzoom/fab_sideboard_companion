@@ -670,7 +670,7 @@ existing rules.
 * **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
   matchup whose deck already holds the card or whose hero rules name it is not suggested.
 * **Add rule** opens the matchup with a new hero rule prefilled (the card as an added line, or an equipment swap);
-  nothing changes until you save it. **Dismiss** drops the card (in the box) or hides it for that matchup (on its
+  nothing changes until you save it (the new app has no rule editor: its box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
   page). A suggestion also goes when the card leaves the sideboard.
 
 ## Rule suggestions from observed patterns

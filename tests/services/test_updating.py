@@ -1,18 +1,25 @@
 """Tests of the update service: a new export staged into the open deck."""
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.review import ReviewPendingError
-from fab_sideboard_companion.changes.sync_stage import SyncError
-from fab_sideboard_companion.domain.enums import PdfSplitMode
+from fab_sideboard_companion.changes.sync_stage import SplitOption, SyncError
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import PdfSplitMode, Pitch
 from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.services import updating
 from tests.services.services_helpers import import_new
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from fab_sideboard_companion.changes.sync_stage import StagedSync
+
+SINK = CardKey("Sink Below", Pitch.RED)
 
 
 def _entry(text: str) -> list[object]:
@@ -100,3 +107,86 @@ def test_confirm_pending_and_stage_refused_while_pending(
     assert done.confirmed.pending
     with pytest.raises(ReviewPendingError):
         services.update_stage(deck_id, _entry(text_export()))
+
+
+def _with_split(
+    draft: services.UpdateDraft, mode: PdfSplitMode, other_side: int
+) -> services.UpdateDraft:
+    """Return ``draft`` as a PDF update whose other split moves Sink Below aside."""
+    other = services.with_side_edits(draft.staged.decklist, {SINK: other_side})
+    staged = replace(
+        draft.staged,
+        split_mode=mode,
+        other_split=SplitOption(
+            PdfSplitMode.INFER if mode is PdfSplitMode.KEEP else PdfSplitMode.KEEP,
+            other,
+        ),
+    )
+    return services.UpdateDraft(draft.parsed, staged)
+
+
+@pytest.mark.usefixtures("tmp_sample_library")
+def test_view_split_options_only_when_different(
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = _deck(text_export)
+    draft = services.update_stage(deck_id, _entry(_fewer_sinks(text_export)))
+    view = services.update_view(_with_split(draft, PdfSplitMode.KEEP, 1))
+    assert [(s.mode, s.chosen) for s in view.splits] == [
+        (PdfSplitMode.KEEP, True),
+        (PdfSplitMode.INFER, False),
+    ]
+    assert [s.title for s in view.splits] == [
+        "Keep my saved split",
+        "Use Fabrary's split",
+    ]
+    assert view.splits[0].caption != view.splits[1].caption
+    assert len(view.differences) == 1
+    assert "Sink Below" in view.differences[0]
+    swapped = services.update_view(_with_split(draft, PdfSplitMode.INFER, 1))
+    assert [(s.mode, s.chosen) for s in swapped.splits] == [
+        (PdfSplitMode.KEEP, False),
+        (PdfSplitMode.INFER, True),
+    ]
+    assert services.update_view(draft).splits == ()
+
+
+@pytest.mark.usefixtures("tmp_sample_library")
+def test_pdf_without_matchups_keeps_the_saved_split(
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = _deck(text_export)
+    draft = services.update_stage(deck_id, _entry(_fewer_sinks(text_export)))
+    staged = replace(draft.staged, split_mode=PdfSplitMode.INFER)
+    view = services.update_view(services.UpdateDraft(draft.parsed, staged))
+    assert (
+        view.split_kept_note == "The PDF has no matchups, so your saved split is kept."
+    )
+
+
+@pytest.mark.usefixtures("tmp_sample_library")
+def test_a_new_fabrary_name_leaves_the_deck_name(
+    text_export: Callable[..., str],
+) -> None:
+    deck_id = _deck(text_export)
+    draft = services.update_stage(deck_id, _entry(text_export(name="Renamed")))
+    view = services.update_view(draft)
+    assert view.kept_name == "Test deck"
+    assert not view.no_changes
+
+
+@pytest.mark.usefixtures("tmp_sample_library")
+def test_set_split_stages_with_the_mode(
+    text_export: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deck_id = _deck(text_export)
+    draft = services.update_stage(deck_id, _entry(_fewer_sinks(text_export)))
+    seen: list[PdfSplitMode | None] = []
+
+    def stage(_deck_id: int, _parsed: object, mode: PdfSplitMode | None) -> StagedSync:
+        seen.append(mode)
+        return draft.staged
+
+    monkeypatch.setattr(updating, "_stage", stage)
+    services.update_set_split(draft, PdfSplitMode.INFER)
+    assert seen == [PdfSplitMode.INFER]

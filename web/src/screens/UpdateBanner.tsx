@@ -24,16 +24,10 @@ export function UpdateBanner({ deckId }: { deckId: number }) {
       onClose={() => void navigate({ to: ".", replace: true, state: {} })}
       closeButtonLabel="Dismiss"
     >
-      {updated.version_added && !updated.pending && (
-        <Text size="sm">No matchup needed a review.</Text>
-      )}
       {updated.matchups_created > 0 && (
         <Text size="sm">
           {plural(updated.matchups_created, "Fabrary matchup", "Fabrary matchups")} imported.
         </Text>
-      )}
-      {updated.matchups_waiting && (
-        <Text size="sm">Its Fabrary matchups are imported once the default loadout is picked.</Text>
       )}
       {updated.warnings.length > 0 && (
         <details>

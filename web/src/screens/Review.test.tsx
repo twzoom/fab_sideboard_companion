@@ -89,6 +89,7 @@ test("choices are saved at once and Finish review opens Matchups with a banner",
   await userEvent.click(screen.getByRole("button", { name: "Finish review" }));
   await waitFor(() => expect(history.location.pathname).toBe("/decks/2/matchups"));
   expect(await screen.findByText("Deck updated.")).toBeVisible();
+  expect(screen.queryByText(/No matchup needed a review/)).toBeNull();
 });
 
 test("a fix is chosen and cleared", async () => {
@@ -126,22 +127,25 @@ test("a deck without a review goes back to Matchups", async () => {
 });
 
 test("a sync that waits for a loadout pick says so and offers Discard", async () => {
+  let discarded = false;
+  const needsPick = { ...REVIEW, state: "needs_pick", breaks: [], causes: [], changes: [] };
   const { history } = openApp("/decks/2/review", {
     ...PENDING,
-    "/api/decks/2/review": {
-      ...REVIEW,
-      state: "needs_pick",
-      breaks: [],
-      causes: [],
-      changes: [],
+    "/api/decks/2/review": (request: Request) => {
+      if (request.method !== "DELETE") return needsPick;
+      discarded = true;
+      return new Response(null, { status: 204 });
     },
-    "/api/decks/2/review/": () => new Response(null, { status: 204 }),
+    "/api/decks/2/matchups": { rows: [] },
   });
   expect(await screen.findByText("This update waits for a default loadout pick")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Finish review" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Discard" }));
   expect(await screen.findByText("Discard this review?")).toBeVisible();
   expect(history.location.pathname).toBe("/decks/2/review");
+  await userEvent.click(screen.getByRole("button", { name: "Yes, discard" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/2/matchups"));
+  expect(discarded).toBe(true);
 });
 
 test("a deck with a pending review shows the banner and disables Update", async () => {

@@ -31,7 +31,7 @@ function OpenDeck({ deckId }: { deckId: string }) {
   });
   const scroll = useScrollMemory(`${deckId}|${tab}`, deck !== undefined);
   // The matchups and print tabs lay out their own columns, each scrolling on its own.
-  const fills = tab === "/decks/$deckId/matchups" || tab === "/decks/$deckId/print";
+  const fills = !onReview && (tab === "/decks/$deckId/matchups" || tab === "/decks/$deckId/print");
   if (deck === undefined) {
     if (error === null) return null;
     return (

@@ -257,3 +257,15 @@ def test_review_errors_have_their_own_codes(
         409,
         "review_unreadable",
     )
+
+
+def test_clearing_a_fix_round_trips(
+    client: TestClient, library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = _pending(text_export, client)
+    sent = client.put(
+        f"/api/decks/{deck_id}/review/fix",
+        json={"rule_id": "none", "card": {"name": "Sink Below", "pitch": 1}},
+    )
+    assert sent.status_code == 200
+    assert sent.json()["state"] == "review"

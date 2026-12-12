@@ -4,6 +4,7 @@ import {
   Badge,
   Button,
   Group,
+  Menu,
   SegmentedControl,
   Select,
   Text,
@@ -24,9 +25,10 @@ import type {
 import { Face } from "../frame/Banner";
 import { PITCH_COLORS } from "../frame/PitchBar";
 import classes from "./Matchups.module.css";
+import { DeleteDialog, NewPlanDialog, RenameDialog } from "./PlanDialogs";
 import { ShareDialog } from "./ShareDialog";
 import { type Answer, SharedChoice } from "./SharedChoice";
-import { cardId, planRef, usePlanEdits } from "./usePlanEdits";
+import { cardId, planRef, samePlan, usePlanEdits } from "./usePlanEdits";
 import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
@@ -62,6 +64,26 @@ export function MatchupEditor({
   onError: (error: unknown) => void;
 }) {
   const edits = usePlanEdits(deckId, planRef(page.plan), onError);
+  const navigate = useNavigate();
+  const [dialog, setDialog] = useState<"new" | "rename" | "delete" | null>(null);
+  const open = (plan: PlanOut) => {
+    setDialog(null);
+    void navigate({
+      to: "/decks/$deckId/matchups",
+      params: { deckId: String(deckId) },
+      search: planRef(plan),
+    });
+  };
+  /** After a delete: another plan of the hero, else the first of the list. */
+  const afterDelete = () => {
+    const other = page.plans.find((plan) => !samePlan(planRef(plan), planRef(page.plan)));
+    setDialog(null);
+    void navigate({
+      to: "/decks/$deckId/matchups",
+      params: { deckId: String(deckId) },
+      search: other === undefined ? {} : planRef(other),
+    });
+  };
   const readOnly = page.archived_reason !== null;
   const size = page.result?.match_deck_count;
   return (
@@ -83,9 +105,34 @@ export function MatchupEditor({
             {size} of {page.deck_target} cards
           </Text>
         )}
-        {page.plans.length > 1 && <Plans deckId={deckId} page={page} />}
+        <Plans deckId={deckId} page={page} onAdd={() => setDialog("new")} />
+        <PlanMenu page={page} onPick={setDialog} />
         <TurnChoice page={page} disabled={readOnly} onChange={edits.setTurnOrder} />
       </Group>
+      {dialog === "new" && (
+        <NewPlanDialog
+          deckId={deckId}
+          hero={page.plan.hero}
+          onClose={() => setDialog(null)}
+          onCreated={(created) => open(created.plan)}
+        />
+      )}
+      {dialog === "rename" && (
+        <RenameDialog
+          deckId={deckId}
+          plan={planRef(page.plan)}
+          onClose={() => setDialog(null)}
+          onRenamed={(renamed) => open(renamed.plan)}
+        />
+      )}
+      {dialog === "delete" && (
+        <DeleteDialog
+          deckId={deckId}
+          plan={planRef(page.plan)}
+          onClose={() => setDialog(null)}
+          onDeleted={afterDelete}
+        />
+      )}
       {error !== undefined && (
         <Alert color="red" mt="sm" role="alert" withCloseButton onClose={() => onError(undefined)}>
           {errorMessage(error)}
@@ -121,7 +168,7 @@ export function MatchupEditor({
 
 type Edits = ReturnType<typeof usePlanEdits>;
 
-function Plans({ deckId, page }: { deckId: number; page: MatchupOut }) {
+function Plans({ deckId, page, onAdd }: { deckId: number; page: MatchupOut; onAdd: () => void }) {
   return (
     <Group gap={6} aria-label="Plans of this hero">
       {page.plans.map((plan) => {
@@ -141,7 +188,44 @@ function Plans({ deckId, page }: { deckId: number; page: MatchupOut }) {
           </Link>
         );
       })}
+      <Button
+        size="compact-xs"
+        variant="default"
+        radius="xl"
+        onClick={onAdd}
+        disabled={page.archived_reason !== null || page.without_hero}
+        aria-label="Add plan"
+      >
+        + Plan
+      </Button>
     </Group>
+  );
+}
+
+/** Rename (custom plans only) and Delete of the open plan; an archived plan can be both. */
+function PlanMenu({
+  page,
+  onPick,
+}: {
+  page: MatchupOut;
+  onPick: (dialog: "rename" | "delete") => void;
+}) {
+  return (
+    <Menu position="bottom-end">
+      <Menu.Target>
+        <ActionIcon variant="subtle" aria-label="Plan actions">
+          ⋯
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {page.plan.kind === "custom" && (
+          <Menu.Item onClick={() => onPick("rename")}>Rename plan</Menu.Item>
+        )}
+        <Menu.Item color="red" onClick={() => onPick("delete")}>
+          Delete plan…
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
   );
 }
 

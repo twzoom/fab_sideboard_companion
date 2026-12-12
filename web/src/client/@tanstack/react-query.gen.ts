@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acknowledgeFlag, acknowledgePair, addGroup, addPdfStat, applySuggestion, archiveHeroes, cancelEdit, checkImport, createMatchups, deck, deckEdit, deckPdf, decks, deckTags, deleteDeck, deleteSharedRule, editSharedRule, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, movePdfStat, moveRankedCard, moveSharedRule, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, previewSuggestion, printView, removePdfStat, renameDeck, renameGroup, resetPdfSettings, resetRow, saveEdit, savePdfSettings, setCardCore, setCardTags, setGroupHeroes, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSharedRuleOn, setSplitMode, setTurnOrder, sharedRuleReach, sharedRules, shareSwap, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddGroupData, AddGroupError, AddGroupResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, ApplySuggestionData, ApplySuggestionError, ApplySuggestionResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CheckImportData, CheckImportError, CheckImportResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, DeleteSharedRuleData, DeleteSharedRuleError, DeleteSharedRuleResponse, EditSharedRuleData, EditSharedRuleError, EditSharedRuleResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, MoveSharedRuleData, MoveSharedRuleError, MoveSharedRuleResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PreviewSuggestionData, PreviewSuggestionError, PreviewSuggestionResponse, PrintViewData, PrintViewError, PrintViewResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, RenameGroupData, RenameGroupError, RenameGroupResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetGroupHeroesData, SetGroupHeroesError, SetGroupHeroesResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSharedRuleOnData, SetSharedRuleOnError, SetSharedRuleOnResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, SharedRuleReachData, SharedRuleReachError, SharedRuleReachResponse, SharedRulesData, SharedRulesError, SharedRulesResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
+import { acknowledgeFlag, acknowledgePair, addGroup, addPdfStat, applyReview, applySuggestion, archiveHeroes, cancelEdit, cancelUpdate, checkImport, chooseReviewAll, chooseReviewFix, chooseReviewMatchup, confirmUpdate, createMatchups, deck, deckEdit, deckPdf, deckReview, decks, deckTags, deleteDeck, deleteSharedRule, discardReview, editSharedRule, icons, importDeck, leaveEmpty, matchup, matchupGrid, matchups, moveCopy, movePdfStat, moveRankedCard, moveSharedRule, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, previewSuggestion, printView, removePdfStat, renameDeck, renameGroup, resetPdfSettings, resetRow, saveEdit, savePdfSettings, setCardCore, setCardTags, setGroupHeroes, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSharedRuleOn, setSplitMode, setTurnOrder, setUpdateSplit, sharedRuleReach, sharedRules, shareSwap, stageUpdate, status, toggleItem, withdrawFlag, withdrawPair } from '../sdk.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddGroupData, AddGroupError, AddGroupResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, ApplyReviewData, ApplyReviewError, ApplyReviewResponse, ApplySuggestionData, ApplySuggestionError, ApplySuggestionResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CancelUpdateData, CancelUpdateError, CancelUpdateResponse, CheckImportData, CheckImportError, CheckImportResponse, ChooseReviewAllData, ChooseReviewAllError, ChooseReviewAllResponse, ChooseReviewFixData, ChooseReviewFixError, ChooseReviewFixResponse, ChooseReviewMatchupData, ChooseReviewMatchupError, ChooseReviewMatchupResponse, ConfirmUpdateData, ConfirmUpdateError, ConfirmUpdateResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DeckReviewData, DeckReviewError, DeckReviewResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, DeleteSharedRuleData, DeleteSharedRuleError, DeleteSharedRuleResponse, DiscardReviewData, DiscardReviewError, DiscardReviewResponse, EditSharedRuleData, EditSharedRuleError, EditSharedRuleResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, MoveSharedRuleData, MoveSharedRuleError, MoveSharedRuleResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PreviewSuggestionData, PreviewSuggestionError, PreviewSuggestionResponse, PrintViewData, PrintViewError, PrintViewResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, RenameGroupData, RenameGroupError, RenameGroupResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetGroupHeroesData, SetGroupHeroesError, SetGroupHeroesResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSharedRuleOnData, SetSharedRuleOnError, SetSharedRuleOnResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, SetUpdateSplitData, SetUpdateSplitError, SetUpdateSplitResponse, SharedRuleReachData, SharedRuleReachError, SharedRuleReachResponse, SharedRulesData, SharedRulesError, SharedRulesResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StageUpdateData, StageUpdateError, StageUpdateResponse, StatusData, StatusResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -1126,6 +1126,197 @@ export const applySuggestionMutation = (options?: Partial<Options<ApplySuggestio
     const mutationOptions: UseMutationOptions<ApplySuggestionResponse, ApplySuggestionError, Options<ApplySuggestionData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await applySuggestion({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Stage Update
+ *
+ * Read the entries and stage them as a sync into the open deck; nothing is saved.
+ */
+export const stageUpdateMutation = (options?: Partial<Options<StageUpdateData>>): UseMutationOptions<StageUpdateResponse, StageUpdateError, Options<StageUpdateData>> => {
+    const mutationOptions: UseMutationOptions<StageUpdateResponse, StageUpdateError, Options<StageUpdateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await stageUpdate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Set Update Split
+ *
+ * Stage the same exports again with the chosen PDF split mode.
+ */
+export const setUpdateSplitMutation = (options?: Partial<Options<SetUpdateSplitData>>): UseMutationOptions<SetUpdateSplitResponse, SetUpdateSplitError, Options<SetUpdateSplitData>> => {
+    const mutationOptions: UseMutationOptions<SetUpdateSplitResponse, SetUpdateSplitError, Options<SetUpdateSplitData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await setUpdateSplit({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Confirm Update
+ *
+ * Save the update: at once, or as a pending review when a matchup changes.
+ */
+export const confirmUpdateMutation = (options?: Partial<Options<ConfirmUpdateData>>): UseMutationOptions<ConfirmUpdateResponse, ConfirmUpdateError, Options<ConfirmUpdateData>> => {
+    const mutationOptions: UseMutationOptions<ConfirmUpdateResponse, ConfirmUpdateError, Options<ConfirmUpdateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await confirmUpdate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Cancel Update
+ *
+ * Drop the draft; an unknown one is no error.
+ */
+export const cancelUpdateMutation = (options?: Partial<Options<CancelUpdateData>>): UseMutationOptions<CancelUpdateResponse, CancelUpdateError, Options<CancelUpdateData>> => {
+    const mutationOptions: UseMutationOptions<CancelUpdateResponse, CancelUpdateError, Options<CancelUpdateData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await cancelUpdate({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Discard Review
+ *
+ * Drop the pending review (and the Fabrary matchups it held).
+ */
+export const discardReviewMutation = (options?: Partial<Options<DiscardReviewData>>): UseMutationOptions<DiscardReviewResponse, DiscardReviewError, Options<DiscardReviewData>> => {
+    const mutationOptions: UseMutationOptions<DiscardReviewResponse, DiscardReviewError, Options<DiscardReviewData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await discardReview({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const deckReviewQueryKey = (options: Options<DeckReviewData>) => createQueryKey('deckReview', options);
+
+/**
+ * Deck Review
+ *
+ * Return the deck's pending review (404 `no_review` without one).
+ */
+export const deckReviewOptions = (options: Options<DeckReviewData>) => queryOptions<DeckReviewResponse, DeckReviewError, DeckReviewResponse, ReturnType<typeof deckReviewQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await deckReview({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: deckReviewQueryKey(options)
+});
+
+/**
+ * Choose Review Matchup
+ *
+ * Choose Apply or Ignore of a cause for one matchup.
+ */
+export const chooseReviewMatchupMutation = (options?: Partial<Options<ChooseReviewMatchupData>>): UseMutationOptions<ChooseReviewMatchupResponse, ChooseReviewMatchupError, Options<ChooseReviewMatchupData>> => {
+    const mutationOptions: UseMutationOptions<ChooseReviewMatchupResponse, ChooseReviewMatchupError, Options<ChooseReviewMatchupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await chooseReviewMatchup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Choose Review All
+ *
+ * Choose Apply or Ignore of a cause for every matchup that offers it.
+ */
+export const chooseReviewAllMutation = (options?: Partial<Options<ChooseReviewAllData>>): UseMutationOptions<ChooseReviewAllResponse, ChooseReviewAllError, Options<ChooseReviewAllData>> => {
+    const mutationOptions: UseMutationOptions<ChooseReviewAllResponse, ChooseReviewAllError, Options<ChooseReviewAllData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await chooseReviewAll({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Choose Review Fix
+ *
+ * Choose the fix of a broken rule; no kind clears it.
+ */
+export const chooseReviewFixMutation = (options?: Partial<Options<ChooseReviewFixData>>): UseMutationOptions<ChooseReviewFixResponse, ChooseReviewFixError, Options<ChooseReviewFixData>> => {
+    const mutationOptions: UseMutationOptions<ChooseReviewFixResponse, ChooseReviewFixError, Options<ChooseReviewFixData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await chooseReviewFix({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Apply Review
+ *
+ * Finish the review: save the update with the choices.
+ */
+export const applyReviewMutation = (options?: Partial<Options<ApplyReviewData>>): UseMutationOptions<ApplyReviewResponse, ApplyReviewError, Options<ApplyReviewData>> => {
+    const mutationOptions: UseMutationOptions<ApplyReviewResponse, ApplyReviewError, Options<ApplyReviewData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await applyReview({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

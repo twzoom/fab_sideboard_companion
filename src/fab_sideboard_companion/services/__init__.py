@@ -181,6 +181,9 @@ from fab_sideboard_companion.services.importing import (
     copy_sources as copy_sources,
 )
 from fab_sideboard_companion.services.importing import (
+    deck_name as deck_name,
+)
+from fab_sideboard_companion.services.importing import (
     import_new_deck as import_new_deck,
 )
 from fab_sideboard_companion.services.importing import (
@@ -479,4 +482,22 @@ from fab_sideboard_companion.services.tags import (
 )
 from fab_sideboard_companion.services.tags import (
     tags_view as tags_view,
+)
+from fab_sideboard_companion.services.updating import (
+    UpdateDraft as UpdateDraft,
+)
+from fab_sideboard_companion.services.updating import (
+    update_confirm as update_confirm,
+)
+from fab_sideboard_companion.services.updating import (
+    update_set_split as update_set_split,
+)
+from fab_sideboard_companion.services.updating import (
+    update_stage as update_stage,
+)
+from fab_sideboard_companion.services.updating import (
+    update_view as update_view,
+)
+from fab_sideboard_companion.services.views.update_views import (
+    change_groups as change_groups,
 )

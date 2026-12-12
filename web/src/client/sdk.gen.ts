@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddGroupData, AddGroupErrors, AddGroupResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ApplySuggestionData, ApplySuggestionErrors, ApplySuggestionResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CheckImportData, CheckImportErrors, CheckImportResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, DeleteSharedRuleData, DeleteSharedRuleErrors, DeleteSharedRuleResponses, EditSharedRuleData, EditSharedRuleErrors, EditSharedRuleResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, MoveSharedRuleData, MoveSharedRuleErrors, MoveSharedRuleResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PreviewSuggestionData, PreviewSuggestionErrors, PreviewSuggestionResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, RenameGroupData, RenameGroupErrors, RenameGroupResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetGroupHeroesData, SetGroupHeroesErrors, SetGroupHeroesResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSharedRuleOnData, SetSharedRuleOnErrors, SetSharedRuleOnResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, SharedRuleReachData, SharedRuleReachErrors, SharedRuleReachResponses, SharedRulesData, SharedRulesErrors, SharedRulesResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddGroupData, AddGroupErrors, AddGroupResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ApplyReviewData, ApplyReviewErrors, ApplyReviewResponses, ApplySuggestionData, ApplySuggestionErrors, ApplySuggestionResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CancelUpdateData, CancelUpdateErrors, CancelUpdateResponses, CheckImportData, CheckImportErrors, CheckImportResponses, ChooseReviewAllData, ChooseReviewAllErrors, ChooseReviewAllResponses, ChooseReviewFixData, ChooseReviewFixErrors, ChooseReviewFixResponses, ChooseReviewMatchupData, ChooseReviewMatchupErrors, ChooseReviewMatchupResponses, ConfirmUpdateData, ConfirmUpdateErrors, ConfirmUpdateResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DeckReviewData, DeckReviewErrors, DeckReviewResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, DeleteSharedRuleData, DeleteSharedRuleErrors, DeleteSharedRuleResponses, DiscardReviewData, DiscardReviewErrors, DiscardReviewResponses, EditSharedRuleData, EditSharedRuleErrors, EditSharedRuleResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, MoveSharedRuleData, MoveSharedRuleErrors, MoveSharedRuleResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PreviewSuggestionData, PreviewSuggestionErrors, PreviewSuggestionResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, RenameGroupData, RenameGroupErrors, RenameGroupResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetGroupHeroesData, SetGroupHeroesErrors, SetGroupHeroesResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSharedRuleOnData, SetSharedRuleOnErrors, SetSharedRuleOnResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, SetUpdateSplitData, SetUpdateSplitErrors, SetUpdateSplitResponses, SharedRuleReachData, SharedRuleReachErrors, SharedRuleReachResponses, SharedRulesData, SharedRulesErrors, SharedRulesResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StageUpdateData, StageUpdateErrors, StageUpdateResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -682,3 +682,115 @@ export const applySuggestion = <ThrowOnError extends boolean = false>(options: O
         ...options.headers
     }
 });
+
+/**
+ * Stage Update
+ *
+ * Read the entries and stage them as a sync into the open deck; nothing is saved.
+ */
+export const stageUpdate = <ThrowOnError extends boolean = false>(options: Options<StageUpdateData, ThrowOnError>): RequestResult<StageUpdateResponses, StageUpdateErrors, ThrowOnError> => (options.client ?? client).post<StageUpdateResponses, StageUpdateErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/update',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Set Update Split
+ *
+ * Stage the same exports again with the chosen PDF split mode.
+ */
+export const setUpdateSplit = <ThrowOnError extends boolean = false>(options: Options<SetUpdateSplitData, ThrowOnError>): RequestResult<SetUpdateSplitResponses, SetUpdateSplitErrors, ThrowOnError> => (options.client ?? client).post<SetUpdateSplitResponses, SetUpdateSplitErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/update/split',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Confirm Update
+ *
+ * Save the update: at once, or as a pending review when a matchup changes.
+ */
+export const confirmUpdate = <ThrowOnError extends boolean = false>(options: Options<ConfirmUpdateData, ThrowOnError>): RequestResult<ConfirmUpdateResponses, ConfirmUpdateErrors, ThrowOnError> => (options.client ?? client).post<ConfirmUpdateResponses, ConfirmUpdateErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/update/confirm',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Cancel Update
+ *
+ * Drop the draft; an unknown one is no error.
+ */
+export const cancelUpdate = <ThrowOnError extends boolean = false>(options: Options<CancelUpdateData, ThrowOnError>): RequestResult<CancelUpdateResponses, CancelUpdateErrors, ThrowOnError> => (options.client ?? client).delete<CancelUpdateResponses, CancelUpdateErrors, ThrowOnError>({ url: '/api/updates', ...options });
+
+/**
+ * Discard Review
+ *
+ * Drop the pending review (and the Fabrary matchups it held).
+ */
+export const discardReview = <ThrowOnError extends boolean = false>(options: Options<DiscardReviewData, ThrowOnError>): RequestResult<DiscardReviewResponses, DiscardReviewErrors, ThrowOnError> => (options.client ?? client).delete<DiscardReviewResponses, DiscardReviewErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/review', ...options });
+
+/**
+ * Deck Review
+ *
+ * Return the deck's pending review (404 `no_review` without one).
+ */
+export const deckReview = <ThrowOnError extends boolean = false>(options: Options<DeckReviewData, ThrowOnError>): RequestResult<DeckReviewResponses, DeckReviewErrors, ThrowOnError> => (options.client ?? client).get<DeckReviewResponses, DeckReviewErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/review', ...options });
+
+/**
+ * Choose Review Matchup
+ *
+ * Choose Apply or Ignore of a cause for one matchup.
+ */
+export const chooseReviewMatchup = <ThrowOnError extends boolean = false>(options: Options<ChooseReviewMatchupData, ThrowOnError>): RequestResult<ChooseReviewMatchupResponses, ChooseReviewMatchupErrors, ThrowOnError> => (options.client ?? client).put<ChooseReviewMatchupResponses, ChooseReviewMatchupErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/review/choice',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Choose Review All
+ *
+ * Choose Apply or Ignore of a cause for every matchup that offers it.
+ */
+export const chooseReviewAll = <ThrowOnError extends boolean = false>(options: Options<ChooseReviewAllData, ThrowOnError>): RequestResult<ChooseReviewAllResponses, ChooseReviewAllErrors, ThrowOnError> => (options.client ?? client).put<ChooseReviewAllResponses, ChooseReviewAllErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/review/choice-all',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Choose Review Fix
+ *
+ * Choose the fix of a broken rule; no kind clears it.
+ */
+export const chooseReviewFix = <ThrowOnError extends boolean = false>(options: Options<ChooseReviewFixData, ThrowOnError>): RequestResult<ChooseReviewFixResponses, ChooseReviewFixErrors, ThrowOnError> => (options.client ?? client).put<ChooseReviewFixResponses, ChooseReviewFixErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/review/fix',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Apply Review
+ *
+ * Finish the review: save the update with the choices.
+ */
+export const applyReview = <ThrowOnError extends boolean = false>(options: Options<ApplyReviewData, ThrowOnError>): RequestResult<ApplyReviewResponses, ApplyReviewErrors, ThrowOnError> => (options.client ?? client).post<ApplyReviewResponses, ApplyReviewErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/review/apply', ...options });

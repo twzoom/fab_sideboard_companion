@@ -88,6 +88,18 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/decks/{deck_id}/suggestions/apply": {"post": "apply_suggestion"},
         "/api/imports": {"post": "import_deck"},
         "/api/imports/check": {"post": "check_import"},
+        "/api/decks/{deck_id}/update": {"post": "stage_update"},
+        "/api/decks/{deck_id}/update/split": {"post": "set_update_split"},
+        "/api/decks/{deck_id}/update/confirm": {"post": "confirm_update"},
+        "/api/updates": {"delete": "cancel_update"},
+        "/api/decks/{deck_id}/review": {
+            "get": "deck_review",
+            "delete": "discard_review",
+        },
+        "/api/decks/{deck_id}/review/choice": {"put": "choose_review_matchup"},
+        "/api/decks/{deck_id}/review/choice-all": {"put": "choose_review_all"},
+        "/api/decks/{deck_id}/review/fix": {"put": "choose_review_fix"},
+        "/api/decks/{deck_id}/review/apply": {"post": "apply_review"},
     }
     deck = document["paths"]["/api/decks/{deck_id}"]["get"]["responses"]
     for code in ("404", "422", "500", "503"):

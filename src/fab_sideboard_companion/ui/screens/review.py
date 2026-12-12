@@ -23,7 +23,6 @@ from fab_sideboard_companion.ui.state import Page
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fab_sideboard_companion.changes.diff import DecklistDiff
     from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.domain.decklist import DeckList
 
@@ -86,32 +85,13 @@ def _import_log(staged: StagedSync) -> None:
         _bullets(summary)
 
 
-def _groups(diff: DecklistDiff) -> list[tuple[str, list[str]]]:
-    """Slice ``human_summary()`` into its groups (empty groups dropped)."""
-    summary = list(diff.human_summary())
-    sizes = (
-        ("Added", len(diff.added)),
-        ("Cut", len(diff.cut)),
-        ("Moved", len(diff.moves)),
-        ("Count changes", len(diff.count_changed)),
-        ("Other zone changes", len(diff.rezoned)),
-    )
-    groups: list[tuple[str, list[str]]] = []
-    start = 0
-    for title, size in sizes:
-        if size:
-            groups.append((title, summary[start : start + size]))
-        start += size
-    return groups
-
-
 def _diff_lines(staged: StagedSync) -> None:
-    groups = _groups(services.review_diff(staged, staged.decklist))
+    groups = services.change_groups(services.review_diff(staged, staged.decklist))
     if not groups:
         st.markdown("No changes to the decklist.")
-    for title, group in groups:
-        st.markdown(f"**{title} · {len(group)}**")
-        _bullets(group)
+    for group in groups:
+        st.markdown(f"**{group.title} · {len(group.lines)}**")
+        _bullets(group.lines)
 
 
 def _has_text() -> bool:

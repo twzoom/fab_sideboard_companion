@@ -1473,46 +1473,11 @@ export type LineOut = {
 };
 
 /**
- * LoadoutLineOut
- *
- * One line of the loadout (``LoadoutLine``); ``key`` is ``None`` for an empty slot.
- */
-export type LoadoutLineOut = {
-    /**
-     * Group
-     */
-    group: string;
-    /**
-     * Icon
-     */
-    icon: string;
-    key: CardOut | null;
-    /**
-     * Note
-     */
-    note: string;
-};
-
-/**
  * LoadoutPick
  *
  * Why the main equipment, overflowing the slots, still needs a default pick.
  */
 export type LoadoutPick = 'open' | 'stale';
-
-/**
- * LoadoutRowOut
- *
- * One loadout line, with what it held at the start when it changed.
- */
-export type LoadoutRowOut = {
-    line: LoadoutLineOut;
-    /**
-     * Changed
-     */
-    changed: boolean;
-    replaced: CardOut | null;
-};
 
 /**
  * MatchupOut
@@ -2375,10 +2340,6 @@ export type ResultOut = {
     outs: Counted;
     ins: Counted;
     /**
-     * Loadout
-     */
-    loadout: Array<LoadoutRowOut>;
-    /**
      * Match Deck Count
      */
     match_deck_count: number;
@@ -2386,10 +2347,6 @@ export type ResultOut = {
      * Turn Order
      */
     turn_order: string;
-    /**
-     * Full Deck
-     */
-    full_deck: Array<ZoneOut>;
 };
 
 /**

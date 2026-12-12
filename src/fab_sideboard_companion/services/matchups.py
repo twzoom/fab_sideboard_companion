@@ -581,7 +581,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         fat_deck=matchup.fat_deck,
         fat_deck_option=fat_deck_option,
         fabrary_name=matchup.fabrary_name,
-        result=matchup_views.result_view(result, cards, default),
+        result=matchup_views.result_view(result, default),
         flags=matchup_views.flag_views(result, pair_acks),
         plans=siblings,
         preference=(

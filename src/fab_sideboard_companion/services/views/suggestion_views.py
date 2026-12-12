@@ -21,7 +21,6 @@ from fab_sideboard_companion.services.views import matchup_views
 if TYPE_CHECKING:
     from collections.abc import Collection
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.enums import TurnOrder
     from fab_sideboard_companion.domain.flags import FlagLevel
@@ -201,7 +200,6 @@ def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:
 
 def _entry(
     entry: PreviewEntry,
-    cards: CardDatabase,
     deck_default: TurnOrder,
     namer: HeroNamer,
 ) -> EntryView:
@@ -211,9 +209,9 @@ def _entry(
         label=entry.plan.display(namer.label(entry.plan.hero.name)),
         in_pattern=entry.in_pattern,
         default_keep=entry.default_keep,
-        now=SideView(matchup_views.result_view(entry.before, cards, deck_default)),
+        now=SideView(matchup_views.result_view(entry.before, deck_default)),
         after=SideView(
-            matchup_views.result_view(entry.after, cards, deck_default),
+            matchup_views.result_view(entry.after, deck_default),
             tuple(
                 (f.level, f.message)
                 for f in entry.after.open_flags
@@ -224,11 +222,11 @@ def _entry(
 
 
 def preview_view(
-    preview: Preview, cards: CardDatabase, deck_default: TurnOrder, namer: HeroNamer
+    preview: Preview, deck_default: TurnOrder, namer: HeroNamer
 ) -> PreviewView:
     """Return the preview page's view."""
     entries = sorted(
-        (_entry(e, cards, deck_default, namer) for e in preview.entries),
+        (_entry(e, deck_default, namer) for e in preview.entries),
         key=lambda e: (namer.sort_key(e.plan.hero.name), e.plan),
     )
     changing = len(entries)

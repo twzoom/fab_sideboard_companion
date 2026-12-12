@@ -182,36 +182,23 @@ def test_status_reasons(cards: CardDatabase) -> None:
     assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
 
 
-def test_result_view_out_in_and_changed_zone(cards: CardDatabase) -> None:
+def test_result_view_out_in_and_size(cards: CardDatabase) -> None:
     rule = hero_rule(
         *deck_swap({RED_A: 2, RED_B: 1}, {RED_SIDE: 2, BLUE_SIDE: 1}),
         *swap_lines(LOADOUT_HEAD, SPARE_HEAD),
     )
     result = resolve(cards, Matchup(hero=HERO), rule)
-    view = mv.result_view(result, cards, TurnOrder.FIRST)
+    view = mv.result_view(result, TurnOrder.FIRST)
     assert view.outs == ((2, RED_A), (1, RED_B))
     assert view.ins == ((2, RED_SIDE), (1, BLUE_SIDE))
     assert view.match_deck_count == 60
     assert view.turn_order == "First (default)"
-    changed = [row for row in view.loadout if row.changed]
-    assert [row.line.group for row in changed] == ["Head"]
-    assert changed[0].line.key == SPARE_HEAD
-    assert changed[0].replaced == LOADOUT_HEAD
 
 
 def test_result_view_no_changes(cards: CardDatabase) -> None:
-    view = mv.result_view(resolve(cards, Matchup(hero=HERO)), cards)
+    view = mv.result_view(resolve(cards, Matchup(hero=HERO)))
     assert view.outs == view.ins == ()
-    assert not any(row.changed for row in view.loadout)
     assert view.turn_order == "Deck default"
-
-
-def test_result_view_full_deck_groups(cards: CardDatabase) -> None:
-    view = mv.result_view(resolve(cards, Matchup(hero=HERO)), cards)
-    assert [zone.label for zone in view.full_deck] == ["Red", "Yellow", "Blue"]
-    assert [zone.total for zone in view.full_deck] == [24, 18, 18]
-    assert view.full_deck[0].lines[0].key == RED_A
-    assert all(line.key.pitch is Pitch.RED for line in view.full_deck[0].lines)
 
 
 def test_flag_kinds() -> None:

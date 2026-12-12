@@ -11,7 +11,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.functional_validators import BeforeValidator
 
-from fab_sideboard_companion.api.schemas import CardCountOut, CardOut, ZoneOut
+from fab_sideboard_companion.api.schemas import CardCountOut, CardOut
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     FlagLevel,
@@ -173,32 +173,13 @@ class FlagsOut(_Out):
     acknowledged: list[FlagViewOut]
 
 
-class LoadoutLineOut(_Out):
-    """One line of the loadout (``LoadoutLine``); ``key`` is ``None`` for an empty slot."""
-
-    group: str
-    icon: str
-    key: CardOut | None
-    note: str
-
-
-class LoadoutRowOut(_Out):
-    """One loadout line, with what it held at the start when it changed."""
-
-    line: LoadoutLineOut
-    changed: bool
-    replaced: CardOut | None
-
-
 class ResultOut(_Out):
     """A resolved matchup (``ResultView``)."""
 
     outs: Counted
     ins: Counted
-    loadout: list[LoadoutRowOut]
     match_deck_count: int
     turn_order: str
-    full_deck: list[ZoneOut]
 
 
 class CoveredLineOut(_Out):

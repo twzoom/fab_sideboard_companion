@@ -208,7 +208,7 @@ def test_heroes_to_pick_are_the_heroes_without_a_matchup(
 # --- The editor view -----------------------------------------------------------
 
 
-def test_editor_counts_and_order(
+def test_editor_counts_and_keeps_key_order(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
     create_matchup(clean_deck, BRAVO_NAME)
@@ -216,10 +216,11 @@ def test_editor_counts_and_order(
     services.set_plan_copies(clean_deck, plan, FILLERS[5], 1)
     editor = _editor(clean_deck, plan)
     assert set(SIDE_FILLERS) <= {line.key for line in editor.sideboard}
-    first = editor.main[0]
-    assert (first.key, first.main, first.now, first.start) == (FILLERS[5], 3, 1, 3)
-    assert first.changed
-    assert not any(line.changed for line in editor.main[1:])
+    (edited,) = (x for x in editor.main if x.changed)
+    assert (edited.key, edited.main, edited.now, edited.start) == (FILLERS[5], 3, 1, 3)
+    for lines in (editor.main, editor.sideboard):
+        keys = [line.key for line in lines]
+        assert keys == sorted(keys)
     assert all(line.min_now == 0 for line in editor.main)
     assert all(line.main == 0 and line.side >= 1 for line in editor.sideboard)
 

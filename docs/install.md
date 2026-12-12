@@ -50,7 +50,8 @@ Printing a PDF needs the Pango libraries.
 - **Windows:** the Print page offers "Install PDF support" (about 50 MB, a few minutes; or run
   `fab-sideboard setup-pdf`). It is installed for your user only.
 - **macOS:** `brew install pango`, then reload the page (and restart the app if it still says it can't load them).
-  The Homebrew folders `/opt/homebrew/lib` and `/usr/local/lib` are found by the app.
+  The app tries Homebrew's folders `/opt/homebrew/lib` and `/usr/local/lib` itself; this is not verified on a Mac yet.
+  If PDFs still fail, start the app with `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib fab-sideboard`.
 
 ## Your data
 
@@ -64,6 +65,7 @@ root for them: `data` and `.tools` below it (the decks stay where they are; `FAB
 ```sh
 uv tool install --reinstall "fab-sideboard-companion[api] @ <new wheel url>"   # the newest release
 uv tool uninstall fab-sideboard-companion
-fab-sideboard version
-fab-sideboard fetch-cards   # newer card data (the app's "Update card data" button does the same)
 ```
+
+`fab-sideboard version` prints the installed version; `fab-sideboard fetch-cards` downloads newer card data (the app's
+"Update card data" button does the same).

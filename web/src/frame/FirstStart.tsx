@@ -20,11 +20,14 @@ export function FirstStart() {
   const fetchData = useMutation(updateCardDataMutation());
   const [failure, setFailure] = useState<string | null>(null);
   const started = useRef(false);
+  const sawRunning = useRef(false);
+  // Always asked: a reload (or a second start of the app) during the download shows its progress
+  // instead of starting a second download.
   const { data: progress } = useQuery({
     ...cardDataProgressOptions(),
     refetchInterval: POLL_MS,
-    enabled: fetchData.isPending,
   });
+  const running = fetchData.isPending || progress?.running === true;
 
   async function run() {
     setFailure(null);
@@ -41,12 +44,20 @@ export function FirstStart() {
     }
   }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on the first render; a new try is the button's
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reacts to the answers about the download only
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void run();
-  }, []);
+    if (progress === undefined || fetchData.isPending) return;
+    if (progress.running) {
+      sawRunning.current = true;
+    } else if (sawRunning.current) {
+      // A download of another page ended: the card data is there, or the status says why not.
+      sawRunning.current = false;
+      void queryClient.invalidateQueries();
+    } else if (!started.current) {
+      started.current = true;
+      void run();
+    }
+  }, [progress]);
 
   const step = progress?.step ?? null;
   const total = progress?.total ?? null;
@@ -58,7 +69,7 @@ export function FirstStart() {
         The card data of Flesh and Blood is downloaded once, on the first start. This takes a few
         minutes and needs an internet connection.
       </Text>
-      {fetchData.isPending && (
+      {running && (
         <div role="status">
           <Progress value={known ? (100 * step) / total : 100} animated={!known} mt="sm" />
           <Text size="sm" c="dimmed" mt={4}>

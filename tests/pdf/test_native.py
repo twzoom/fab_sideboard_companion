@@ -49,6 +49,20 @@ def test_no_dll_directory_gives_none(
     assert native.find_dll_directory(tmp_path) is None
 
 
+def test_finds_the_installed_apps_tools_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = tmp_path / "user" / ".tools"
+    dlls = tools / native.DLL_SUBDIR.relative_to(native.DLL_SUBDIR.parts[0])
+    dlls.mkdir(parents=True)
+    monkeypatch.setattr(native, "tools_dir", lambda: tools)
+    # Looked up from a folder with no `.tools` above it: only the fallback can find it.
+    monkeypatch.setattr(native, "DLL_SUBDIR", native.DLL_SUBDIR)
+    assert native.find_dll_directory(tmp_path / "site-packages") is None
+    (dlls / native.PANGO_DLL).write_bytes(b"stub")
+    assert native.find_dll_directory(tmp_path / "site-packages") == dlls
+
+
 def test_configure_sets_variable_on_windows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

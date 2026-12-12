@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from fab_sideboard_companion import paths
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     DATA_FILES,
@@ -166,6 +167,14 @@ def test_hash_file_content_covers_both_files_in_order() -> None:
     lines = SUMS.decode().splitlines()
     assert [line.split("  ")[1] for line in lines] == list(DATA_FILES)
     assert lines[0] == f"{hashlib.sha256(SAMPLE_CSV).hexdigest()}  {CARD_FILE}"
+
+
+def test_default_data_dir_follows_the_app_data_folder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Fixed at import: the folder of a run without FAB_SIDEBOARD_HOME.
+    monkeypatch.delenv(paths.HOME_VARIABLE)
+    assert paths.data_dir() / "cards" == DEFAULT_DATA_DIR
 
 
 def _write_card_data(data_dir: Path) -> Path:

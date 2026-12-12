@@ -45,6 +45,10 @@ def version() -> str:
 def port_is_free(port: int) -> bool:
     """Return whether nothing listens on ``HOST:port`` and it can be bound."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if sys.platform != "win32":
+            # Like uvicorn: a restart right after Ctrl+C meets TIME_WAIT sockets.
+            # Not on Windows, where the option would allow a second bind.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((HOST, port))
         except OSError:

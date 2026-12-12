@@ -274,7 +274,7 @@ def _raises(error: Exception) -> _Run:
             _exits(1, "Traceback (most recent call last):\n  boom\n"),
             "v1",
             "failed",
-            f"{_NOT_UPDATED}the fetch script failed (exit code 1).{_UNCHANGED}",
+            f"{_NOT_UPDATED}the download failed (exit code 1).{_UNCHANGED}",
         ),
         (_exits(3, "fetch_cards: not updated\n"), "v2", "not_applied", ""),
         (
@@ -287,7 +287,7 @@ def _raises(error: Exception) -> _Run:
             _exits(2),
             "v1",
             "failed",
-            f"{_NOT_UPDATED}the fetch script ended with exit code 2.{_UNCHANGED}",
+            f"{_NOT_UPDATED}the download ended with exit code 2.{_UNCHANGED}",
         ),
     ],
     ids=[

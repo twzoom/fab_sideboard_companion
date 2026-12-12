@@ -12,6 +12,7 @@ const MISSING = {
   missing: true,
 };
 
+const SLOW = { timeout: 4000 };
 const IDLE = { running: false, job: null, stage: null, step: null, total: null };
 
 describe("the first start", () => {
@@ -24,12 +25,7 @@ describe("the first start", () => {
         fetched = true;
         return { status: "updated", version: "vault-new", message: "" };
       },
-      "/api/card-data/progress": () => ({
-        ...IDLE,
-        running: true,
-        job: "card_data",
-        stage: "Reading the legality lists",
-      }),
+      "/api/card-data/progress": IDLE,
     });
     expect(await screen.findByRole("heading", { name: "Getting the card data" })).toBeVisible();
     expect(await screen.findByRole("heading", { name: "Decks" })).toBeVisible();
@@ -52,5 +48,26 @@ describe("the first start", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Decks" })).toBeVisible();
     expect(tries).toBe(2);
+  });
+
+  test("a download already running is watched, not started again", async () => {
+    let posts = 0;
+    let running = true;
+    openApp("/decks", {
+      ...ANSWERS,
+      "/api/status": () => ({ ...STATUS, problem: running ? MISSING : null }),
+      "/api/card-data/update": () => {
+        posts += 1;
+        return { status: "updated", version: "vault-new", message: "" };
+      },
+      "/api/card-data/progress": () => {
+        const answer = { ...IDLE, running, job: running ? "card_data" : null };
+        running = false;
+        return answer;
+      },
+    });
+    expect(await screen.findByRole("status")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Decks" }, SLOW)).toBeVisible();
+    expect(posts).toBe(0);
   });
 });

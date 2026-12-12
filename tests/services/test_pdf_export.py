@@ -9,7 +9,7 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import Format, PitchDisplay
+from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.hero_names import HeroNicknames
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
@@ -30,6 +30,7 @@ from tests.services.services_helpers import (
     _banned,
     _sage_deck,
     _warn,
+    create_matchup,
     import_new,
     lose_cards,
     pk,
@@ -79,8 +80,6 @@ def test_pitch_and_marker_saved_in_layout(library: services.core.Library) -> Non
     found = services.pdf_settings()
     assert found.pitch is PdfPitch.NUMBER
     assert found.needs_attention is False
-    # The app's own pitch display is unaffected.
-    assert services.pitch_display() is PitchDisplay.TEXT
 
 
 def test_reset_pdf_settings(library: services.core.Library) -> None:
@@ -108,8 +107,8 @@ def _illegal_in_cc(
 def test_export_view_counts_printed_matchups(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
     _warn(clean_library, clean_deck, DORI_NAME)
     assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
 
@@ -119,8 +118,8 @@ def test_counts_archived(
     clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
     with get_session(clean_library.engine) as session:
         deck = repo.get_deck(session, clean_deck)
         plans.set_archived(session, deck, CardKey(DORI_NAME), archived=True)
@@ -141,7 +140,7 @@ def test_sage_export_view_counts(
     monkeypatch: pytest.MonkeyPatch, sage_library: services.core.Library
 ) -> None:
     deck_id = _sage_deck(sage_library)
-    services.create_matchup(deck_id, KANO_NAME)
+    create_matchup(deck_id, KANO_NAME)
     services.set_note(deck_id, pk(KANO_NAME), "Block early.")
     assert services.export_view(deck_id) == export_views.ExportView("Young", 1)
     printed: list[tuple[MatchupSheet, ...]] = []
@@ -163,7 +162,7 @@ def test_banned_heroes_still_print(
     deck_id = _sage_deck(sage_library)
     heroes = [KANO_NAME, SCURV_NAME]
     for hero in heroes:
-        services.create_matchup(deck_id, hero)
+        create_matchup(deck_id, hero)
     for hero in heroes[:left]:
         _banned(monkeypatch, services.core.library(), hero, Format.SAGE)
     view = services.export_view(deck_id)
@@ -227,7 +226,7 @@ def test_export_view_of_a_deleted_deck(library: services.core.Library) -> None:
 def test_export_pdf_renders(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     services.set_note(clean_deck, pk(BRAVO_NAME), "Block early.")
     settings = services.pdf_settings()
     result = services.export_pdf(clean_deck, settings)
@@ -240,8 +239,8 @@ def test_export_pdf_passes_sheets_settings_and_footer(
     clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
     _illegal_in_cc(monkeypatch, clean_library, DORI_NAME)
     services.save_pdf_settings(_without_marker(services.pdf_settings()))
     calls: list[tuple[list[str], PdfSettings, PrintInfo]] = []
@@ -272,8 +271,8 @@ def test_export_pdf_prints_labels(
     clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
     own = clean_decklist(clean_library.cards).hero.name
     with get_session(clean_library.engine) as session:
         repo.set_hero_nicknames(
@@ -299,7 +298,7 @@ def test_export_pdf_prints_stat_tags(
     clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     with get_session(clean_library.engine) as session:
         deck = repo.get_deck(session, clean_deck)
         plans.save_stat_tags(session, deck, ("type:action", "kw:arcane-barrier"))
@@ -388,7 +387,7 @@ def test_export_pdf_without_pango_raises_readable_error(
         msg = "cannot load library"
         raise OSError(msg)
 
-    services.create_matchup(matchup_deck, BRAVO_NAME)
+    create_matchup(matchup_deck, BRAVO_NAME)
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", missing)
     with pytest.raises(services.PdfUnavailableError) as raised:
         services.export_pdf(matchup_deck, PdfSettings.defaults())
@@ -406,7 +405,7 @@ def test_export_pdf_other_oserror_not_wrapped(
     def failing(*_args: object) -> SheetPdf:
         raise error
 
-    services.create_matchup(matchup_deck, BRAVO_NAME)
+    create_matchup(matchup_deck, BRAVO_NAME)
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", lambda: None)
     monkeypatch.setattr(services.pdf_export, "make_pdf", failing)
     with pytest.raises(OSError, match="no font") as raised:
@@ -419,8 +418,8 @@ def test_export_with_a_gone_hero_matchup(
     clean_library: services.core.Library,
     clean_deck: int,
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.create_matchup(clean_deck, DORI_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
     lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
     printed: list[str] = []
 

@@ -226,21 +226,3 @@ def rename_opponent_tag(deck_id: int, old: str, new: str) -> str:
         plans.rename_opponent_tag(session, deck, old, new)
         session.commit()
     return opponent_tag_name(new)
-
-
-def rename_role_tag(deck_id: int, old: str, new: str) -> str:
-    """Rename a role tag in tags, rankings and rules; return the stored name.
-
-    Raises:
-        ValueError: ``old`` is not a role tag in use, ``new`` is in use or
-            invalid; nothing is written.
-        DeckNotFoundError: the deck was deleted.
-
-    """
-    cards = _cards()
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        plans.save_tags(session, deck, _synced(session, deck, cards))
-        plans.rename_role_tag(session, deck, old, new)
-        session.commit()
-    return role_tag_name(new)

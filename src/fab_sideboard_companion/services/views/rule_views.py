@@ -12,8 +12,6 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from fab_sideboard_companion.domain.cards import SUPERTYPES
-from fab_sideboard_companion.domain.loadout import is_loadout_item
 from fab_sideboard_companion.domain.rule_pairs import pair_problems
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -26,41 +24,21 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     Side,
     TagTarget,
-    rule_order,
 )
 from fab_sideboard_companion.domain.tag_stats import is_role_stat, tag_label
-from fab_sideboard_companion.domain.tags import CORE, TURN_ORDER_TAGS
-from fab_sideboard_companion.domain.targets import named_by, parse_target
-from fab_sideboard_companion.engine.matching import applies, rule_label
-from fab_sideboard_companion.services.views import tag_views
+from fab_sideboard_companion.domain.targets import parse_target
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Iterable, Sequence
 
     from pydantic_core import ErrorDetails
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
-    from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.tags import DeckTags
 
-NOT_IN_DECKLIST = " (not in the decklist)"
-
-
 # --- The list --------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class RuleRowView:
-    """One general rule of the list."""
-
-    rule_id: str
-    title: str
-    caption: str | None
-    """The line summary under a named rule's title; ``None`` when unnamed."""
-    condition: str
-    matches: str
 
 
 def display_name(slug: str) -> str:
@@ -82,86 +60,6 @@ def condition_text(condition: Condition) -> str:
         + sorted(opponent_name(key) for key in condition.heroes)
     )
     return "vs. " + " or ".join(parts)
-
-
-def _plural(count: int, one: str, many: str) -> str:
-    return f"{count} {one if count == 1 else many}"
-
-
-def target_count_text(
-    opponent_tags: Collection[str],
-    classes_talents: Collection[str],
-    matchup_heroes: Collection[CardKey],
-    heroes: Collection[CardKey] = (),
-) -> str:
-    """Return " · N class/tag matchup(s)" for the targets a condition names.
-
-    ``matchup_heroes`` are the opponents with a matchup; "" when none of their
-    targets is named or listed (``heroes``: the condition's listed opponents).
-    """
-    count = sum(
-        1
-        for key in set(matchup_heroes)
-        if (target := parse_target(key.name)) is not None
-        and (
-            key in heroes
-            or named_by(
-                target,
-                opponent_tags=frozenset(opponent_tags),
-                classes_talents=frozenset(classes_talents),
-            )
-        )
-    )
-    if not count:
-        return ""
-    return f" · {_plural(count, 'class/tag matchup', 'class/tag matchups')}"
-
-
-def rule_rows(
-    rules: Iterable[Rule],
-    tags: DeckTags,
-    heroes: Iterable[Card],
-    matchup_heroes: Collection[CardKey],
-) -> list[RuleRowView]:
-    """Return the general rules in ``rule_order`` as list rows.
-
-    ``heroes`` are the heroes legal in the deck's format; a rule "matches" the
-    ones it applies to (``engine.matching.applies``), "with a matchup" the ones
-    among them that have a stored matchup.
-    """
-    hero_list = list(heroes)
-    rows = []
-    for rule in sorted((r for r in rules if r.hero is None), key=rule_order):
-        matched = [
-            hero.key
-            for hero in hero_list
-            if applies(rule, hero.key, tags.opponent_tags(hero.key), hero)
-        ]
-        with_matchup = sum(1 for key in matched if key in matchup_heroes)
-        targeted = ""
-        if rule.condition is not None:
-            targeted = target_count_text(
-                rule.condition.opponent_tags,
-                rule.condition.classes_talents,
-                matchup_heroes,
-                rule.condition.heroes,
-            )
-        roles = tags.role_tag_names
-        caption = rule_label(rule.replace(name=None), roles) if rule.name else None
-        condition = "" if rule.condition is None else condition_text(rule.condition)
-        rows.append(
-            RuleRowView(
-                rule_id=rule.id,
-                title=rule_label(rule, roles),
-                caption=caption,
-                condition=condition,
-                matches=(
-                    f"matches {_plural(len(matched), 'hero', 'heroes')}, "
-                    f"{with_matchup} with a matchup{targeted}"
-                ),
-            )
-        )
-    return rows
 
 
 # --- The draft ---------------------------------------------------------------------
@@ -460,106 +358,6 @@ def matched_heroes(
 
 
 # --- Choice lists ---------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class CardOption:
-    """One card the editor offers; ``label`` says "(not in the decklist)" if so."""
-
-    key: CardKey
-    label: str
-
-
-@dataclass(frozen=True)
-class EditorOptions:
-    """Every choice list of the editor, from the current decklist."""
-
-    remove_cards: tuple[CardOption, ...]
-    """Main-deck cards and worn equipment (removed lines)."""
-    add_cards: tuple[CardOption, ...]
-    """Sideboard cards and spare equipment (added lines)."""
-    loadout: frozenset[CardKey]
-    """The equipment and weapons among the cards: they need a swap partner."""
-    tags: tuple[str, ...]
-    """Tags a deck card has, plus those the stored rule names."""
-    remove_tags: tuple[str, ...]
-    """``tags`` without ``core``."""
-    opponent_tags: tuple[str, ...]
-    classes_talents: tuple[str, ...]
-
-
-def _options(
-    keys: Iterable[CardKey], extra: Iterable[CardKey], present: Collection[CardKey]
-) -> tuple[CardOption, ...]:
-    """Return options for ``keys`` plus the stored rule's ``extra`` missing ones."""
-    found = sorted(set(keys))
-    options = [CardOption(key, str(key)) for key in found]
-    for key in sorted(set(extra) - set(found)):
-        suffix = "" if key in present else NOT_IN_DECKLIST
-        options.append(CardOption(key, str(key) + suffix))
-    return tuple(options)
-
-
-def _named(rule: Rule | None, side: Side) -> list[CardKey]:
-    """Return the cards a stored rule names on ``side``."""
-    lines = () if rule is None else rule.lines
-    return [k for line in lines if line.side is side and (k := line.key) is not None]
-
-
-def _rule_tags(rule: Rule | None, side: Side) -> list[str]:
-    lines = () if rule is None else rule.lines
-    return [
-        line.target.tag
-        for line in lines
-        if line.side is side and isinstance(line.target, TagTarget)
-    ]
-
-
-def editor_options(
-    decklist: DeckList,
-    cards: CardDatabase,
-    tags: DeckTags,
-    rule: Rule | None,
-    targeted: frozenset[str] = frozenset(),
-) -> EditorOptions:
-    """Return the editor's choice lists.
-
-    ``tags`` is the deck's tags with rankings synced to ``decklist`` (every tag
-    a deck card has has a ranking). A card or tag the stored ``rule`` names
-    that the lists lack stays selectable; a card the decklist lacks entirely
-    is labeled "(not in the decklist)".
-    """
-    present = decklist.card_keys
-    worn = set(decklist.default_loadout)
-    spare = worn | set(decklist.side_equipment)
-    loadout = frozenset(
-        key for key in spare if is_loadout_item(cards.get(key))
-    ) | frozenset(
-        key
-        for key in (*_named(rule, Side.REMOVE), *_named(rule, Side.ADD))
-        if key in cards and is_loadout_item(cards.get(key))
-    )
-    ranked = [option.tag for option in tag_views.ranking_options(tags)]
-    extra = sorted(
-        {*_rule_tags(rule, Side.REMOVE), *_rule_tags(rule, Side.ADD)} - set(ranked)
-    )
-    all_tags = [*ranked, *extra]
-    opponent_names = set(tags.opponent_tag_names) | set(TURN_ORDER_TAGS) | targeted
-    if rule is not None and rule.condition is not None:
-        opponent_names |= rule.condition.opponent_tags
-    return EditorOptions(
-        remove_cards=_options(
-            set(decklist.main) | worn, _named(rule, Side.REMOVE), present
-        ),
-        add_cards=_options(
-            set(decklist.side_cards) | spare, _named(rule, Side.ADD), present
-        ),
-        loadout=loadout,
-        tags=tuple(all_tags),
-        remove_tags=tuple(t for t in all_tags if t.casefold() != CORE),
-        opponent_tags=tuple(sorted(opponent_names, key=lambda n: (n.casefold(), n))),
-        classes_talents=tuple(sorted(SUPERTYPES)),
-    )
 
 
 def tag_names(tags: Sequence[str]) -> dict[str, str]:

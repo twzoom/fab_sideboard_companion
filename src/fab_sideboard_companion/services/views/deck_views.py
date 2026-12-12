@@ -37,7 +37,6 @@ from fab_sideboard_companion.services.views.models import (
     PAIRS,
     ConflictView,
     EquipmentView,
-    ImportNotes,
     ItemChip,
     LoadoutAnswer,
     LoadoutLine,
@@ -59,7 +58,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.diff import DecklistDiff
     from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
-    from fab_sideboard_companion.changes.sync_stage import StagedSync
     from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
@@ -170,31 +168,6 @@ def option_caption(changes: DecklistDiff) -> str:
     if not parts:
         return "No changes to the decklist"
     return f"Decklist: {', '.join(parts)}"
-
-
-def import_notes(deck_id: int, staged: StagedSync, log: Sequence[str]) -> ImportNotes:
-    """Return the "About this import" box of the deck ``staged`` created."""
-    counts = staged.copy_counts
-    copied = None
-    if counts is not None:
-        copied = (
-            f"Plan copied from {staged.copy_source_name or ''}. Role tags: "
-            f"{counts.role_tags}, rules: {counts.rules}, matchups: {counts.matchups}, "
-            f"opponent tags: {counts.opponent_tags}. Matchups from the PDF fill only "
-            "the heroes the copy lacks. Some warnings about rules must be "
-            "acknowledged again."
-        )
-    return ImportNotes(
-        deck_id,
-        staged.split_label,
-        None
-        if staged.export.pdf_has_matchups
-        else "Mark the sideboard on the Deck tab.",
-        tuple(note.message for note in staged.export.split_notes),
-        staged.export.warnings,
-        copied,
-        tuple(log),
-    )
 
 
 # --- Decklist -----------------------------------------------------------------

@@ -10,7 +10,7 @@ from fab_sideboard_companion.api.app import create_app
 from fab_sideboard_companion.changes.review import PendingUnreadableError
 from fab_sideboard_companion.changes.review_apply import ReviewIncompleteError
 from tests.api.conftest import BASE_URL
-from tests.services.services_helpers import import_new
+from tests.services.services_helpers import create_matchup, import_new
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,7 +38,7 @@ def _pending(text_export: Callable[..., str], client: TestClient) -> int:
     deck_id = import_new(text_export())
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    services.create_matchup(deck_id, tab.not_started[0].hero)
+    create_matchup(deck_id, tab.not_started[0].hero)
     staged = _stage(client, deck_id, _fewer(text_export))
     done = client.post(
         f"/api/decks/{deck_id}/update/confirm", json={"draft": staged["draft"]}

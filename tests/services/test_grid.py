@@ -8,17 +8,18 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
+from fab_sideboard_companion.services.matchups import set_rule_enabled
 from fab_sideboard_companion.store import plans, repo, resolution
 from fab_sideboard_companion.store.db import get_session
-from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, pk
+from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, create_matchup, pk
 
 SINK = CardKey("Sink Below", Pitch(1))
 
 
 @pytest.fixture
 def deck(library: services.core.Library, matchup_deck: int) -> int:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.create_matchup(matchup_deck, DORI_NAME)
+    create_matchup(matchup_deck, BRAVO_NAME)
+    create_matchup(matchup_deck, DORI_NAME)
     return matchup_deck
 
 
@@ -77,7 +78,7 @@ def test_a_swap_that_a_plan_has_off_is_not_on_there(
 ) -> None:
     services.share_swap(deck, SINK, 1, [pk(BRAVO_NAME)])
     (swap,) = _grid(deck).swaps
-    services.set_rule_enabled(deck, pk(BRAVO_NAME), swap.id, enabled=False)
+    set_rule_enabled(deck, pk(BRAVO_NAME), swap.id, enabled=False)
     assert _grid(deck).swaps[0].plans == ()
 
 

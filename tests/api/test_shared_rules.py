@@ -5,11 +5,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion import services
+from fab_sideboard_companion.services.rules import save_rule
 from tests.services.services_helpers import (
     BRAVO_NAME,
     DORI_NAME,
     KAYO_NAME,
     filler_tag_draft,
+    general_rules,
     swap_deck,
 )
 
@@ -26,7 +28,7 @@ def deck(clean_library: services.core.Library) -> int:
     deck_id = swap_deck(clean_library)
     services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME])
     for name in ("A", "B"):
-        services.save_rule(deck_id, filler_tag_draft(name), None)
+        save_rule(deck_id, filler_tag_draft(name), None)
     return deck_id
 
 
@@ -172,7 +174,7 @@ def test_a_stale_preview_is_a_conflict(client: TestClient, deck: int) -> None:
     preview = client.post(
         f"/api/decks/{deck}/suggestions/preview", json={"key": key}
     ).json()
-    services.save_rule(deck, filler_tag_draft("C"), None)
+    save_rule(deck, filler_tag_draft("C"), None)
     found = client.post(
         f"/api/decks/{deck}/suggestions/apply",
         json={"draft": preview["draft"], "keep": []},
@@ -196,7 +198,7 @@ def test_a_hero_rule_is_no_shared_rule(client: TestClient, deck: int) -> None:
     assert client.delete(_url(deck, f"/{HERO_RULE}")).status_code == 404
     on = client.put(_url(deck, f"/{HERO_RULE}/plans"), json={"plan": plan, "on": False})
     assert on.status_code == 404
-    assert len(services.rules_tab(deck)) == 2  # still there, and the hero rule too
+    assert len(general_rules(deck)) == 2  # still there, and the hero rule too
 
 
 def test_unknown_rules_are_404_on_every_edit(client: TestClient, deck: int) -> None:

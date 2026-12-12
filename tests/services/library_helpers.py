@@ -28,6 +28,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     SheetColumn,
 )
 from fab_sideboard_companion.services import review_db
+from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_engine
 from tests.factories import (
@@ -36,7 +37,7 @@ from tests.factories import (
     sage_card_db,
     unreleased_hero_db,
 )
-from tests.services.services_helpers import moved
+from tests.services.services_helpers import create_matchup, moved
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -295,7 +296,7 @@ def card_versions(
     monkeypatch.setattr(
         services.core,
         "library",
-        lambda: services.core.Library(get_engine(services.db_path()), current[0]),
+        lambda: services.core.Library(get_engine(db_path()), current[0]),
     )
     monkeypatch.setattr(services.core, "load_old_card_data", known.__getitem__)
     return install
@@ -307,9 +308,9 @@ def tmp_sample_library(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> Non
     monkeypatch.setattr(
         services.core,
         "library",
-        lambda: services.core.Library(get_engine(services.db_path()), db),
+        lambda: services.core.Library(get_engine(db_path()), db),
     )
-    services.open_library()
+    services.core._upgraded(str(db_path()))
 
 
 @pytest.fixture
@@ -325,7 +326,7 @@ def pending_deck(
     deck_id = created.deck_id
     tab = services.matchups_tab(deck_id)
     assert tab is not None
-    services.create_matchup(deck_id, tab.not_started[0].hero)
+    create_matchup(deck_id, tab.not_started[0].hero)
     staged = services.stage_sync(
         services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
     )

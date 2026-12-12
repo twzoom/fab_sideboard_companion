@@ -5,12 +5,15 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.services.matchups import set_rule_enabled
+from fab_sideboard_companion.services.rules import save_rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from tests.services.services_helpers import (
     BRAVO_NAME,
     DORI_NAME,
     KAYO_NAME,
+    general_rules,
     import_new,
     swap_deck,
     tag_rule_draft,
@@ -33,8 +36,8 @@ def _deck_with_rules(
             plans.create_matchup(session, deck, Matchup(hero=CardKey(hero)))
         session.commit()
     for name in ("A", "B"):
-        assert services.save_rule(deck_id, tag_rule_draft(name), None) == ()
-    return deck_id, [r.rule_id for r in services.rules_tab(deck_id)]
+        assert save_rule(deck_id, tag_rule_draft(name), None) == ()
+    return deck_id, [r.id for r in general_rules(deck_id)]
 
 
 def test_page_lists_rules_in_order_with_their_reach(
@@ -58,7 +61,7 @@ def test_switching_a_rule_off_shows_in_the_reach(
 ) -> None:
     deck_id, (first, _) = _deck_with_rules(library, text_export)
     plan = services.shared_rules_view(deck_id).rules[0].reach[0].plan
-    services.set_rule_enabled(deck_id, plan, first, enabled=False)
+    set_rule_enabled(deck_id, plan, first, enabled=False)
     assert not services.shared_rules_view(deck_id).rules[0].reach[0].on
 
 

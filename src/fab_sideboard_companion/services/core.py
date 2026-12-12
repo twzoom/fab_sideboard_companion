@@ -48,9 +48,6 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
     from sqlmodel import Session
 
-    from fab_sideboard_companion.domain.enums import (
-        PitchDisplay,
-    )
     from fab_sideboard_companion.domain.hero_names import HeroNicknames
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.pdf.settings import PdfSettings
@@ -169,54 +166,9 @@ def _upgraded(path: str) -> Path | None:
     return upgrade_database(path)
 
 
-class _Announced:
-    """The backups this process has announced (a toast once per process)."""
-
-    def __init__(self) -> None:
-        self.lock = threading.Lock()
-        self.paths: set[str] = set()
-
-
-@_process_cache()
-def _announced() -> _Announced:
-    return _Announced()
-
-
 @_process_cache(maxsize=1)
 def _card_database(version: str) -> CardDatabase:
     return CardDatabase.load(version, overrides=load_default_overrides())
-
-
-def open_library() -> Path | None:
-    """Bring the deck library to the newest schema, once per file and process.
-
-    Returns the backup file when this upgrade kept one (for a one-time
-    toast), else ``None``. A failure is not cached: the next run tries again.
-
-    Raises:
-        DatabaseUpgradeError: the upgrade failed (backup restored) or the
-            file has the app's tables but no version.
-        DatabaseTooNewError: the file was written by a newer app.
-
-    """
-    return _upgraded(str(db_path()))
-
-
-def upgrade_notice() -> Path | None:
-    """Return the backup of this process's upgrade the first time only.
-
-    ``open_library``'s result is cached for the process, so every browser
-    session (a refresh, a new tab) would see it: this hands it over once.
-    """
-    backup = open_library()
-    if backup is None:
-        return None
-    announced = _announced()
-    with announced.lock:
-        if str(backup) in announced.paths:
-            return None
-        announced.paths.add(str(backup))
-    return backup
 
 
 def _now() -> dt.datetime:
@@ -370,19 +322,6 @@ def _fetch() -> card_update_views.FetchOutcome:
 
 
 # --- Settings -----------------------------------------------------------------
-
-
-def pitch_display() -> PitchDisplay:
-    """Return the app-wide pitch display setting (stored in the database)."""
-    with _session() as session:
-        return repo.get_pitch_display(session)
-
-
-def set_pitch_display(display: PitchDisplay) -> None:
-    """Save the app-wide pitch display setting."""
-    with _session() as session:
-        repo.set_pitch_display(session, display)
-        session.commit()
 
 
 def pitch_warning() -> PitchWarningSettings:

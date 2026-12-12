@@ -233,16 +233,6 @@ def _saved_option(deck: Deck, *, link_match: bool = False) -> TargetOption:
 _NEW_OPTION = TargetOption(OptionKind.NEW, NEW_DECK)
 
 
-def copy_sources(session: Session, parsed: ParsedExports) -> tuple[TargetOption, ...]:
-    """Return the saved decks a new deck of the export can copy its plan from.
-
-    Every deck with the export's hero, in any format, most recently modified first.
-    """
-    decks = [d for d in list_decks(session) if d.hero_key == parsed.hero_key]
-    decks.sort(key=lambda d: d.modified_at, reverse=True)
-    return tuple(_saved_option(deck) for deck in decks)
-
-
 def deck_id_of(deck: Deck) -> int:
     """Return the saved deck's id; ``ValueError`` before it is flushed."""
     if deck.id is None:

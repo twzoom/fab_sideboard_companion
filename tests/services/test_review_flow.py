@@ -6,7 +6,16 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.services.review_flow import (
+    count_line,
+    equipment_view,
+    initial_worn,
+    loadout_answer,
+    split_counts,
+    split_rows,
+    toggle,
+    with_side_edits,
+)
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import LoadoutPick
 from fab_sideboard_companion.store import repo
@@ -35,16 +44,15 @@ def test_split_editor_helpers(
     staged = services.stage_sync(
         services.importing.parse_inputs(text_export(), None), NEW_DECK
     )
-    rows = services.split_rows(staged.decklist, staged.decklist)
+    rows = split_rows(staged.decklist, staged.decklist)
     assert not any(row.differs for row in rows)
-    assert services.split_counts(staged.decklist)[1] == 0
+    assert split_counts(staged.decklist)[1] == 0
     assert [r.key for r in rows][-1] == SINK
-    edited = services.with_side_edits(staged.decklist, {SINK: 1})
+    edited = with_side_edits(staged.decklist, {SINK: 1})
     assert edited.side_cards == Counter({SINK: 1})
-    assert services.count_line(edited).startswith("Main Cards: 8 (7 deck cards")
+    assert count_line(edited).startswith("Main Cards: 8 (7 deck cards")
     confirmed = services.confirm_sync(staged, decklist=edited)
     assert services.deck_view(confirmed.deck_id).metrics[2].value == 1
-    assert services.format_name(Format.SAGE) == "Silver Age"
 
 
 def test_confirm_saves_worn_set(
@@ -55,12 +63,12 @@ def test_confirm_saves_worn_set(
     staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
     base = deck_views.with_side(staged.decklist, library.cards, 1, {BALL: 1})
     assert base.side_equipment == Counter({BALL: 1})
-    state = services.initial_worn(base, staged.kept_choice)
+    state = initial_worn(base, staged.kept_choice)
     assert state.worn == {PARRY: 1}
-    hands = services.equipment_view(base, state).rows[0]
+    hands = equipment_view(base, state).rows[0]
     ball = next(c for c in hands.chips if c.key == BALL)
-    state = services.toggle(state, hands.group, ball, base)
-    answer = services.loadout_answer(base, state, staged.kept_choice)
+    state = toggle(state, hands.group, ball, base)
+    answer = loadout_answer(base, state, staged.kept_choice)
     assert answer.ready
     assert answer.decklist.default_loadout == Counter({PARRY: 1, BALL: 1})
     assert answer.decklist.side_equipment == Counter()
@@ -83,9 +91,9 @@ def test_saved_deck_loadout_rows(
     staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
     edited = deck_views.with_side(staged.decklist, library.cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
-    saved = services.stage_edit(deck_id)
-    state = services.initial_worn(saved.decklist, saved.kept_choice)
-    hands = services.equipment_view(saved.decklist, state).rows[0]
+    saved = services.edit_open(deck_id).staged
+    state = initial_worn(saved.decklist, saved.kept_choice)
+    hands = equipment_view(saved.decklist, state).rows[0]
     assert [(c.key, c.worn) for c in hands.chips] == [
         (PARRY, False),
         (TALISHAR, True),
@@ -103,8 +111,8 @@ def test_saved_deck_loadout_rows(
         session.commit()
     stale = services.deck_view(deck_id)
     assert stale.loadout_pick is LoadoutPick.STALE
-    saved = services.stage_edit(deck_id)
-    state = services.initial_worn(saved.decklist, saved.kept_choice)
-    hands = services.equipment_view(saved.decklist, state).rows[0]
+    saved = services.edit_open(deck_id).staged
+    state = initial_worn(saved.decklist, saved.kept_choice)
+    hands = equipment_view(saved.decklist, state).rows[0]
     assert hands.pending
     assert not any(c.worn for c in hands.chips)

@@ -68,31 +68,6 @@ def _hero_plans(session: Session, deck: Deck, hero: CardKey) -> list[Matchup]:
     return [m for m in plans.list_matchups(session, deck) if m.hero == hero]
 
 
-def matchup_rules(deck_id: int, plan: PlanKey) -> matchup_views.MatchupRulesView:
-    """Return the matchup page's rules section for ``plan``.
-
-    A hero gone from the card data still lists its own rules; general rules
-    are then matched by its opponent tags only.
-
-    Raises:
-        DeckNotFoundError: no deck has ``deck_id``.
-        MatchupNotFoundError: the deck has no matchup ``plan``.
-
-    """
-    cards = _cards()
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        matchup = _found(session, deck, plan)
-        siblings = _hero_plans(session, deck, plan.hero)
-        rules = plans.list_rules(session, deck)
-        tags = plans.load_tags(session, deck)
-    try:
-        hero_card = cards.get(plan.hero)
-    except UnknownCardError:
-        hero_card = None
-    return matchup_views.rule_rows(matchup, rules, tags, hero_card, siblings)
-
-
 @dataclass(frozen=True)
 class MatchupDeleteImpact:
     """What deleting a matchup takes along besides the matchup itself."""
@@ -117,46 +92,6 @@ def set_turn_order_default(deck_id: int, order: TurnOrder) -> None:
     with _session() as session:
         repo.set_turn_order_default(session, repo.get_deck(session, deck_id), order)
         session.commit()
-
-
-def create_matchup(deck_id: int, hero: str) -> None:
-    """Create an empty matchup against ``hero``.
-
-    Raises:
-        ValueError: ``hero`` is not a hero without a matchup that is legal in
-            the deck's format.
-        DeckNotFoundError: the deck was deleted.
-
-    """
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        made = matchup_lifecycle.create_matchups(
-            session, deck, [CardKey(hero)], _cards()
-        )
-        if not made:
-            msg = f"{hero} is not a hero that can get a new matchup in this deck"
-            raise ValueError(msg)
-        session.commit()
-
-
-def create_selected(deck_id: int, heroes: list[str]) -> list[str]:
-    """Create empty matchups for the chosen new heroes; return those created.
-
-    A hero that got a matchup since is skipped. Clears the deck's suggestion.
-
-    Raises:
-        ValueError: a hero is not legal in the deck's format.
-        DeckNotFoundError: the deck was deleted.
-
-    """
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        made = matchup_lifecycle.create_matchups(
-            session, deck, [CardKey(name) for name in heroes], _cards()
-        )
-        matchup_lifecycle.skip_suggestion(session, deck)
-        session.commit()
-    return [key.name for key in made]
 
 
 def variant_options(deck_id: int, hero: str) -> matchup_views.VariantOptions:
@@ -207,21 +142,6 @@ def rename_variant(deck_id: int, plan: PlanKey, name: str) -> PlanKey:
         new = plans.rename_variant(session, deck, plan, name)
         session.commit()
     return new
-
-
-def skip_suggestion(deck_id: int) -> None:
-    """Forget the deck's new-hero suggestion (the heroes stay Not started)."""
-    with _session() as session:
-        matchup_lifecycle.skip_suggestion(session, repo.get_deck(session, deck_id))
-        session.commit()
-
-
-def dismiss_matchup_notices(deck_id: int) -> None:
-    """Forget the deck's archived and restored notices."""
-    with _session() as session:
-        deck = repo.get_deck(session, deck_id)
-        plans.delete_notices(session, deck, (NoticeKind.ARCHIVED, NoticeKind.RESTORED))
-        session.commit()
 
 
 def _edit_matchup(deck_id: int, plan: PlanKey, **changes: object) -> None:

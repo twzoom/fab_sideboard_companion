@@ -27,9 +27,6 @@ from fab_sideboard_companion.store.resolution import (
 )
 
 if TYPE_CHECKING:
-    from fab_sideboard_companion.changes.sync_target import (
-        TargetOption,
-    )
     from fab_sideboard_companion.domain.enums import (
         Format,
         PdfSplitMode,
@@ -145,11 +142,6 @@ def rename_deck(deck_id: int, name: str) -> str:
         repo.update_deck(session, repo.get_deck(session, deck_id), name=stripped)
         session.commit()
     return stripped
-
-
-def option_label(option: TargetOption) -> str:
-    """Return a saved-deck option of the target choice as the list shows it."""
-    return deck_views.option_label(option, now=_now())
 
 
 def delete_deck(deck_id: int) -> str:

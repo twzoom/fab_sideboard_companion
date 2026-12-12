@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import (
@@ -19,7 +18,6 @@ from fab_sideboard_companion.domain.rules import (
     TagTarget,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
-from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.services.views import rule_views as rv
 from fab_sideboard_companion.services.views import tag_views
 from tests.factories import cut, put, swap_lines, tag_swap
@@ -31,17 +29,12 @@ HERO = CardKey("Dorinthea Ironsong")
 KAYO = CardKey("Kayo, Armed and Dangerous")
 GRAVY = CardKey("Gravy Bones, Shipwrecked Looter")
 SINK = CardKey("Sink Below", Pitch.RED)
-STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
 BLOOD = CardKey("Blood on Her Hands", Pitch.YELLOW)
 TALISHAR = CardKey("Talishar, the Lost Prince")
 PARRY = CardKey("Parry Blade")
-ANOTHOS = CardKey("Anothos")
-HEAD = CardKey("Teklo Base Head")
 CHEST = CardKey("Alluvion Constellas")
 PLATING = CardKey("Adaptive Plating")
-GONE = CardKey("Gone Card", Pitch.BLUE)
 ID_A = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
-ID_B = "01968a2e-4c1d-7a3b-9f00-0123456789ab"
 
 
 def make_rule(*lines: Line, rule_id: str = ID_A, name: str | None = None) -> Rule:
@@ -53,56 +46,6 @@ def make_rule(*lines: Line, rule_id: str = ID_A, name: str | None = None) -> Rul
         lines=lines,
         priority=3,
     )
-
-
-def decklist(db: CardDatabase) -> DeckList:
-    return DeckList(
-        HERO,
-        db,
-        main={SINK: 2, STEELBLADE: 2},
-        default_loadout={TALISHAR: 1, HEAD: 1},
-        side_cards={BLOOD: 2},
-        side_equipment={PARRY: 1, ANOTHOS: 1, CHEST: 1, PLATING: 1},
-    )
-
-
-def synced(db: CardDatabase, dl: DeckList) -> DeckTags:
-    inferred = {k: inferred_tags(db.get(k)) for k in dl.card_keys}
-    return DeckTags().add_role_tag(SINK, "slow").lock(HEAD).sync_rankings(inferred)
-
-
-def test_rule_rows_title_caption_condition_matches(db: CardDatabase) -> None:
-    named = make_rule(*tag_swap("slow", "fast", 2), name="Anti-aggro plan")
-    unnamed = Rule(
-        id=ID_B,
-        scope=GENERAL,
-        condition=Condition(
-            opponent_tags=frozenset({"arcane"}), classes_talents=frozenset({"warrior"})
-        ),
-        lines=(put(SINK),),
-        priority=1,
-    )
-    hero_rule = Rule(
-        id="01968a2e-4c1d-7a3b-9f00-0123456789ac",
-        scope=HeroScope(hero=KAYO),
-        lines=(put(SINK),),
-        priority=0,
-    )
-    tags = DeckTags().add_opponent_tag(KAYO, "aggro").add_opponent_tag(GRAVY, "aggro")
-    heroes = [db.get(k) for k in (HERO, KAYO, GRAVY)]
-    rows = rv.rule_rows([unnamed, hero_rule, named], tags, heroes, {KAYO})
-    assert [r.rule_id for r in rows] == [ID_B, ID_A]  # priority order, no hero rule
-    by_id = {r.rule_id: r for r in rows}
-    first = by_id[ID_A]
-    assert first.title == "Anti-aggro plan"
-    assert first.caption == "-2 tagged slow, +2 tagged fast"
-    assert first.condition == "vs. aggro"
-    assert first.matches == "matches 2 heroes, 1 with a matchup"
-    second = by_id[ID_B]
-    assert second.title == "+1 Sink Below (red)"
-    assert second.caption is None
-    assert second.condition == "vs. arcane or Warrior"
-    assert second.matches == "matches 1 hero, 0 with a matchup"
 
 
 def every_kind_rule() -> Rule:
@@ -192,52 +135,6 @@ def test_equipment_must_pair(db: CardDatabase) -> None:
     assert isinstance(rv.build_rule(crossed, rule_id=ID_A, priority=0, cards=db), tuple)
 
 
-def test_editor_options_sides_and_missing_cards(db: CardDatabase) -> None:
-    dl = decklist(db)
-    options = rv.editor_options(dl, db, synced(db, dl), None)
-    assert {o.key for o in options.remove_cards} == {
-        SINK,
-        STEELBLADE,
-        TALISHAR,
-        HEAD,
-    }
-    assert {o.key for o in options.add_cards} == {
-        BLOOD,
-        TALISHAR,
-        HEAD,
-        PARRY,
-        ANOTHOS,
-        CHEST,
-        PLATING,
-    }
-    assert options.loadout == {TALISHAR, HEAD, PARRY, ANOTHOS, CHEST, PLATING}
-    assert options.opponent_tags == ("Go first", "Go second")
-    assert "wizard" in options.classes_talents
-    # A stored rule naming cards the lists lack keeps them selectable.
-    stored = make_rule(
-        cut(GONE),
-        put(SINK),
-        *tag_swap("old-tag", "slow", 1),
-    )
-    kept = rv.editor_options(dl, db, synced(db, dl), stored)
-    removed = {o.key: o.label for o in kept.remove_cards}
-    assert removed[GONE] == f"{GONE} (not in the decklist)"
-    assert removed[SINK] == str(SINK)
-    adds = {o.key: o.label for o in kept.add_cards}
-    assert adds[SINK] == str(SINK)  # in the decklist, just not in the sideboard
-    assert "old-tag" in kept.tags
-    assert kept.opponent_tags == ("aggro", "Go first", "Go second")
-
-
-def test_cut_tag_options_exclude_core(db: CardDatabase) -> None:
-    dl = decklist(db)
-    options = rv.editor_options(dl, db, synced(db, dl), None)
-    assert "core" in options.tags
-    assert "core" not in options.remove_tags
-    assert "slow" in options.remove_tags
-    assert set(options.remove_tags) == set(options.tags) - {"core"}
-
-
 def test_line_uids_stable_on_remove() -> None:
     draft = rv.RuleDraft(opponent_tags=("a",))
     draft = rv.add_line(draft, Side.REMOVE)
@@ -272,34 +169,6 @@ def test_matched_heroes(db: CardDatabase) -> None:
     assert rv.matched_heroes(both, tags, heroes) == (HERO.name, KAYO.name)
     bad = rv.RuleDraft(classes_talents=("not-a-class",))
     assert rv.matched_heroes(bad, tags, heroes) == ()
-
-
-def test_editor_tags_follow_ranking_order(db: CardDatabase) -> None:
-    dl = decklist(db)
-    tags = synced(db, dl).add_role_tag(SINK, "Zed").add_role_tag(BLOOD, "alpha")
-    tags = tags.sync_rankings({k: inferred_tags(db.get(k)) for k in dl.card_keys})
-    stored = make_rule(*tag_swap("old-tag", "slow", 1))
-    options = rv.editor_options(dl, db, tags, stored)
-    ranking_order = [o.tag for o in tag_views.ranking_options(tags)]
-    assert list(options.tags) == [*ranking_order, "old-tag"]
-    assert options.tags[0] == "core"
-    assert options.tags.index("Zed") < options.tags.index("pitch:1")
-
-
-def test_opponent_tag_options_sorted_case_insensitively(db: CardDatabase) -> None:
-    dl = decklist(db)
-    tags = synced(db, dl).add_opponent_tag(HERO, "beta").add_opponent_tag(HERO, "Alpha")
-    tags = tags.add_opponent_tag(HERO, "gamma")
-    stored = make_rule(put(SINK))  # condition: aggro
-    options = rv.editor_options(dl, db, tags, stored)
-    assert options.opponent_tags == (
-        "aggro",
-        "Alpha",
-        "beta",
-        "gamma",
-        "Go first",
-        "Go second",
-    )
 
 
 def test_pydantic_errors_become_readable_lines(db: CardDatabase) -> None:
@@ -374,36 +243,6 @@ def test_hero_impact_text() -> None:
     assert "2 acknowledged stacking warnings go with it" in rv.hero_impact_text(2)
 
 
-def test_rule_rows_count_class_and_tag_matchups(db: CardDatabase) -> None:
-    rule = Rule(
-        id=ID_A,
-        scope=GENERAL,
-        condition=Condition(
-            opponent_tags=frozenset({"aggro"}), classes_talents=frozenset({"warrior"})
-        ),
-        lines=(put(SINK),),
-        priority=0,
-    )
-    opponents = {
-        CardKey("@tag:aggro"),
-        CardKey("@class:warrior"),
-        CardKey("@class:brute"),
-    }
-    (row,) = rv.rule_rows([rule], DeckTags(), [db.get(HERO)], opponents)
-    assert row.matches == "matches 1 hero, 0 with a matchup · 2 class/tag matchups"
-    assert rv.target_count_text(["aggro"], [], opponents) == " · 1 class/tag matchup"
-    assert rv.target_count_text(["slow"], [], opponents) == ""
-
-
-def test_targeted_tags_stay_selectable(db: CardDatabase) -> None:
-    dl = decklist(db)
-    options = rv.editor_options(dl, db, synced(db, dl), None, frozenset({"Rush"}))
-    assert "Rush" in options.opponent_tags
-    section = tag_views.opponent_section(DeckTags(), [], [], frozenset({"Rush"}))
-    (rush,) = (t for t in section.tags if t.tag == "Rush")
-    assert (rush.heroes, rush.targeted, rush.builtin) == ((), True, False)
-
-
 def test_hero_impact_text_names_the_opponent() -> None:
     assert "against this target" in rv.hero_impact_text(0, (), "this target")
 
@@ -427,11 +266,6 @@ def test_condition_text_heroes(db: CardDatabase) -> None:
     assert rv.condition_text(condition) == (
         f"vs. aggro or Ice or {KAYO.name} or Warrior (class)"
     )
-    rule = make_rule(put(SINK)).replace(condition=condition)
-    opponents = {KAYO, CardKey("@class:warrior"), CardKey("@class:brute")}
-    (row,) = rv.rule_rows([rule], DeckTags(), [db.get(HERO), db.get(KAYO)], opponents)
-    assert row.condition == rv.condition_text(condition)
-    assert row.matches == "matches 1 hero, 1 with a matchup · 1 class/tag matchup"
 
 
 def test_draft_keeps_listed_heroes(db: CardDatabase) -> None:

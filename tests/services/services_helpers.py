@@ -13,13 +13,15 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side
+from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side, rule_order
 from fab_sideboard_companion.importers import ParsedExports
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfExport,
     PdfCardLine,
     SheetColumn,
 )
+from fab_sideboard_companion.services.core import db_path
+from fab_sideboard_companion.services.rules import save_rule
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
@@ -159,10 +161,33 @@ def _warn(library: services.core.Library, deck_id: int, hero: str) -> None:
     _store(library, deck_id, rule)
 
 
+def create_matchup(deck_id: int, hero: str) -> None:
+    """Create an empty matchup against ``hero``; ``ValueError`` when none can be made."""
+    if not services.create_matchups(deck_id, [hero]):
+        msg = f"{hero} is not a hero that can get a new matchup in this deck"
+        raise ValueError(msg)
+
+
+def general_rules(deck_id: int) -> list[Rule]:
+    """Return the deck's general rules in rule order."""
+    with get_session(services.core.library().engine) as session:
+        rules = plans.list_rules(session, repo.get_deck(session, deck_id))
+    return sorted((r for r in rules if r.hero is None), key=rule_order)
+
+
+def hero_rules(deck_id: int, plan: PlanKey) -> list[Rule]:
+    """Return the hero rules that are on in the matchup ``plan``, in rule order."""
+    with get_session(services.core.library().engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        rules = plans.list_rules(session, deck)
+        (matchup,) = (m for m in plans.list_matchups(session, deck) if m.key == plan)
+    return matchup.hero_rules(rules)
+
+
 def _general_ids(deck_id: int, count: int) -> list[str]:
     for name in ("A", "B")[:count]:
-        services.save_rule(deck_id, tag_rule_draft(name), None)
-    return [r.rule_id for r in services.rules_tab(deck_id)]
+        save_rule(deck_id, tag_rule_draft(name), None)
+    return [r.id for r in general_rules(deck_id)]
 
 
 BEFORE_RELEASES = dt.date(2026, 12, 1)
@@ -199,7 +224,7 @@ def _hero_draft(name: str = "") -> rule_views.RuleDraft:
 
 
 def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
-    return [r.rule_id for r in services.matchup_rules(deck_id, plan).hero_rules]
+    return [r.id for r in hero_rules(deck_id, plan)]
 
 
 def lose_cards(
@@ -258,14 +283,14 @@ def pdf_with(*matchups: FabraryMatchup, spares: bool = False) -> ParsedExports:
 
 def hold_matchups(deck_id: int, *matchups: FabraryMatchup) -> None:
     """Hold ``matchups`` for the deck as a pending sync does."""
-    with get_session(get_engine(services.db_path())) as session:
+    with get_session(get_engine(db_path())) as session:
         matchup_inbox.hold(session, repo.get_deck(session, deck_id), matchups)
         session.commit()
 
 
 def matchup_names(deck_id: int) -> list[str]:
     """Return the Fabrary names of the deck's stored matchups."""
-    with get_session(get_engine(services.db_path())) as session:
+    with get_session(get_engine(db_path())) as session:
         deck = repo.get_deck(session, deck_id)
         return sorted(m.fabrary_name or "" for m in plans.list_matchups(session, deck))
 

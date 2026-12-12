@@ -6,7 +6,7 @@ import pytest
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from tests.services.services_helpers import BRAVO_NAME, DORI_NAME
+from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, create_matchup
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -19,8 +19,8 @@ SINK = {"card": "Sink Below", "pitch": 1}
 
 @pytest.fixture
 def deck(library: services.core.Library, matchup_deck: int) -> int:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.create_matchup(matchup_deck, DORI_NAME)
+    create_matchup(matchup_deck, BRAVO_NAME)
+    create_matchup(matchup_deck, DORI_NAME)
     return matchup_deck
 
 

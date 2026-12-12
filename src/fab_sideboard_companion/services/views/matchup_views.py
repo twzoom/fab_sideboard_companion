@@ -19,7 +19,7 @@ stacking fingerprint in ``acknowledged_fingerprints`` silences nothing.
 
 import datetime as dt
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import (
@@ -31,12 +31,11 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.loadout import assign_modular
-from fab_sideboard_companion.domain.rules import rule_order
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
-from fab_sideboard_companion.engine.matching import applies, rule_label
+from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
-from fab_sideboard_companion.services.views import deck_views, rule_views
+from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     LoadoutLine,
     ZoneLine,
@@ -53,7 +52,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import Loadout
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.domain.rules import Rule, RulePair
-    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import MatchupResult
 
 KIND_ERROR = "error"
@@ -833,93 +831,6 @@ def editor_lines(
 
 
 # --- The rules section ----------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class MatchupRuleRow:
-    """One rule of the matchup page's rules section."""
-
-    rule_id: str
-    title: str
-    caption: str | None
-    """The action summary under a named rule's title; ``None`` when unnamed."""
-    enabled: bool
-    number: int | None = None
-    """General rules: the 1-based place among all general rules of the deck."""
-    condition: str = ""
-    shared: str = ""
-    """Hero rules: the other plans of the hero that have it on ("" for none)."""
-
-
-@dataclass(frozen=True)
-class MatchupRulesView:
-    """The hero's own rules and the general rules that match the hero."""
-
-    hero_rules: tuple[MatchupRuleRow, ...] = ()
-    general: tuple[MatchupRuleRow, ...] = ()
-    general_total: int = 0
-    """All general rules of the deck (for "2 of 3")."""
-    several: bool = False
-    """Whether the hero has plans to share its rules with, or only a variant."""
-
-
-def _rule_row(
-    rule: Rule,
-    matchup: Matchup,
-    role_names: Collection[str],
-    number: int | None = None,
-) -> MatchupRuleRow:
-    condition = rule.condition
-    return MatchupRuleRow(
-        rule_id=rule.id,
-        title=rule_label(rule, role_names),
-        caption=rule_label(rule.replace(name=None), role_names) if rule.name else None,
-        enabled=matchup.is_enabled(rule),
-        number=number,
-        condition="" if condition is None else rule_views.condition_text(condition),
-    )
-
-
-def _shared(rule: Rule, matchup: Matchup, siblings: Iterable[Matchup]) -> str:
-    others = [m.key for m in siblings if m.key != matchup.key and m.is_enabled(rule)]
-    if not others:
-        return ""
-    lead = "Also on in" if matchup.is_enabled(rule) else "On in"
-    return f"{lead}: {rule_views.plan_names(sorted(others))}"
-
-
-def rule_rows(
-    matchup: Matchup,
-    rules: Iterable[Rule],
-    tags: DeckTags,
-    hero_card: Card | None,
-    siblings: Iterable[Matchup] = (),
-) -> MatchupRulesView:
-    """Return the rules section: the hero's rules and the matching general ones.
-
-    ``siblings`` are the hero's plans. Without a ``hero_card`` (a hero gone from
-    the card data) general rules are matched by the hero's opponent tags only.
-    """
-    all_rules = tuple(rules)
-    plans = tuple(siblings)
-    hero_tags = tags.opponent_tags(matchup.hero)
-    general = [r for r in sorted(all_rules, key=rule_order) if r.hero is None]
-    return MatchupRulesView(
-        hero_rules=tuple(
-            replace(
-                _rule_row(r, matchup, tags.role_tag_names),
-                shared=_shared(r, matchup, plans),
-            )
-            for r in matchup.hero_rules(all_rules)
-        ),
-        general=tuple(
-            _rule_row(rule, matchup, tags.role_tag_names, number)
-            for number, rule in enumerate(general, start=1)
-            if applies(rule, matchup.hero, hero_tags, hero_card)
-        ),
-        general_total=len(general),
-        several=len(plans) > 1 or matchup.kind is not PlanKind.PLAIN,
-    )
 
 
 # --- Deleting a plan ----------------------------------------------------------

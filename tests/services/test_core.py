@@ -22,11 +22,12 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
 )
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
-from fab_sideboard_companion.domain.enums import Format, PitchDisplay
+from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_NICKNAMES,
     NicknameError,
 )
+from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.store import db as store_db
 from fab_sideboard_companion.store import throwaway_db
@@ -42,12 +43,6 @@ if TYPE_CHECKING:
 # --- Settings ----------------------------------------------------------------------
 
 
-def test_pitch_display_setting(library: services.core.Library) -> None:
-    assert services.pitch_display() is PitchDisplay.TEXT
-    services.set_pitch_display(PitchDisplay.DOTS)
-    assert services.pitch_display() is PitchDisplay.DOTS
-
-
 def test_card_data_version(library: services.core.Library) -> None:
     assert services.card_data_version() == "sample-1"
 
@@ -57,10 +52,10 @@ def test_card_data_version(library: services.core.Library) -> None:
 
 def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
     services.core._upgraded.clear()
-    assert services.open_library() is None
+    assert services.core._upgraded(str(db_path())) is None
     path = store_db.resolve_db_path()
     assert store_db.current_revision(path) == store_db.head_revision()
-    assert services.open_library() is None
+    assert services.core._upgraded(str(db_path())) is None
 
 
 @pytest.mark.slow
@@ -72,31 +67,11 @@ def test_library_holds_the_pinned_card_data(
     assert services.core.library().cards is found.cards
 
 
-def test_upgrade_backup_is_announced_once_per_process(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Every session sees the cached upgrade; only the first one toasts it."""
-    backup = tmp_path / "library.db.20261113T000000Z.bak"
-    monkeypatch.setattr(services.core, "upgrade_database", lambda _path: backup)
-    services.core._upgraded.clear()
-    services.core._announced.clear()
-    assert services.upgrade_notice() == backup
-    assert services.upgrade_notice() is None
-    assert services.open_library() == backup
-    services.core._upgraded.clear()
-    services.core._announced.clear()
-
-
-def test_no_upgrade_no_notice(tmp_path: Path) -> None:
-    services.core._upgraded.clear()
-    assert services.upgrade_notice() is None
-
-
 # --- --test-db ---------------------------------------------------------------------
 
 
 def test_db_path_without_flag_is_the_store_path() -> None:
-    assert services.db_path() == store_db.resolve_db_path()
+    assert db_path() == store_db.resolve_db_path()
     assert services.core.test_db_path() is None
 
 
@@ -105,12 +80,14 @@ def test_test_db_beats_the_env_var_and_is_made_once(
 ) -> None:
     real = store_db.resolve_db_path()
     services.core.use_options(AppOptions(test_db=True))
-    first = services.db_path()
+    first = db_path()
     assert first != real
     assert first.parent.parent == tmp_path
-    assert services.db_path() == first  # once per process, not per call
+    assert db_path() == first  # once per process, not per call
     services.core._upgraded.clear()
-    assert services.open_library() is None  # a new file: created, no backup
+    assert (
+        services.core._upgraded(str(db_path())) is None
+    )  # a new file: created, no backup
     assert store_db.current_revision(first) == store_db.head_revision()
     assert not real.exists()
 
@@ -119,9 +96,9 @@ def test_test_folder_is_removed_at_exit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     services.core.use_options(AppOptions(test_db=True))
-    path = services.db_path()
+    path = db_path()
     services.core._upgraded.clear()
-    services.open_library()
+    services.core._upgraded(str(db_path()))
     assert path.exists()
     sibling = tmp_path / "keep.txt"
     sibling.write_text("not ours", encoding="utf-8")
@@ -174,7 +151,7 @@ def test_remove_prefilled_nickname_stays_removed(
 
 
 def _import_deck(export: str) -> int:
-    services.open_library()
+    services.core._upgraded(str(db_path()))
     parsed = services.importing.parse_inputs(export, None)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
@@ -371,9 +348,9 @@ def test_update_card_data_passes_the_app_db(
     assert python == sys.executable
     assert Path(script).name == "fetch_cards.py"
     assert Path(script).is_file()
-    assert options == ["--db", str(services.db_path())]
+    assert options == ["--db", str(db_path())]
     users = store_db.resolve_db_path()
-    assert (services.db_path() == users) is (not test_db)
+    assert (db_path() == users) is (not test_db)
 
 
 # --- Legality overrides -----------------------------------------------------------

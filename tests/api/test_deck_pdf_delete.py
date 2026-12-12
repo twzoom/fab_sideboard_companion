@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.pdf.render import SheetPdf
-from tests.services.services_helpers import import_new
+from tests.services.services_helpers import create_matchup, import_new
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -38,7 +38,7 @@ def test_pdf_download(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_pdf(monkeypatch)
-    services.create_matchup(matchup_deck, "Bravo, Star of the Show")
+    create_matchup(matchup_deck, "Bravo, Star of the Show")
     found = client.get(f"/api/decks/{matchup_deck}/pdf")
     assert found.status_code == 200
     assert found.headers["content-type"] == "application/pdf"
@@ -53,7 +53,7 @@ def test_pdf_unicode_file_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_pdf(monkeypatch)
-    services.create_matchup(matchup_deck, "Bravo, Star of the Show")
+    create_matchup(matchup_deck, "Bravo, Star of the Show")
     services.rename_deck(matchup_deck, "Déjà vu ✓")
     found = client.get(f"/api/decks/{matchup_deck}/pdf")
     assert found.status_code == 200
@@ -83,7 +83,7 @@ def test_pdf_unavailable(
         raise OSError
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", broken)
-    services.create_matchup(matchup_deck, "Bravo, Star of the Show")
+    create_matchup(matchup_deck, "Bravo, Star of the Show")
     found = client.get(f"/api/decks/{matchup_deck}/pdf")
     assert found.status_code == 503
     assert found.json()["error"]["code"] == "pdf_unavailable"

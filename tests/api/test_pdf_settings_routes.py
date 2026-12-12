@@ -6,6 +6,7 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.pdf.render import SheetPdf
 from fab_sideboard_companion.pdf.settings import PdfPitch, PdfSettings
 from fab_sideboard_companion.services.core import PDF_UNAVAILABLE_MESSAGE
+from tests.services.services_helpers import create_matchup
 
 if TYPE_CHECKING:
     import pytest
@@ -62,7 +63,7 @@ def test_preview_uses_body_settings(
 ) -> None:
     seen: list[PdfSettings] = []
     _fake_pdf(monkeypatch, seen)
-    services.create_matchup(matchup_deck, BRAVO)
+    create_matchup(matchup_deck, BRAVO)
     body = client.get("/api/pdf-settings").json() | {"columns": 1, "pitch": "dots"}
     found = client.post(f"/api/decks/{matchup_deck}/pdf-preview", json=body)
     assert found.status_code == 200
@@ -101,7 +102,7 @@ def test_preview_reports_missing_libraries(
         raise OSError
 
     monkeypatch.setattr(services.pdf_export, "load_weasyprint", refuse)
-    services.create_matchup(matchup_deck, BRAVO)
+    create_matchup(matchup_deck, BRAVO)
     body = client.get("/api/pdf-settings").json()
     found = client.post(f"/api/decks/{matchup_deck}/pdf-preview", json=body)
     assert (found.status_code, found.json()["error"]["code"]) == (
@@ -117,7 +118,7 @@ def test_print_view_counts_and_libraries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _fake_pdf(monkeypatch)
-    services.create_matchup(matchup_deck, BRAVO)
+    create_matchup(matchup_deck, BRAVO)
     found = client.get(f"/api/decks/{matchup_deck}/print").json()
     assert (found["matchups"], found["archived"]) == (1, 0)
     assert found["message"] is None

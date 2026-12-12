@@ -3,8 +3,8 @@
 import pytest
 from fastapi import FastAPI
 
-from fab_sideboard_companion import services
 from fab_sideboard_companion.api import __main__ as entry
+from fab_sideboard_companion.services.core import app_options
 from fab_sideboard_companion.services.options import AppOptions
 
 
@@ -25,7 +25,7 @@ def test_listens_on_this_machine_only(
     ((app, kwargs),) = runs
     assert isinstance(app, FastAPI)
     assert kwargs == {"host": "127.0.0.1", "port": 8000}
-    assert services.app_options() == AppOptions()
+    assert app_options() == AppOptions()
 
 
 @pytest.mark.parametrize(
@@ -39,7 +39,7 @@ def test_flags_set_the_options(
     runs: list[tuple[object, dict[str, object]]], flag: str, options: AppOptions
 ) -> None:
     entry.main([flag])
-    assert services.app_options() == options
+    assert app_options() == options
 
 
 def test_port_option(runs: list[tuple[object, dict[str, object]]]) -> None:

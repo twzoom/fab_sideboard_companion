@@ -23,8 +23,6 @@ from fab_sideboard_companion.domain.loadout import (
 )
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    Condition,
     HeroScope,
     Line,
     Rule,
@@ -34,7 +32,6 @@ from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine import matchup as engine_matchup
 from fab_sideboard_companion.engine.config import Configuration, default_config
 from fab_sideboard_companion.engine.deck_resolution import MatchupResult
-from fab_sideboard_companion.engine.matching import rule_label
 from fab_sideboard_companion.engine.matchup import ResolvedMatchup
 from fab_sideboard_companion.engine.resolve import ResolveInputs
 from fab_sideboard_companion.engine.stacking import STACKING, StackingFlag
@@ -277,82 +274,6 @@ def test_turn_choice_round_trip() -> None:
     for order in (None, *TurnOrder):
         assert mv.turn_order_from_choice(mv.turn_choice(order)) is order
     assert [mv.turn_choice(o) for o in (None, TurnOrder.FIRST)] == ["default", "first"]
-
-
-def general_rule(
-    rule_id: str, priority: int, tag: str, name: str | None = None
-) -> Rule:
-    return Rule(
-        id=rule_id,
-        name=name,
-        scope=GENERAL,
-        condition=Condition(opponent_tags=frozenset({tag})),
-        lines=(
-            cut(RED_A),
-            put(RED_SIDE),
-        ),
-        priority=priority,
-    )
-
-
-def test_rule_rows_hero_rules_in_order(cards: CardDatabase) -> None:
-    later = Rule(
-        id=RULE_A,
-        name="Second",
-        scope=HeroScope(hero=HERO),
-        lines=swap_lines(LOADOUT_HEAD, SPARE_HEAD),
-        priority=5,
-    )
-    first = hero_rule(cut(RED_A), put(RED_SIDE))
-    other = Rule(
-        id=RULE_B,
-        scope=HeroScope(hero=CardKey("Bravo, Star of the Show")),
-        lines=swap_lines(LOADOUT_HEAD, SPARE_HEAD),
-        priority=0,
-    )
-    view = mv.rule_rows(
-        Matchup(hero=HERO), [later, other, first], DeckTags(), cards.get(HERO)
-    )
-    assert [r.rule_id for r in view.hero_rules] == [RULE_ID, RULE_A]
-    assert view.hero_rules[0].caption is None
-    assert view.hero_rules[1].title == "Second"
-    assert view.hero_rules[1].caption == rule_label(later.replace(name=None))
-    assert all(r.number is None and r.condition == "" for r in view.hero_rules)
-    assert view.general == ()
-    assert view.general_total == 0
-
-
-def test_rule_rows_general_matching_only_with_deck_numbers(
-    cards: CardDatabase,
-) -> None:
-    rules = [
-        general_rule(RULE_A, 0, "aggro"),
-        general_rule(RULE_B, 1, "slow", name="Slow plan"),
-        general_rule(RULE_ID, 2, "aggro"),
-    ]
-    tags = DeckTags().add_opponent_tag(HERO, "aggro")
-    view = mv.rule_rows(Matchup(hero=HERO), rules, tags, cards.get(HERO))
-    assert [(r.rule_id, r.number) for r in view.general] == [(RULE_A, 1), (RULE_ID, 3)]
-    assert view.general_total == 3
-    assert view.general[0].condition == "vs. aggro"
-    named = mv.rule_rows(
-        Matchup(hero=HERO),
-        rules,
-        DeckTags().add_opponent_tag(HERO, "slow"),
-        cards.get(HERO),
-    )
-    assert named.general[0].title == "Slow plan"
-    assert named.general[0].caption == rule_label(rules[1].replace(name=None))
-
-
-def test_rule_rows_disabled_flags(cards: CardDatabase) -> None:
-    mine = hero_rule(cut(RED_A), put(RED_SIDE))
-    general = general_rule(RULE_A, 0, "aggro")
-    tags = DeckTags().add_opponent_tag(HERO, "aggro")
-    matchup = Matchup(hero=HERO, disabled_rule_ids=frozenset({RULE_ID}))
-    view = mv.rule_rows(matchup, [mine, general], tags, cards.get(HERO))
-    assert [r.enabled for r in view.hero_rules] == [False]
-    assert [r.enabled for r in view.general] == [True]
 
 
 def test_filter_heroes_case_insensitive() -> None:

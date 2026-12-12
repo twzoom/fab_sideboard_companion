@@ -12,19 +12,19 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
-    GENERAL,
-    Condition,
     HeroScope,
     Rule,
     RulePair,
     Side,
 )
 from fab_sideboard_companion.domain.targets import parse_target
+from fab_sideboard_companion.services.matchups import set_rule_enabled
+from fab_sideboard_companion.services.rules import delete_rule, get_rule, save_rule
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.resolution import resolve_all
-from tests.factories import FILLERS, SIDE_FILLERS, cut, make_card, put
+from tests.factories import FILLERS, SIDE_FILLERS, make_card, put
 from tests.services.services_helpers import (
     BRAVO_NAME,
     KAYO_NAME,
@@ -35,8 +35,10 @@ from tests.services.services_helpers import (
     _hero_ids,
     _hero_rule,
     _store,
+    create_matchup,
+    general_rules,
+    hero_rules,
     import_new,
-    lose_cards,
     pk,
     tag_rule_draft,
 )
@@ -45,7 +47,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlalchemy import Engine
-    from sqlmodel import Session
 
 
 # --- General rules ------------------------------------------------------------------
@@ -55,43 +56,41 @@ def test_save_new_rule_goes_last(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
-    assert services.save_rule(deck_id, tag_rule_draft("First"), None) == ()
-    assert services.save_rule(deck_id, tag_rule_draft("Second"), None) == ()
-    rows = services.rules_tab(deck_id)
-    assert [r.title for r in rows] == ["First", "Second"]
-    assert services.save_rule(deck_id, rule_views.new_draft(), None) == (
+    assert save_rule(deck_id, tag_rule_draft("First"), None) == ()
+    assert save_rule(deck_id, tag_rule_draft("Second"), None) == ()
+    assert [r.name for r in general_rules(deck_id)] == ["First", "Second"]
+    assert save_rule(deck_id, rule_views.new_draft(), None) == (
         "Add an opponent tag or a class or talent.",
         "Add at least one line.",
     )
-    assert len(services.rules_tab(deck_id)) == 2  # nothing written
+    assert len(general_rules(deck_id)) == 2  # nothing written
 
 
 def test_save_edit_keeps_priority_and_id(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
-    services.save_rule(deck_id, tag_rule_draft("A"), None)
-    services.save_rule(deck_id, tag_rule_draft("B"), None)
-    first, second = services.rules_tab(deck_id)
-    stored = services.get_rule(deck_id, first.rule_id)
+    save_rule(deck_id, tag_rule_draft("A"), None)
+    save_rule(deck_id, tag_rule_draft("B"), None)
+    first, second = (r.id for r in general_rules(deck_id))
+    stored = get_rule(deck_id, first)
     edited = dataclasses.replace(rule_views.draft_from_rule(stored), name="A renamed")
-    assert services.save_rule(deck_id, edited, first.rule_id) == ()
-    after = services.get_rule(deck_id, first.rule_id)
+    assert save_rule(deck_id, edited, first) == ()
+    after = get_rule(deck_id, first)
     assert (after.id, after.priority, after.name) == (
         stored.id,
         stored.priority,
         "A renamed",
     )
-    order = [r.rule_id for r in services.rules_tab(deck_id)]
-    assert order == [first.rule_id, second.rule_id]
+    assert [r.id for r in general_rules(deck_id)] == [first, second]
     # An invalid edit returns messages and keeps the stored rule.
     broken = dataclasses.replace(edited, opponent_tags=())
-    assert services.save_rule(deck_id, broken, first.rule_id) == (
+    assert save_rule(deck_id, broken, first) == (
         "Add an opponent tag or a class or talent.",
     )
-    assert services.get_rule(deck_id, first.rule_id) == after
+    assert get_rule(deck_id, first) == after
     with pytest.raises(plans.RuleNotFoundError):
-        services.save_rule(deck_id, edited, "01968a2e-4c1d-7a3b-9f00-0123456789ff")
+        save_rule(deck_id, edited, "01968a2e-4c1d-7a3b-9f00-0123456789ff")
 
 
 def test_hero_rule_is_not_edited_here(
@@ -108,11 +107,11 @@ def test_hero_rule_is_not_edited_here(
         plans.save_rule(session, repo.get_deck(session, deck_id), hero_rule)
         session.commit()
     draft = tag_rule_draft("x")
-    assert services.save_rule(deck_id, draft, hero_rule.id) == (
+    assert save_rule(deck_id, draft, hero_rule.id) == (
         "Hero-specific rules are edited on the matchup page.",
     )
-    assert services.rules_tab(deck_id) == []
-    assert services.get_rule(deck_id, hero_rule.id) == hero_rule
+    assert general_rules(deck_id) == []
+    assert get_rule(deck_id, hero_rule.id) == hero_rule
 
 
 def test_move_rule_up_and_down(
@@ -120,11 +119,11 @@ def test_move_rule_up_and_down(
 ) -> None:
     deck_id = import_new(text_export())
     for name in ("A", "B", "C"):
-        services.save_rule(deck_id, tag_rule_draft(name), None)
-    a, b, c = (r.rule_id for r in services.rules_tab(deck_id))
+        save_rule(deck_id, tag_rule_draft(name), None)
+    a, b, c = (r.id for r in general_rules(deck_id))
 
     def order() -> list[str]:
-        return [r.rule_id for r in services.rules_tab(deck_id)]
+        return [r.id for r in general_rules(deck_id)]
 
     services.move_rule(deck_id, c, -1)
     assert order() == [a, c, b]
@@ -140,42 +139,26 @@ def test_move_rule_up_and_down(
         services.move_rule(deck_id, "01968a2e-4c1d-7a3b-9f00-0123456789ff", 1)
 
 
-def test_delete_rule_impact_and_delete(
+def test_delete_rule_goes_with_its_pair(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     deck_id = import_new(text_export())
-    services.save_rule(deck_id, tag_rule_draft("A"), None)
-    services.save_rule(deck_id, tag_rule_draft("B"), None)
-    a, b = (r.rule_id for r in services.rules_tab(deck_id))
+    save_rule(deck_id, tag_rule_draft("A"), None)
+    save_rule(deck_id, tag_rule_draft("B"), None)
+    a, b = (r.id for r in general_rules(deck_id))
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, deck_id)
         matchup = Matchup(hero=CardKey(KAYO_NAME), disabled_rule_ids=frozenset({a}))
         plans.create_matchup(session, deck, matchup)
         plans.acknowledge_pair(session, deck, RulePair.of(a, b))
         session.commit()
-    assert services.rule_delete_impact(deck_id, a) == services.rules.DeleteImpact(
-        (KAYO_NAME,), 1
-    )
-    assert services.rule_delete_impact(deck_id, b) == services.rules.DeleteImpact((), 1)
-    services.delete_rule(deck_id, a)
-    assert [r.rule_id for r in services.rules_tab(deck_id)] == [b]
-    assert services.rule_delete_impact(deck_id, b) == services.rules.DeleteImpact((), 0)
+    delete_rule(deck_id, a)
+    assert [r.id for r in general_rules(deck_id)] == [b]
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        assert plans.load_pair_acks(session, deck) == frozenset()
     with pytest.raises(plans.RuleNotFoundError):
-        services.delete_rule(deck_id, a)
-
-
-def test_editor_options_service(
-    library: services.core.Library, text_export: Callable[..., str]
-) -> None:
-    deck_id = import_new(text_export())
-    services.add_opponent_tag(deck_id, "aggro", [KAYO_NAME])
-    services.save_rule(deck_id, tag_rule_draft("A"), None)
-    (row,) = services.rules_tab(deck_id)
-    options = services.editor_options(deck_id, row.rule_id)
-    assert options.opponent_tags == ("aggro", "Go first", "Go second")
-    assert SINK in {o.key for o in options.remove_cards}
-    assert "core" not in options.remove_tags
-    assert row.matches.endswith("with a matchup")
+        delete_rule(deck_id, a)
 
 
 def test_new_tag_rule_then_resolve_all_does_not_raise(
@@ -198,7 +181,7 @@ def test_new_tag_rule_then_resolve_all_does_not_raise(
         saved = rule_views.replace_line(
             saved, dataclasses.replace(adding, tag="pitch:2")
         )
-        assert services.save_rule(deck_id, saved, None) == ()
+        assert save_rule(deck_id, saved, None) == ()
         with get_session(library.engine) as session:
             results = resolve_all(
                 session, deck_id, library.cards, today=dt.date(2026, 11, 22)
@@ -216,61 +199,50 @@ def _priorities(library: services.core.Library, deck_id: int) -> dict[str, int]:
 
 
 def _hero_rule_ids(deck_id: int, hero: str) -> list[str]:
-    return [r.rule_id for r in services.matchup_rules(deck_id, pk(hero)).hero_rules]
+    return [r.id for r in hero_rules(deck_id, pk(hero))]
 
 
-def test_matchup_rules(library: services.core.Library, matchup_deck: int) -> None:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
+def test_hero_rules_of_a_matchup(
+    library: services.core.Library, matchup_deck: int
+) -> None:
+    create_matchup(matchup_deck, BRAVO_NAME)
     general = _general_ids(matchup_deck, 2)
     services.add_opponent_tag(matchup_deck, "aggro", [BRAVO_NAME])
-    services.save_rule(matchup_deck, _hero_draft("Mine"), None, plan=pk(BRAVO_NAME))
-    services.set_rule_enabled(matchup_deck, pk(BRAVO_NAME), general[0], enabled=False)
-    view = services.matchup_rules(matchup_deck, pk(BRAVO_NAME))
-    assert [r.title for r in view.hero_rules] == ["Mine"]
-    assert [(r.rule_id, r.number, r.enabled) for r in view.general] == [
-        (general[0], 1, False),
-        (general[1], 2, True),
-    ]
-    assert view.general_total == 2
-    with pytest.raises(plans.MatchupNotFoundError):
-        services.matchup_rules(matchup_deck, pk(KAYO_NAME))
+    save_rule(matchup_deck, _hero_draft("Mine"), None, plan=pk(BRAVO_NAME))
+    set_rule_enabled(matchup_deck, pk(BRAVO_NAME), general[0], enabled=False)
+    assert [r.name for r in hero_rules(matchup_deck, pk(BRAVO_NAME))] == ["Mine"]
+    assert [r.id for r in general_rules(matchup_deck)] == general
 
 
 def test_save_hero_rule_new_goes_last(
     library: services.core.Library, matchup_deck: int
 ) -> None:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
-    assert (
-        services.save_rule(matchup_deck, _hero_draft("One"), None, plan=pk(BRAVO_NAME))
-        == ()
-    )
-    assert (
-        services.save_rule(matchup_deck, _hero_draft("Two"), None, plan=pk(BRAVO_NAME))
-        == ()
-    )
-    view = services.matchup_rules(matchup_deck, pk(BRAVO_NAME))
-    assert [r.title for r in view.hero_rules] == ["One", "Two"]
-    stored = services.get_rule(matchup_deck, view.hero_rules[1].rule_id)
+    create_matchup(matchup_deck, BRAVO_NAME)
+    assert save_rule(matchup_deck, _hero_draft("One"), None, plan=pk(BRAVO_NAME)) == ()
+    assert save_rule(matchup_deck, _hero_draft("Two"), None, plan=pk(BRAVO_NAME)) == ()
+    rules = hero_rules(matchup_deck, pk(BRAVO_NAME))
+    assert [r.name for r in rules] == ["One", "Two"]
+    stored = get_rule(matchup_deck, rules[1].id)
     assert stored.hero == CardKey(BRAVO_NAME)
     assert stored.condition is None
     assert stored.priority == 1
-    assert services.save_rule(
+    assert save_rule(
         matchup_deck, rule_views.new_draft(), None, plan=pk(BRAVO_NAME)
     ) == ("Add at least one line.",)
-    assert len(view.hero_rules) == 2
+    assert len(hero_rules(matchup_deck, pk(BRAVO_NAME))) == 2
 
 
 def test_save_hero_rule_edit_keeps_priority(
     library: services.core.Library, matchup_deck: int
 ) -> None:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.save_rule(matchup_deck, _hero_draft("A"), None, plan=pk(BRAVO_NAME))
-    services.save_rule(matchup_deck, _hero_draft("B"), None, plan=pk(BRAVO_NAME))
+    create_matchup(matchup_deck, BRAVO_NAME)
+    save_rule(matchup_deck, _hero_draft("A"), None, plan=pk(BRAVO_NAME))
+    save_rule(matchup_deck, _hero_draft("B"), None, plan=pk(BRAVO_NAME))
     first, second = _hero_rule_ids(matchup_deck, BRAVO_NAME)
-    stored = services.get_rule(matchup_deck, first)
+    stored = get_rule(matchup_deck, first)
     edited = dataclasses.replace(rule_views.draft_from_rule(stored), name="A2")
-    assert services.save_rule(matchup_deck, edited, first, plan=pk(BRAVO_NAME)) == ()
-    after = services.get_rule(matchup_deck, first)
+    assert save_rule(matchup_deck, edited, first, plan=pk(BRAVO_NAME)) == ()
+    after = get_rule(matchup_deck, first)
     assert (after.id, after.priority, after.name, after.hero) == (
         stored.id,
         stored.priority,
@@ -283,29 +255,27 @@ def test_save_hero_rule_edit_keeps_priority(
 def test_save_rule_refuses_other_scope(
     library: services.core.Library, matchup_deck: int
 ) -> None:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
-    services.save_rule(matchup_deck, _hero_draft("Mine"), None, plan=pk(BRAVO_NAME))
+    create_matchup(matchup_deck, BRAVO_NAME)
+    save_rule(matchup_deck, _hero_draft("Mine"), None, plan=pk(BRAVO_NAME))
     (mine,) = _hero_rule_ids(matchup_deck, BRAVO_NAME)
     (general,) = _general_ids(matchup_deck, 1)
     draft = tag_rule_draft("x")
     other = "This rule belongs to another scope."
-    assert services.save_rule(matchup_deck, draft, mine, plan=pk(KAYO_NAME)) == (other,)
-    assert services.save_rule(matchup_deck, draft, general, plan=pk(BRAVO_NAME)) == (
-        other,
-    )
-    assert services.save_rule(matchup_deck, draft, mine) == (
+    assert save_rule(matchup_deck, draft, mine, plan=pk(KAYO_NAME)) == (other,)
+    assert save_rule(matchup_deck, draft, general, plan=pk(BRAVO_NAME)) == (other,)
+    assert save_rule(matchup_deck, draft, mine) == (
         "Hero-specific rules are edited on the matchup page.",
     )
-    assert services.get_rule(matchup_deck, mine).name == "Mine"
+    assert get_rule(matchup_deck, mine).name == "Mine"
 
 
 def test_move_hero_rule_reorders_only_its_scope(
     library: services.core.Library, matchup_deck: int
 ) -> None:
-    services.create_matchup(matchup_deck, BRAVO_NAME)
+    create_matchup(matchup_deck, BRAVO_NAME)
     general = _general_ids(matchup_deck, 2)
     for name in ("A", "B", "C"):
-        services.save_rule(matchup_deck, _hero_draft(name), None, plan=pk(BRAVO_NAME))
+        save_rule(matchup_deck, _hero_draft(name), None, plan=pk(BRAVO_NAME))
     _store(library, matchup_deck, _hero_rule(OWN_HERO_RULE, KAYO_NAME, priority=7))
     a, b, c = _hero_rule_ids(matchup_deck, BRAVO_NAME)
     before = _priorities(library, matchup_deck)
@@ -325,7 +295,7 @@ def test_move_hero_rule_reorders_only_its_scope(
 def test_hero_rule_changes_resolved_matchup(
     clean_library: services.core.Library, clean_deck: int
 ) -> None:
-    services.create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, BRAVO_NAME)
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.result is not None
@@ -338,7 +308,7 @@ def test_hero_rule_changes_resolved_matchup(
         ),
         next_uid=92,
     )
-    assert services.save_rule(clean_deck, draft, None, plan=pk(BRAVO_NAME)) == ()
+    assert save_rule(clean_deck, draft, None, plan=pk(BRAVO_NAME)) == ()
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert page.result is not None
@@ -391,7 +361,7 @@ def _make_plan(deck_id: int, plan: PlanKey) -> None:
     if plan.hero == WALL:
         services.add_opponent_tag(deck_id, "Wall", [BRAVO_NAME])
     if parse_target(plan.hero.name) is None:
-        services.create_matchup(deck_id, plan.hero.name)
+        create_matchup(deck_id, plan.hero.name)
     else:
         services.create_target(deck_id, plan.hero.name)
     if plan.kind is not PlanKind.PLAIN:
@@ -411,7 +381,7 @@ def test_new_rule_of_a_deleted_matchup_is_not_saved(
     _make_plan(clean_deck, plan)
     services.delete_matchup(clean_deck, plan)
     with pytest.raises(plans.MatchupNotFoundError):
-        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=plan)
+        save_rule(clean_deck, _hero_draft("Late"), None, plan=plan)
     assert _stored_rules(talent_library, clean_deck) == ()
 
 
@@ -422,7 +392,7 @@ def test_new_rule_of_a_renamed_variant_is_not_saved(
     _make_plan(clean_deck, plan)
     services.rename_variant(clean_deck, plan, "Slow")
     with pytest.raises(plans.MatchupNotFoundError):
-        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=plan)
+        save_rule(clean_deck, _hero_draft("Late"), None, plan=plan)
     assert _stored_rules(clean_library, clean_deck) == ()
 
 
@@ -438,7 +408,7 @@ def test_covering_matchup_does_not_take_a_deleted_ones_rule(
         _make_plan(clean_deck, PlanKey(key))
     services.delete_matchup(clean_deck, PlanKey(gone))
     with pytest.raises(plans.MatchupNotFoundError):
-        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(gone))
+        save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(gone))
     assert _stored_rules(clean_library, clean_deck) == ()
 
 
@@ -447,12 +417,12 @@ def test_shared_rule_edit_survives_the_open_plans_delete(
 ) -> None:
     """Owner decision: the rule still has a plan, so the edit is kept."""
     plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain)
+    create_matchup(clean_deck, BRAVO_NAME)
+    save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain)
     (shared,) = _hero_ids(clean_deck, plain)
     services.create_variant(clean_deck, first, [shared])
     services.delete_matchup(clean_deck, first)
-    assert services.save_rule(clean_deck, _hero_draft("New"), shared, plan=first) == ()
+    assert save_rule(clean_deck, _hero_draft("New"), shared, plan=first) == ()
     (rule,) = _stored_rules(clean_library, clean_deck)
     assert (rule.id, rule.name) == (shared, "New")
 
@@ -463,44 +433,5 @@ def test_new_rule_of_a_renamed_tag_matchup_is_not_saved(
     _make_plan(clean_deck, PlanKey(WALL))
     services.rename_opponent_tag(clean_deck, "Wall", "Fort")
     with pytest.raises(plans.MatchupNotFoundError):
-        services.save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(WALL))
+        save_rule(clean_deck, _hero_draft("Late"), None, plan=PlanKey(WALL))
     assert _stored_rules(clean_library, clean_deck) == ()
-
-
-def test_matchup_rules_of_a_hero_gone_from_the_card_data(
-    monkeypatch: pytest.MonkeyPatch,
-    session: Session,
-    clean_library: services.core.Library,
-    clean_deck: int,
-) -> None:
-    bravo = CardKey(BRAVO_NAME)
-    services.create_matchup(clean_deck, BRAVO_NAME)
-    services.add_opponent_tag(clean_deck, "aggro", [BRAVO_NAME])
-    action = cut(FILLERS[0])
-    ids = [f"00000000-0000-4000-8000-0000000000c{n}" for n in range(3)]
-    rules = (
-        Rule(id=ids[0], scope=HeroScope(hero=bravo), lines=(action,), priority=0),
-        Rule(
-            id=ids[1],
-            scope=GENERAL,
-            condition=Condition(opponent_tags=frozenset({"aggro"})),
-            lines=(action,),
-            priority=0,
-        ),
-        Rule(
-            id=ids[2],
-            scope=GENERAL,
-            condition=Condition(classes_talents=frozenset({"guardian"})),
-            lines=(action,),
-            priority=1,
-        ),
-    )
-    deck = repo.get_deck(session, clean_deck)
-    for rule in rules:
-        plans.save_rule(session, deck, rule)
-    session.commit()
-    lose_cards(monkeypatch, clean_library, bravo)
-    view = services.matchup_rules(clean_deck, pk(BRAVO_NAME))
-    assert [row.rule_id for row in view.hero_rules] == [ids[0]]
-    assert [row.rule_id for row in view.general] == [ids[1]]
-    assert view.general_total == 2

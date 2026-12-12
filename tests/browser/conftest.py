@@ -12,6 +12,7 @@ from fab_sideboard_companion.api.app import create_app
 from fab_sideboard_companion.api.web import WEB_DIST
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.services import startup
+from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.store.db import get_engine
 from tests.browser.browser_helpers import (
     require_enabled,
@@ -51,7 +52,7 @@ def mini_library(monkeypatch: pytest.MonkeyPatch, mini_cards: CardDatabase) -> N
     monkeypatch.setattr(
         services.core,
         "library",
-        lambda: services.core.Library(get_engine(services.db_path()), mini_cards),
+        lambda: services.core.Library(get_engine(db_path()), mini_cards),
     )
 
 

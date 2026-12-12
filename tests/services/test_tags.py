@@ -68,21 +68,6 @@ def test_move_ranked_round_trips(
         services.move_ranked(deck_id, "slow", first, 5)
 
 
-def test_rename_role_tag_updates_rankings(
-    library: services.core.Library, text_export: Callable[..., str]
-) -> None:
-    deck_id = import_new(text_export())
-    services.set_role_tags(deck_id, SINK, ["slow"])
-    services.set_role_tags(deck_id, STEELBLADE, ["fast"])
-    assert services.rename_role_tag(deck_id, "slow", " sluggish ") == "sluggish"
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert view.role_options == ("fast", "sluggish")
-    assert [r.key for r in view.rankings["sluggish"]] == [SINK]
-    with pytest.raises(ValueError, match="already in use"):
-        services.rename_role_tag(deck_id, "sluggish", "fast")
-
-
 @pytest.mark.parametrize("name", ["kw:x", "core", "  "])
 def test_refused_role_tag_writes_nothing(
     library: services.core.Library, text_export: Callable[..., str], name: str

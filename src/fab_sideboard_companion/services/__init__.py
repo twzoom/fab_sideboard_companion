@@ -9,7 +9,7 @@ Tests patch a name where it is defined (``services.core.library``,
 ``parse_items``, ...) can be patched here, which reaches only those reads,
 not calls inside the package.
 
-The database is upgraded once per file and process (``open_library``, held
+The database is upgraded once per file and process (``startup``, held
 by a process cache, ``core._ProcessCache``); the card database is held the same way and
 the engine comes from ``get_engine``, which already keeps one per file
 (``core.library``). Every call opens its own session and closes it
@@ -37,9 +37,6 @@ from fab_sideboard_companion.services.core import (
     PdfUnavailableError as PdfUnavailableError,
 )
 from fab_sideboard_companion.services.core import (
-    app_options as app_options,
-)
-from fab_sideboard_companion.services.core import (
     apply_card_data as apply_card_data,
 )
 from fab_sideboard_companion.services.core import (
@@ -47,9 +44,6 @@ from fab_sideboard_companion.services.core import (
 )
 from fab_sideboard_companion.services.core import (
     card_data_version as card_data_version,
-)
-from fab_sideboard_companion.services.core import (
-    db_path as db_path,
 )
 from fab_sideboard_companion.services.core import (
     decks_need_card_data as decks_need_card_data,
@@ -64,22 +58,13 @@ from fab_sideboard_companion.services.core import (
     nicknames_view as nicknames_view,
 )
 from fab_sideboard_companion.services.core import (
-    open_library as open_library,
-)
-from fab_sideboard_companion.services.core import (
     pdf_settings as pdf_settings,
 )
 from fab_sideboard_companion.services.core import (
     pending_card_update as pending_card_update,
 )
 from fab_sideboard_companion.services.core import (
-    pitch_display as pitch_display,
-)
-from fab_sideboard_companion.services.core import (
     pitch_warning as pitch_warning,
-)
-from fab_sideboard_companion.services.core import (
-    release_waiting as release_waiting,
 )
 from fab_sideboard_companion.services.core import (
     remove_hero_nickname as remove_hero_nickname,
@@ -97,9 +82,6 @@ from fab_sideboard_companion.services.core import (
     set_hero_nickname as set_hero_nickname,
 )
 from fab_sideboard_companion.services.core import (
-    set_pitch_display as set_pitch_display,
-)
-from fab_sideboard_companion.services.core import (
     set_pitch_warning as set_pitch_warning,
 )
 from fab_sideboard_companion.services.core import (
@@ -112,13 +94,7 @@ from fab_sideboard_companion.services.core import (
     take_quiet_card_update as take_quiet_card_update,
 )
 from fab_sideboard_companion.services.core import (
-    test_db_choice as test_db_choice,
-)
-from fab_sideboard_companion.services.core import (
     update_card_data as update_card_data,
-)
-from fab_sideboard_companion.services.core import (
-    upgrade_notice as upgrade_notice,
 )
 from fab_sideboard_companion.services.core import (
     use_options as use_options,
@@ -160,9 +136,6 @@ from fab_sideboard_companion.services.decks import (
     list_decks as list_decks,
 )
 from fab_sideboard_companion.services.decks import (
-    option_label as option_label,
-)
-from fab_sideboard_companion.services.decks import (
     rename_deck as rename_deck,
 )
 from fab_sideboard_companion.services.decks import (
@@ -187,9 +160,6 @@ from fab_sideboard_companion.services.importing import (
     confirm_sync as confirm_sync,
 )
 from fab_sideboard_companion.services.importing import (
-    copy_sources as copy_sources,
-)
-from fab_sideboard_companion.services.importing import (
     deck_name as deck_name,
 )
 from fab_sideboard_companion.services.importing import (
@@ -197,12 +167,6 @@ from fab_sideboard_companion.services.importing import (
 )
 from fab_sideboard_companion.services.importing import (
     parse_items as parse_items,
-)
-from fab_sideboard_companion.services.importing import (
-    parsed_summary as parsed_summary,
-)
-from fab_sideboard_companion.services.importing import (
-    pick_target as pick_target,
 )
 from fab_sideboard_companion.services.importing import (
     stage_sync as stage_sync,
@@ -214,12 +178,6 @@ from fab_sideboard_companion.services.matchups import (
     acknowledge_pair as acknowledge_pair,
 )
 from fab_sideboard_companion.services.matchups import (
-    create_matchup as create_matchup,
-)
-from fab_sideboard_companion.services.matchups import (
-    create_selected as create_selected,
-)
-from fab_sideboard_companion.services.matchups import (
     create_target as create_target,
 )
 from fab_sideboard_companion.services.matchups import (
@@ -229,19 +187,10 @@ from fab_sideboard_companion.services.matchups import (
     delete_matchup as delete_matchup,
 )
 from fab_sideboard_companion.services.matchups import (
-    dismiss_matchup_notices as dismiss_matchup_notices,
-)
-from fab_sideboard_companion.services.matchups import (
     matchup_delete_dialog as matchup_delete_dialog,
 )
 from fab_sideboard_companion.services.matchups import (
-    matchup_delete_impact as matchup_delete_impact,
-)
-from fab_sideboard_companion.services.matchups import (
     matchup_page as matchup_page,
-)
-from fab_sideboard_companion.services.matchups import (
-    matchup_rules as matchup_rules,
 )
 from fab_sideboard_companion.services.matchups import (
     matchups_tab as matchups_tab,
@@ -259,13 +208,7 @@ from fab_sideboard_companion.services.matchups import (
     set_note as set_note,
 )
 from fab_sideboard_companion.services.matchups import (
-    set_rule_enabled as set_rule_enabled,
-)
-from fab_sideboard_companion.services.matchups import (
     set_turn_order_default as set_turn_order_default,
-)
-from fab_sideboard_companion.services.matchups import (
-    skip_suggestion as skip_suggestion,
 )
 from fab_sideboard_companion.services.matchups import (
     target_options as target_options,
@@ -325,9 +268,6 @@ from fab_sideboard_companion.services.plan_editor import (
     set_plan_equipment as set_plan_equipment,
 )
 from fab_sideboard_companion.services.review_flow import (
-    answer_pick as answer_pick,
-)
-from fab_sideboard_companion.services.review_flow import (
     apply_review as apply_review,
 )
 from fab_sideboard_companion.services.review_flow import (
@@ -340,97 +280,16 @@ from fab_sideboard_companion.services.review_flow import (
     choose_matchup as choose_matchup,
 )
 from fab_sideboard_companion.services.review_flow import (
-    count_line as count_line,
-)
-from fab_sideboard_companion.services.review_flow import (
     discard_review as discard_review,
-)
-from fab_sideboard_companion.services.review_flow import (
-    equipment_view as equipment_view,
-)
-from fab_sideboard_companion.services.review_flow import (
-    export_diff as export_diff,
-)
-from fab_sideboard_companion.services.review_flow import (
-    format_name as format_name,
-)
-from fab_sideboard_companion.services.review_flow import (
-    import_notes as import_notes,
-)
-from fab_sideboard_companion.services.review_flow import (
-    initial_worn as initial_worn,
-)
-from fab_sideboard_companion.services.review_flow import (
-    leave_empty as leave_empty,
-)
-from fab_sideboard_companion.services.review_flow import (
-    loadout_answer as loadout_answer,
-)
-from fab_sideboard_companion.services.review_flow import (
-    option_caption as option_caption,
 )
 from fab_sideboard_companion.services.review_flow import (
     pending_pick as pending_pick,
 )
 from fab_sideboard_companion.services.review_flow import (
-    review_diff as review_diff,
-)
-from fab_sideboard_companion.services.review_flow import (
     review_view as review_view,
-)
-from fab_sideboard_companion.services.review_flow import (
-    same_worn as same_worn,
-)
-from fab_sideboard_companion.services.review_flow import (
-    save_edit as save_edit,
-)
-from fab_sideboard_companion.services.review_flow import (
-    split_counts as split_counts,
-)
-from fab_sideboard_companion.services.review_flow import (
-    split_differences as split_differences,
-)
-from fab_sideboard_companion.services.review_flow import (
-    split_rows as split_rows,
-)
-from fab_sideboard_companion.services.review_flow import (
-    stage_edit as stage_edit,
-)
-from fab_sideboard_companion.services.review_flow import (
-    toggle as toggle,
-)
-from fab_sideboard_companion.services.review_flow import (
-    with_side_edits as with_side_edits,
-)
-from fab_sideboard_companion.services.rules import (
-    DeleteImpact as DeleteImpact,
-)
-from fab_sideboard_companion.services.rules import (
-    delete_rule as delete_rule,
-)
-from fab_sideboard_companion.services.rules import (
-    editor_options as editor_options,
-)
-from fab_sideboard_companion.services.rules import (
-    get_rule as get_rule,
-)
-from fab_sideboard_companion.services.rules import (
-    matched_heroes as matched_heroes,
-)
-from fab_sideboard_companion.services.rules import (
-    matched_targets as matched_targets,
 )
 from fab_sideboard_companion.services.rules import (
     move_rule as move_rule,
-)
-from fab_sideboard_companion.services.rules import (
-    rule_delete_impact as rule_delete_impact,
-)
-from fab_sideboard_companion.services.rules import (
-    rules_tab as rules_tab,
-)
-from fab_sideboard_companion.services.rules import (
-    save_rule as save_rule,
 )
 from fab_sideboard_companion.services.shared_rules import (
     Who as Who,
@@ -463,12 +322,6 @@ from fab_sideboard_companion.services.suggestions import (
     preview_by_key as preview_by_key,
 )
 from fab_sideboard_companion.services.suggestions import (
-    preview_suggestion as preview_suggestion,
-)
-from fab_sideboard_companion.services.suggestions import (
-    suggestion_heading as suggestion_heading,
-)
-from fab_sideboard_companion.services.suggestions import (
     suggestions as suggestions,
 )
 from fab_sideboard_companion.services.tags import (
@@ -479,9 +332,6 @@ from fab_sideboard_companion.services.tags import (
 )
 from fab_sideboard_companion.services.tags import (
     rename_opponent_tag as rename_opponent_tag,
-)
-from fab_sideboard_companion.services.tags import (
-    rename_role_tag as rename_role_tag,
 )
 from fab_sideboard_companion.services.tags import (
     set_core as set_core,
@@ -509,7 +359,4 @@ from fab_sideboard_companion.services.updating import (
 )
 from fab_sideboard_companion.services.updating import (
     update_view as update_view,
-)
-from fab_sideboard_companion.services.views.update_views import (
-    change_groups as change_groups,
 )

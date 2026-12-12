@@ -19,7 +19,6 @@ from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import deck_views, review_views
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
-    format_title,
 )
 from fab_sideboard_companion.store import repo
 lazy from fab_sideboard_companion.domain.cards import CardKey
@@ -31,17 +30,15 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.changes.causes import Cause
     from fab_sideboard_companion.changes.diff import DecklistDiff
-    from fab_sideboard_companion.changes.sync_stage import StagedChange, StagedSync
+    from fab_sideboard_companion.changes.sync_stage import StagedChange
     from fab_sideboard_companion.domain.enums import (
         Choice,
         FixKind,
-        Format,
     )
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.services.views.models import (
         EquipmentView,
-        ImportNotes,
         ItemChip,
         LoadoutAnswer,
         SplitRow,
@@ -53,48 +50,12 @@ if TYPE_CHECKING:
 # --- Review -------------------------------------------------------------------
 
 
-def review_diff(staged: StagedSync, decklist: DeckList) -> DecklistDiff:
-    """Return the diff of ``decklist`` against the last approved version.
-
-    A new deck compares with an empty decklist, so every card is "added".
-    """
-    previous = staged.previous or DeckList(decklist.hero, _cards())
-    return diff(previous, decklist)
-
-
 def export_diff(decklist: DeckList) -> DecklistDiff:
     """Return ``decklist`` against an empty one: every card of the export, "added"."""
     return diff(DeckList(decklist.hero, _cards()), decklist)
 
 
-def split_differences(saved: DeckList, fabrary: DeckList) -> tuple[str, ...]:
-    """Return the cards two splits place differently (``deck_views.split_differences``)."""
-    return deck_views.split_differences(saved, fabrary)
-
-
-def option_caption(staged: StagedSync, decklist: DeckList) -> str:
-    """Return what a split option changes (``deck_views.option_caption``)."""
-    return deck_views.option_caption(review_diff(staged, decklist))
-
-
-def import_notes(deck_id: int, staged: StagedSync) -> ImportNotes:
-    """Return the "About this import" box of a new deck (``deck_views.import_notes``)."""
-    log = export_diff(staged.decklist).human_summary()
-    return deck_views.import_notes(deck_id, staged, log)
-
-
 # --- Deck page edits and open loadout picks -------------------------------------
-
-
-def stage_edit(deck_id: int) -> StagedChange:
-    """Stage an edit of the saved deck; nothing is saved (``deck_edit.stage_edit``).
-
-    Raises:
-        SyncError: no such deck, or its hero no longer fits the card data.
-
-    """
-    with _session() as session:
-        return deck_edit.stage_edit(session, _cards(), deck_id)
 
 
 def _new_zones(staged: StagedChange, answer: LoadoutAnswer) -> ModularZones | None:
@@ -131,36 +92,6 @@ def pending_pick(deck_id: int) -> StagedChange | None:
             return None
 
 
-def answer_pick(deck_id: int, staged: StagedChange, answer: LoadoutAnswer) -> Confirmed:
-    """Answer the open pick of ``staged`` with the edits and submit it again; commit.
-
-    Raises:
-        SyncError: no pick is open, the choice is illegal, or the stage is stale.
-
-    """
-    with _session() as session:
-        decklist = None if answer.decklist == staged.decklist else answer.decklist
-        answers = review.Answers(decklist, answer.choice, _new_zones(staged, answer))
-        outcome = review.answer_pick(
-            session, _cards(), deck_id, answers, today=core.today()
-        )
-        deck = repo.get_deck(session, deck_id)
-        auto = matchup_inbox.release_held(session, _cards(), deck)
-        name = deck.name
-        session.commit()
-    if isinstance(outcome, review.Pending):
-        return Confirmed(
-            deck_id,
-            name,
-            is_new=False,
-            version_added=False,
-            pending=True,
-            matchups=auto,
-        )
-    added = outcome.result.version_added
-    return Confirmed(deck_id, name, is_new=False, version_added=added, matchups=auto)
-
-
 def count_line(decklist: DeckList) -> str:
     """Return the review's count line (the deck page's labels and captions)."""
     return deck_views.count_line(decklist)
@@ -179,11 +110,6 @@ def split_counts(decklist: DeckList) -> tuple[int, int]:
 def with_side_edits(decklist: DeckList, side: Mapping[CardKey, int]) -> DeckList:
     """Return ``decklist`` with the split editor's sideboard copies of deck cards."""
     return deck_views.with_side_edits(decklist, _cards(), side)
-
-
-def format_name(deck_format: Format) -> str:
-    """Return the format as Fabrary writes it ("Classic Constructed")."""
-    return format_title(deck_format)
 
 
 def initial_worn(

@@ -726,7 +726,7 @@ class EquipSlot:
 class PlanEditorView:
     """What the editor lists: sideboard cards, main deck cards, worn equipment.
 
-    Cards are sorted changed first, then by key.
+    Cards are sorted by key, so a row keeps its place while its count is edited.
     """
 
     sideboard: tuple[EditorLine, ...]
@@ -741,7 +741,7 @@ def editor_lines(
     start: Mapping[CardKey, int],
     core: Collection[CardKey],
 ) -> tuple[tuple[EditorLine, ...], tuple[EditorLine, ...]]:
-    """Return the sideboard lines and the main deck lines, changed first.
+    """Return the sideboard lines and the main deck lines, each by key.
 
     A card with copies in the main deck is a main deck line, one only in the
     sideboard a sideboard line.
@@ -759,12 +759,9 @@ def editor_lines(
         for key in keys
     ]
 
-    def order(line: EditorLine) -> tuple[bool, CardKey]:
-        return not line.changed, line.key
-
     return (
-        tuple(sorted((x for x in lines if not x.main), key=order)),
-        tuple(sorted((x for x in lines if x.main), key=order)),
+        tuple(x for x in lines if not x.main),
+        tuple(x for x in lines if x.main),
     )
 
 

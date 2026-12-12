@@ -116,7 +116,7 @@
 }
 
 /* Cards left, equipment right, as on the deck page; wraps (stacks) when narrow. */
-.columns {
+.editorColumns {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -204,7 +204,7 @@
   margin-bottom: 6px;
 }
 
-.toggle {
+.viewToggle {
   flex: none;
   padding: 8px 20px;
 }

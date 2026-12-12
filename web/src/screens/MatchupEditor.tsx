@@ -411,7 +411,7 @@ function Cards({
     : editor.main.slice(0, Math.max(MAIN_ROWS, changed(editor.main)));
   const hidden = editor.main.length - shownRows.length;
   return (
-    <div className={classes.columns}>
+    <div className={classes.editorColumns}>
       <div className={classes.cards}>
         {editor.sideboard.length > 0 && (
           <section aria-label="Bring in from the sideboard">

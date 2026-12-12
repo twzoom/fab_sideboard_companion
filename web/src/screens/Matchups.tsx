@@ -46,7 +46,7 @@ export function Matchups() {
         <UpdateBanner deckId={id} />
         <NewCards deckId={id} />
       </div>
-      <div className={classes.toggle}>
+      <div className={classes.viewToggle}>
         <ViewToggle deckId={id} value="one" />
       </div>
       {list.error !== null && list.data === undefined ? (

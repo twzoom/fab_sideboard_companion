@@ -15,7 +15,7 @@ export function MatchupsAll() {
         <ImportBanner deckId={id} />
         <UpdateBanner deckId={id} />
       </div>
-      <div className={classes.toggle}>
+      <div className={classes.viewToggle}>
         <ViewToggle deckId={id} value="all" />
       </div>
       <MatchupGrid deckId={id} />

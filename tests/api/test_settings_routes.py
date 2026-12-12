@@ -1,0 +1,186 @@
+"""Tests of the settings routes: settings, nicknames, card data and About."""
+
+import subprocess
+from typing import TYPE_CHECKING
+
+from fab_sideboard_companion import services
+from fab_sideboard_companion.cards.database import CardDataMissingError
+from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
+from fab_sideboard_companion.services.about import LSS_NOTICE
+from fab_sideboard_companion.services.views.card_update_views import (
+    CappedList,
+    CardUpdateView,
+    FlaggedDeckView,
+)
+
+if TYPE_CHECKING:
+    import pytest
+    from fastapi.testclient import TestClient
+
+
+def test_settings_roundtrip(client: TestClient, library: services.core.Library) -> None:
+    found = client.get("/api/settings").json()
+    assert found["show_unreleased"] is True
+    assert found["auto_archive"] is False
+    assert found["blue"] == {"enabled": True, "threshold": 1}
+    changed = found | {
+        "show_unreleased": False,
+        "auto_archive": True,
+        "pitch_warning_enabled": False,
+        "red": {"enabled": True, "threshold": 3},
+    }
+    saved = client.put("/api/settings", json=changed)
+    assert saved.status_code == 200
+    assert saved.json() == changed
+    assert client.get("/api/settings").json() == changed
+    assert services.show_unreleased() is False
+    assert services.auto_archive() is True
+    warning = services.pitch_warning()
+    assert warning != PitchWarningSettings()
+    assert warning.red.threshold == 3
+    assert warning.enabled is False
+
+
+def test_settings_refuses_a_bad_threshold(
+    client: TestClient, library: services.core.Library
+) -> None:
+    good = client.get("/api/settings").json()
+    for bad in (
+        {"red": {"enabled": True, "threshold": 0}},
+        {"blue": {"enabled": True, "threshold": "x"}},
+        {"extra": 1},
+    ):
+        assert client.put("/api/settings", json=good | bad).status_code == 422, bad
+    assert client.get("/api/settings").json() == good
+
+
+def test_nicknames(client: TestClient, library: services.core.Library) -> None:
+    found = client.get("/api/nicknames").json()
+    assert found["options"]
+    hero = found["options"][0]
+    saved = client.put("/api/nicknames", json={"hero": hero, "nickname": "Nick"})
+    assert saved.status_code == 200
+    assert {"hero": hero, "nickname": "Nick", "in_card_data": True} in (
+        saved.json()["rows"]
+    )
+    assert hero not in saved.json()["options"]
+    gone = client.delete("/api/nicknames", params={"hero": hero})
+    assert gone.json() == found
+
+
+def test_nickname_refused_is_422(
+    client: TestClient, library: services.core.Library
+) -> None:
+    before = client.get("/api/nicknames").json()
+    hero = before["options"][0]
+    refused = client.put("/api/nicknames", json={"hero": hero, "nickname": "  "})
+    assert refused.status_code == 422
+    assert client.get("/api/nicknames").json() == before
+
+
+def _fake_fetch(monkeypatch: pytest.MonkeyPatch, code: int, after: str) -> None:
+    installed = iter(("v1", after))
+    monkeypatch.setattr(services.core, "installed_version", lambda: next(installed))
+    monkeypatch.setattr(
+        services.core,
+        "run_fetch",
+        lambda command: subprocess.CompletedProcess(
+            command, code, "", "fetch_cards: x"
+        ),
+    )
+
+
+def test_card_data_update_outcomes(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fake_fetch(monkeypatch, 0, "v2")
+    done = client.post("/api/card-data/update").json()
+    assert done["status"] == "updated"
+    assert done["version"] == "v2"
+    _fake_fetch(monkeypatch, 1, "v1")
+    failed = client.post("/api/card-data/update").json()
+    assert failed["status"] == "failed"
+    assert failed["message"]
+
+
+def test_card_data_update_refused_while_running(
+    client: TestClient, library: services.core.Library
+) -> None:
+    assert services.core._FETCHING.acquire(blocking=False)
+    try:
+        busy = client.post("/api/card-data/update")
+    finally:
+        services.core._FETCHING.release()
+    assert busy.status_code == 409
+    assert busy.json()["error"]["code"] == "update_running"
+
+
+def test_card_data_summary_dismiss_and_quiet(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert client.get("/api/card-data").json()["summary"] is None
+    view = CardUpdateView(
+        heading="Card data updated",
+        caption="v1 → v2",
+        new_heroes=CappedList(("Azalea",)),
+        changes=CappedList(),
+        flagged=(FlaggedDeckView(3, "Deck", CappedList(("Error: x",))),),
+        unflagged=None,
+        notes=(),
+    )
+    monkeypatch.setattr(services.core, "pending_card_update", lambda: view)
+    monkeypatch.setattr(services, "pending_card_update", lambda: view)
+    found = client.get("/api/card-data").json()
+    assert found["version"]
+    summary = found["summary"]
+    assert summary["new_heroes"] == {"shown": ["Azalea"], "rest": []}
+    assert summary["flagged"][0]["deck_id"] == 3
+    assert client.post("/api/card-data/quiet").json() == {"lines": None}
+    assert client.post("/api/card-data/dismiss").status_code == 204
+
+
+def test_about_notice(client: TestClient) -> None:
+    found = client.get("/api/about").json()
+    assert found["notice"] == LSS_NOTICE
+    assert found["notice"].startswith(
+        "FaB Sideboard Companion is in no way affiliated with Legend Story Studios."
+    )
+    assert "game-icons.net" in found["credit"]
+
+
+def _missing() -> None:
+    msg = "No card data: run the fetch command"
+    raise CardDataMissingError(msg)
+
+
+def test_routes_during_a_startup_problem(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(services.core, "load_card_data", _missing)
+    assert client.get("/api/about").status_code == 200
+    found = client.get("/api/card-data")
+    assert found.status_code == 200
+    assert found.json()["summary"] is None
+    for method, path in (
+        ("get", "/api/settings"),
+        ("get", "/api/nicknames"),
+        ("post", "/api/card-data/dismiss"),
+        ("post", "/api/card-data/quiet"),
+    ):
+        assert client.request(method, path).status_code == 503, path
+
+
+def test_quiet_update_returns_its_lines(
+    client: TestClient,
+    library: services.core.Library,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lines = ("Card data updated", "now v2", "1 new hero")
+    monkeypatch.setattr(services, "take_quiet_card_update", lambda: lines)
+    assert client.post("/api/card-data/quiet").json() == {"lines": list(lines)}

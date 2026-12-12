@@ -274,6 +274,13 @@ content); `POST /api/imports` makes a new deck from them at once (files are base
 asks the format with a 409 `format_needed` only when the hero's format is open; `DELETE /api/decks/{id}` deletes a
 deck and `GET /api/decks/{id}/pdf` returns its PDF with the saved settings.
 
+The Settings panel's routes: `GET`/`PUT /api/settings` (unreleased heroes, automatic archiving, pitch warning),
+`GET`/`PUT`/`DELETE /api/nicknames` (the hero of a delete is the `hero` query), `GET /api/card-data` (version and
+pending update summary), `POST /api/card-data/update` (one at a time: a second is a 409 `update_running`),
+`/dismiss` and `/quiet`, and `GET /api/about` (the Legend Story Studios notice and the icon credit). The card data
+routes need no ready library: with a startup problem `GET /api/card-data` answers no version and no summary, the update
+runs and `/api/about` answers; dismiss and quiet, like the settings and nickname routes, are refused with a 503.
+
 The Print screen's routes: `GET`/`PUT`/`DELETE /api/pdf-settings` read, save and reset the print settings;
 `GET /api/decks/{id}/print` gives the counts (printing, needs attention, archived), why nothing can print and the PDF
 library problem with its fix; `POST /api/decks/{id}/pdf-preview` returns the real PDF made with the settings in the

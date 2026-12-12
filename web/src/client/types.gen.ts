@@ -5,6 +5,22 @@ export type ClientOptions = {
 };
 
 /**
+ * AboutOut
+ *
+ * The LSS notice and the icon credit.
+ */
+export type AboutOut = {
+    /**
+     * Notice
+     */
+    notice: string;
+    /**
+     * Credit
+     */
+    credit: string;
+};
+
+/**
  * ApplyIn
  *
  * Apply a previewed suggestion; ``keep`` are the matchups to leave as they are.
@@ -155,6 +171,22 @@ export type BreakOut = {
 };
 
 /**
+ * CappedListOut
+ *
+ * The lines shown and the rest, which the page folds under "and N more".
+ */
+export type CappedListOut = {
+    /**
+     * Shown
+     */
+    shown: Array<string>;
+    /**
+     * Rest
+     */
+    rest: Array<string>;
+};
+
+/**
  * CardCoreIn
  *
  * Lock or unlock a card (the ``core`` tag).
@@ -182,6 +214,19 @@ export type CardCountOut = {
      * Count
      */
     count: number;
+};
+
+/**
+ * CardDataOut
+ *
+ * The installed card data version (none when missing) and the pending summary.
+ */
+export type CardDataOut = {
+    /**
+     * Version
+     */
+    version: string | null;
+    summary: CardUpdateOut | null;
 };
 
 /**
@@ -241,6 +286,37 @@ export type CardTagRowOut = {
      * Inferred
      */
     inferred: Array<string>;
+};
+
+/**
+ * CardUpdateOut
+ *
+ * The summary of a card data update that is not yet dismissed.
+ */
+export type CardUpdateOut = {
+    /**
+     * Heading
+     */
+    heading: string;
+    /**
+     * Caption
+     */
+    caption: string;
+    new_heroes: CappedListOut;
+    changes: CappedListOut;
+    lifecycle: CappedListOut;
+    /**
+     * Flagged
+     */
+    flagged: Array<FlaggedDeckOut>;
+    /**
+     * Unflagged
+     */
+    unflagged: string | null;
+    /**
+     * Notes
+     */
+    notes: Array<string>;
 };
 
 /**
@@ -331,6 +407,22 @@ export type ChoiceIn = {
     ref: string;
     plan: PlanIn;
     choice: Choice;
+};
+
+/**
+ * ColorWarningModel
+ *
+ * One color's pitch warning switch and threshold, in cards.
+ */
+export type ColorWarningModel = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Threshold
+     */
+    threshold: number;
 };
 
 /**
@@ -812,6 +904,30 @@ export type ErrorOut = {
 };
 
 /**
+ * FetchOutcomeOut
+ *
+ * How an update ended; ``message`` is set for every status but ``updated``.
+ */
+export type FetchOutcomeOut = {
+    status: FetchStatus;
+    /**
+     * Version
+     */
+    version: string;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
+ * FetchStatus
+ *
+ * How the "Update card data" button's fetch ended.
+ */
+export type FetchStatus = 'updated' | 'up_to_date' | 'not_applied' | 'failed';
+
+/**
  * FixIn
  *
  * Choose the fix of a break; no ``kind`` clears it.
@@ -912,6 +1028,23 @@ export type FlagViewOut = {
      */
     fingerprint: string;
     pair: RulePairOut | null;
+};
+
+/**
+ * FlaggedDeckOut
+ *
+ * A newly flagged deck and what is new on it.
+ */
+export type FlaggedDeckOut = {
+    /**
+     * Deck Id
+     */
+    deck_id: number;
+    /**
+     * Name
+     */
+    name: string;
+    lines: CappedListOut;
 };
 
 /**
@@ -1699,6 +1832,58 @@ export type NewFlagOut = {
 };
 
 /**
+ * NicknameIn
+ *
+ * Add or replace a hero's nickname.
+ */
+export type NicknameIn = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Nickname
+     */
+    nickname: string;
+};
+
+/**
+ * NicknameRowOut
+ *
+ * One stored nickname; ``in_card_data`` is false for a hero gone from the data.
+ */
+export type NicknameRowOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Nickname
+     */
+    nickname: string;
+    /**
+     * In Card Data
+     */
+    in_card_data: boolean;
+};
+
+/**
+ * NicknamesOut
+ *
+ * The nicknames and the heroes that can still get one.
+ */
+export type NicknamesOut = {
+    /**
+     * Rows
+     */
+    rows: Array<NicknameRowOut>;
+    /**
+     * Options
+     */
+    options: Array<string>;
+};
+
+/**
  * NoteIn
  *
  * Save ``text`` as the plan's note, exactly as typed.
@@ -1980,6 +2165,18 @@ export type ProblemOut = {
      * Backup
      */
     backup: string | null;
+};
+
+/**
+ * QuietOut
+ *
+ * The lines of a quiet update's fading message; none when the summary stays.
+ */
+export type QuietOut = {
+    /**
+     * Lines
+     */
+    lines: Array<string> | null;
 };
 
 /**
@@ -2289,6 +2486,29 @@ export type SavedOut = {
      * Version Added
      */
     version_added: boolean;
+};
+
+/**
+ * SettingsModel
+ *
+ * The app-wide settings, as saved and as sent.
+ */
+export type SettingsModel = {
+    /**
+     * Show Unreleased
+     */
+    show_unreleased: boolean;
+    /**
+     * Auto Archive
+     */
+    auto_archive: boolean;
+    /**
+     * Pitch Warning Enabled
+     */
+    pitch_warning_enabled: boolean;
+    red: ColorWarningModel;
+    yellow: ColorWarningModel;
+    blue: ColorWarningModel;
 };
 
 /**
@@ -6332,3 +6552,280 @@ export type ApplyReviewResponses = {
 };
 
 export type ApplyReviewResponse = ApplyReviewResponses[keyof ApplyReviewResponses];
+
+export type SettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/settings';
+};
+
+export type SettingsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SettingsError = SettingsErrors[keyof SettingsErrors];
+
+export type SettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SettingsModel;
+};
+
+export type SettingsResponse = SettingsResponses[keyof SettingsResponses];
+
+export type SaveSettingsData = {
+    body: SettingsModel;
+    path?: never;
+    query?: never;
+    url: '/api/settings';
+};
+
+export type SaveSettingsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SaveSettingsError = SaveSettingsErrors[keyof SaveSettingsErrors];
+
+export type SaveSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SettingsModel;
+};
+
+export type SaveSettingsResponse = SaveSettingsResponses[keyof SaveSettingsResponses];
+
+export type RemoveNicknameData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+    };
+    url: '/api/nicknames';
+};
+
+export type RemoveNicknameErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type RemoveNicknameError = RemoveNicknameErrors[keyof RemoveNicknameErrors];
+
+export type RemoveNicknameResponses = {
+    /**
+     * Successful Response
+     */
+    200: NicknamesOut;
+};
+
+export type RemoveNicknameResponse = RemoveNicknameResponses[keyof RemoveNicknameResponses];
+
+export type NicknamesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/nicknames';
+};
+
+export type NicknamesErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type NicknamesError = NicknamesErrors[keyof NicknamesErrors];
+
+export type NicknamesResponses = {
+    /**
+     * Successful Response
+     */
+    200: NicknamesOut;
+};
+
+export type NicknamesResponse = NicknamesResponses[keyof NicknamesResponses];
+
+export type SaveNicknameData = {
+    body: NicknameIn;
+    path?: never;
+    query?: never;
+    url: '/api/nicknames';
+};
+
+export type SaveNicknameErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SaveNicknameError = SaveNicknameErrors[keyof SaveNicknameErrors];
+
+export type SaveNicknameResponses = {
+    /**
+     * Successful Response
+     */
+    200: NicknamesOut;
+};
+
+export type SaveNicknameResponse = SaveNicknameResponses[keyof SaveNicknameResponses];
+
+export type CardDataData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/card-data';
+};
+
+export type CardDataResponses = {
+    /**
+     * Successful Response
+     */
+    200: CardDataOut;
+};
+
+export type CardDataResponse = CardDataResponses[keyof CardDataResponses];
+
+export type UpdateCardDataData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/card-data/update';
+};
+
+export type UpdateCardDataErrors = {
+    /**
+     * An update is already running
+     */
+    409: unknown;
+};
+
+export type UpdateCardDataResponses = {
+    /**
+     * Successful Response
+     */
+    200: FetchOutcomeOut;
+};
+
+export type UpdateCardDataResponse = UpdateCardDataResponses[keyof UpdateCardDataResponses];
+
+export type DismissCardUpdateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/card-data/dismiss';
+};
+
+export type DismissCardUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DismissCardUpdateResponse = DismissCardUpdateResponses[keyof DismissCardUpdateResponses];
+
+export type TakeQuietUpdateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/card-data/quiet';
+};
+
+export type TakeQuietUpdateResponses = {
+    /**
+     * Successful Response
+     */
+    200: QuietOut;
+};
+
+export type TakeQuietUpdateResponse = TakeQuietUpdateResponses[keyof TakeQuietUpdateResponses];
+
+export type AboutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/about';
+};
+
+export type AboutResponses = {
+    /**
+     * Successful Response
+     */
+    200: AboutOut;
+};
+
+export type AboutResponse = AboutResponses[keyof AboutResponses];

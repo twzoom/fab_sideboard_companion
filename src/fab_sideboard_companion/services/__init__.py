@@ -27,8 +27,14 @@ the old ``services`` code after an edit here (restart it), and its "Clear
 cache" doesn't clear these process caches.
 """
 
+from fab_sideboard_companion.services.about import (
+    about_view as about_view,
+)
 from fab_sideboard_companion.services.core import (
     CARD_DATA_ERRORS as CARD_DATA_ERRORS,
+)
+from fab_sideboard_companion.services.core import (
+    CardUpdateRunningError as CardUpdateRunningError,
 )
 from fab_sideboard_companion.services.core import (
     PdfUnavailableError as PdfUnavailableError,
@@ -38,6 +44,9 @@ from fab_sideboard_companion.services.core import (
 )
 from fab_sideboard_companion.services.core import (
     apply_card_data as apply_card_data,
+)
+from fab_sideboard_companion.services.core import (
+    auto_archive as auto_archive,
 )
 from fab_sideboard_companion.services.core import (
     card_data_version as card_data_version,
@@ -83,6 +92,9 @@ from fab_sideboard_companion.services.core import (
 )
 from fab_sideboard_companion.services.core import (
     save_pdf_settings as save_pdf_settings,
+)
+from fab_sideboard_companion.services.core import (
+    set_auto_archive as set_auto_archive,
 )
 from fab_sideboard_companion.services.core import (
     set_hero_nickname as set_hero_nickname,

@@ -23,7 +23,6 @@ import difflib
 import hashlib
 import re
 from dataclasses import replace
-from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from fab_sideboard_companion.cards.legality import (
@@ -34,18 +33,20 @@ from fab_sideboard_companion.cards.legality import (
 from fab_sideboard_companion.cards.mapping import map_cards
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.cards.schema import CardDataError, load_raw_cards
+from fab_sideboard_companion.paths import data_dir
 
 if TYPE_CHECKING:
     import datetime as dt
     from collections.abc import Iterable, Iterator, Mapping
+    from pathlib import Path
 
     from fab_sideboard_companion.cards.overrides import LegalityOverrides
     from fab_sideboard_companion.cards.schema import RawCard
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.enums import Format
 
-DEFAULT_DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "cards"
-"""``data/cards`` of the project checkout (the package uses a src layout)."""
+DEFAULT_DATA_DIR = data_dir() / "cards"
+"""``cards/`` of the app's data folder (``paths.data_dir``)."""
 
 CARD_FILE = "public_card_data.csv"
 """The card data file in ``data/cards/<version>/``."""

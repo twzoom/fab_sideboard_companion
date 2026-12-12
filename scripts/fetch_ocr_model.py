@@ -2,12 +2,12 @@
 
 Fetches the English "fast" model of one tagged release of
 https://github.com/tesseract-ocr/tessdata_fast (Apache-2.0, see
-``data/ocr/NOTICE``) into ``data/ocr/``. The importer reads card names that a
+``src/fab_sideboard_companion/importers/fabrary/ocr/NOTICE``) into ``src/fab_sideboard_companion/importers/fabrary/ocr/``. The importer reads card names that a
 Fabrary PDF prints as images with it (``importers/fabrary/name_images.py``).
 Run it with ``uv run python scripts/fetch_ocr_model.py``.
 
 The download is untrusted data: it is checked against the SHA-256 pinned in
-``data/ocr/model.sha256`` (the one place the hash is pinned; the importer
+``src/fab_sideboard_companion/importers/fabrary/ocr/model.sha256`` (the one place the hash is pinned; the importer
 checks the same pin before every use) and only handed to Tesseract as a
 model. An existing file with the right hash is kept, so the script is safe to
 run again. The model is committed, so this is only needed to restore it or

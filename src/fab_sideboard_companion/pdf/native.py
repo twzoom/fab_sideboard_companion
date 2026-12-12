@@ -9,6 +9,8 @@ import os
 import sys
 from pathlib import Path
 
+from fab_sideboard_companion.paths import tools_dir
+
 DLL_SUBDIR = Path(".tools", "msys64", "ucrt64", "bin")
 """Where the DLLs are, below the folder that holds ``.tools/``."""
 DLL_VARIABLE = "WEASYPRINT_DLL_DIRECTORIES"
@@ -28,11 +30,35 @@ def find_dll_directory(start: Path) -> Path | None:
         candidate = folder / DLL_SUBDIR
         if (candidate / PANGO_DLL).is_file():
             return candidate
+    # Installed (no checkout above): the user data folder's tools.
+    candidate = tools_dir() / DLL_SUBDIR.relative_to(DLL_SUBDIR.parts[0])
+    if (candidate / PANGO_DLL).is_file():
+        return candidate
     return None
 
 
+HOMEBREW_LIBRARIES = (Path("/opt/homebrew/lib"), Path("/usr/local/lib"))
+"""Where Homebrew puts Pango on Apple Silicon and on Intel Macs."""
+MAC_VARIABLE = "DYLD_FALLBACK_LIBRARY_PATH"
+PANGO_DYLIB = "libpango-1.0.0.dylib"
+
+
+def _configure_macos() -> None:
+    """Let ``dlopen`` find Homebrew's Pango (not on its default search path).
+
+    Untested on macOS by the agents (owner decision: the owner checks it).
+    """
+    for folder in HOMEBREW_LIBRARIES:
+        if (folder / PANGO_DYLIB).is_file():
+            current = os.environ.get(MAC_VARIABLE, "")
+            if str(folder) not in current.split(os.pathsep):
+                parts = [str(folder), *([current] if current else [])]
+                os.environ[MAC_VARIABLE] = os.pathsep.join(parts)
+            return
+
+
 def configure_weasyprint() -> None:
-    """On Windows, tell WeasyPrint where the project-local DLLs are.
+    """Tell WeasyPrint where its libraries are (Windows tools folder, Homebrew).
 
     Sets ``WEASYPRINT_DLL_DIRECTORIES`` and puts the folder first on this
     process's ``PATH``: cffi looks up a library name without a dot (such as
@@ -42,6 +68,9 @@ def configure_weasyprint() -> None:
     A variable that is already set wins. Without a DLL folder nothing changes,
     and WeasyPrint raises its own error when imported.
     """
+    if sys.platform == "darwin":
+        _configure_macos()
+        return
     if sys.platform != "win32" or DLL_VARIABLE in os.environ:
         return
     directory = find_dll_directory(Path(__file__).resolve().parent)

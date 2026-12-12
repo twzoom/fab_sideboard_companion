@@ -67,7 +67,7 @@ test-browser *args:
 fetch-cards *args:
     uv run python scripts/fetch_cards.py {{ args }}
 
-# OCR model: restore the model (data/ocr/eng.traineddata).
+# OCR model: restore the model (importers/fabrary/ocr/eng.traineddata).
 fetch-ocr-model *args:
     uv run python scripts/fetch_ocr_model.py {{ args }}
 

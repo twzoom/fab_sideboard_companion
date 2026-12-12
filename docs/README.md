@@ -42,8 +42,8 @@ already on disk. A local `data/legality_overrides.toml` wins over the built lega
 
 Card names a Fabrary PDF prints as images (letters its font lacks, such as "ō") are read with Tesseract
 OCR: `tesserocr` is a core dependency (its wheels bundle Tesseract; about 57 MB installed on Windows),
-and the model `data/ocr/eng.traineddata` (tessdata_fast 4.1.0, Apache-2.0, 4 MB) is committed and
-pinned by `data/ocr/model.sha256`, checked before every use. To restore it:
+and the model `src/fab_sideboard_companion/importers/fabrary/ocr/eng.traineddata` (tessdata_fast 4.1.0, Apache-2.0, 4 MB) is committed and
+pinned by `src/fab_sideboard_companion/importers/fabrary/ocr/model.sha256`, checked before every use. To restore it:
 `just fetch-ocr-model`.
 
 PDF rendering (WeasyPrint, `pdf` extra) needs the Pango libraries. On Windows install them once:

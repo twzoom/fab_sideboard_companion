@@ -10,12 +10,12 @@ entry (``LegalityOverride``). This module reads and validates it;
 
 import tomllib
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Literal, Self
+from typing import TYPE_CHECKING, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from fab_sideboard_companion.cards.legality import OverrideError, Status
+from fab_sideboard_companion.paths import data_dir
 
 __all__ = [
     "DEFAULT_OVERRIDES_FILE",
@@ -28,11 +28,14 @@ __all__ = [
     "load_overrides",
 ]
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 OVERRIDES_FILE = "legality_overrides.toml"
 """The override file's name."""
 
-DEFAULT_OVERRIDES_FILE = Path(__file__).resolve().parents[3] / "data" / OVERRIDES_FILE
-"""``data/legality_overrides.toml`` of the project checkout (beside ``cards/``)."""
+DEFAULT_OVERRIDES_FILE = data_dir() / OVERRIDES_FILE
+"""``legality_overrides.toml`` of the app's data folder (beside ``cards/``)."""
 
 
 class LegalityOverride(BaseModel):

@@ -513,6 +513,26 @@ export type DeckSummaryOut = {
 };
 
 /**
+ * DeleteDialogOut
+ *
+ * The delete confirmation (``DeleteDialog``), ready to show.
+ */
+export type DeleteDialogOut = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Confirm
+     */
+    confirm: string;
+};
+
+/**
  * DismissIn
  *
  * Dismiss this card.
@@ -2721,6 +2741,42 @@ export type TagsOut = {
 };
 
 /**
+ * TargetIn
+ *
+ * The key name of a target (``@class:guardian``, ``@tag:Wall``).
+ */
+export type TargetIn = {
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * TargetOptionOut
+ *
+ * A class, talent or tag that can get its first matchup (``TargetOption``).
+ */
+export type TargetOptionOut = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Heroes
+     */
+    heroes: Array<string>;
+    /**
+     * Covers
+     */
+    covers: string;
+};
+
+/**
  * TargetPageOut
  *
  * What the page of a class, talent or tag matchup shows (``TargetPage``).
@@ -2895,6 +2951,68 @@ export type UpdatedOut = {
      * Warnings
      */
     warnings: Array<string>;
+};
+
+/**
+ * VariantIn
+ *
+ * Create ``plan`` with the hero rules ``use_rules`` switched on.
+ */
+export type VariantIn = {
+    plan: PlanIn;
+    /**
+     * Use Rules
+     */
+    use_rules: Array<string>;
+};
+
+/**
+ * VariantNameIn
+ *
+ * Rename the custom plan ``plan`` to ``name``.
+ */
+export type VariantNameIn = {
+    plan: PlanIn;
+    /**
+     * Name
+     */
+    name: string;
+};
+
+/**
+ * VariantOptionsOut
+ *
+ * What a new plan against a hero can be (``VariantOptions``).
+ */
+export type VariantOptionsOut = {
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Kinds
+     */
+    kinds: Array<PlanKind>;
+    /**
+     * Rules
+     */
+    rules: Array<VariantRuleOut>;
+};
+
+/**
+ * VariantRuleOut
+ *
+ * A hero rule a new plan can switch on (id and title).
+ */
+export type VariantRuleOut = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
 };
 
 /**
@@ -3886,6 +4004,58 @@ export type CreateMatchupsResponses = {
 
 export type CreateMatchupsResponse = CreateMatchupsResponses[keyof CreateMatchupsResponses];
 
+export type DeleteMatchupData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+        kind?: PlanKind;
+        /**
+         * Name
+         */
+        name?: string;
+    };
+    url: '/api/decks/{deck_id}/matchup';
+};
+
+export type DeleteMatchupErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeleteMatchupError = DeleteMatchupErrors[keyof DeleteMatchupErrors];
+
+export type DeleteMatchupResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupsOut;
+};
+
+export type DeleteMatchupResponse = DeleteMatchupResponses[keyof DeleteMatchupResponses];
+
 export type MatchupData = {
     body?: never;
     path: {
@@ -4357,6 +4527,275 @@ export type ArchiveHeroesResponses = {
 };
 
 export type ArchiveHeroesResponse = ArchiveHeroesResponses[keyof ArchiveHeroesResponses];
+
+export type VariantOptionsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+    };
+    url: '/api/decks/{deck_id}/matchup/variant-options';
+};
+
+export type VariantOptionsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type VariantOptionsError = VariantOptionsErrors[keyof VariantOptionsErrors];
+
+export type VariantOptionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: VariantOptionsOut;
+};
+
+export type VariantOptionsResponse = VariantOptionsResponses[keyof VariantOptionsResponses];
+
+export type CreateVariantData = {
+    body: VariantIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/variant';
+};
+
+export type CreateVariantErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CreateVariantError = CreateVariantErrors[keyof CreateVariantErrors];
+
+export type CreateVariantResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type CreateVariantResponse = CreateVariantResponses[keyof CreateVariantResponses];
+
+export type RenameVariantData = {
+    body: VariantNameIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchup/variant-name';
+};
+
+export type RenameVariantErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type RenameVariantError = RenameVariantErrors[keyof RenameVariantErrors];
+
+export type RenameVariantResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type RenameVariantResponse = RenameVariantResponses[keyof RenameVariantResponses];
+
+export type DeleteDialogData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Hero
+         */
+        hero: string;
+        kind?: PlanKind;
+        /**
+         * Name
+         */
+        name?: string;
+    };
+    url: '/api/decks/{deck_id}/matchup/delete-dialog';
+};
+
+export type DeleteDialogErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeleteDialogError = DeleteDialogErrors[keyof DeleteDialogErrors];
+
+export type DeleteDialogResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeleteDialogOut;
+};
+
+export type DeleteDialogResponse = DeleteDialogResponses[keyof DeleteDialogResponses];
+
+export type TargetOptionsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups/targets';
+};
+
+export type TargetOptionsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type TargetOptionsError = TargetOptionsErrors[keyof TargetOptionsErrors];
+
+export type TargetOptionsResponses = {
+    /**
+     * Response Target Options
+     *
+     * Successful Response
+     */
+    200: Array<TargetOptionOut>;
+};
+
+export type TargetOptionsResponse = TargetOptionsResponses[keyof TargetOptionsResponses];
+
+export type CreateTargetData = {
+    body: TargetIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups/target';
+};
+
+export type CreateTargetErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CreateTargetError = CreateTargetErrors[keyof CreateTargetErrors];
+
+export type CreateTargetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupOut;
+};
+
+export type CreateTargetResponse = CreateTargetResponses[keyof CreateTargetResponses];
 
 export type MatchupGridData = {
     body?: never;

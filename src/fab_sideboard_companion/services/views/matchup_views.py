@@ -934,3 +934,73 @@ def rule_rows(
         general_total=len(general),
         several=len(plans) > 1 or matchup.kind is not PlanKind.PLAIN,
     )
+
+
+# --- Deleting a plan ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DeleteDialog:
+    """What the delete confirmation says: ``confirm`` is the button's label."""
+
+    title: str
+    text: str
+    confirm: str
+
+
+def _count(count: int, one: str, many: str) -> str:
+    return f"1 {one}" if count == 1 else f"{count} {many}"
+
+
+def _pairs_text(pairs: int) -> str:
+    if not pairs:
+        return ""
+    what = _count(
+        pairs, "acknowledged stacking warning", "acknowledged stacking warnings"
+    )
+    verb = "goes" if pairs == 1 else "go"
+    return f" {what} of those rules {verb} too."
+
+
+@dataclass(frozen=True)
+class DeleteFacts:
+    """What the delete wording depends on, besides the plan and its label."""
+
+    hero_rules: int
+    """Rules of the opponent deleted with the plan."""
+    pairs: int
+    """Acknowledged stacking pairs that name one of those rules."""
+    last: bool
+    """It is the opponent's only plan."""
+    unreleased: bool
+    """The opponent is not released yet."""
+    is_target: bool
+    """The opponent is a class, talent or tag, not a hero."""
+    plan_count: int
+    """How many plans the opponent has."""
+
+
+def delete_dialog(plan: PlanKey, label: str, facts: DeleteFacts) -> DeleteDialog:
+    """Return the delete confirmation of ``plan``, the opponent shown as ``label``."""
+    noun = "rule" if facts.is_target else "hero rule"
+    rules = _count(facts.hero_rules, noun, f"{noun}s")
+    if facts.last:
+        text = "Its notes, turn order, toggles and acknowledgments go with it"
+        if facts.hero_rules:
+            text += f", and so do its {rules}"
+        text += f".{_pairs_text(facts.pairs)}"
+        if not facts.is_target:
+            where = "Unreleased" if facts.unreleased else "Not started"
+            text += f" {label} goes back to {where}."
+    else:
+        text = "Its note and settings are removed."
+        if facts.hero_rules:
+            verb = "is" if facts.hero_rules == 1 else "are"
+            text += f" {rules} used by no other plan {verb} deleted too."
+        text += _pairs_text(facts.pairs)
+    text += " This can't be undone."
+    if facts.plan_count == 1 and not plan.suffix:
+        return DeleteDialog(
+            f"Delete the matchup against {label}?", text, "Delete matchup"
+        )
+    return DeleteDialog(f"Delete {plan.display(label)}?", text, "Delete plan")

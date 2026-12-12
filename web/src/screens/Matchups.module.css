@@ -228,3 +228,43 @@
   flex: none;
   padding: 8px 20px;
 }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+}
+
+.line :global(span[aria-hidden]) {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+}
+
+.line .hero {
+  flex: 1;
+  padding: 0;
+  border-left: 0;
+}
+
+.line .heroText {
+  flex: 1;
+}
+
+.targetButton {
+  padding: 4px 14px;
+}

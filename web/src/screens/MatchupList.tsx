@@ -7,7 +7,10 @@ import { matchupsQueryKey } from "../client/@tanstack/react-query.gen";
 import { archiveHeroes, createMatchups } from "../client/sdk.gen";
 import type { MatchupRowOut, MatchupsOut } from "../client/types.gen";
 import { Face } from "../frame/Banner";
+import { ArchivedRows, CoveredRows, Section, UnreleasedRows } from "./ListSections";
 import classes from "./Matchups.module.css";
+import { DeleteDialog, NewPlanDialog } from "./PlanDialogs";
+import { TargetDialog } from "./TargetDialog";
 import { type PlanRef, planRef, samePlan } from "./usePlanEdits";
 
 /** What a row says under the name: what is wrong, how far from a full deck, or Ready. */
@@ -33,6 +36,9 @@ interface Props {
 export function MatchupList({ deckId, tab, open }: Props) {
   const [find, setFind] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const [newPlan, setNewPlan] = useState<string | null>(null);
+  const [newTarget, setNewTarget] = useState(false);
+  const [deleting, setDeleting] = useState<PlanRef | null>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const path = { deck_id: deckId };
@@ -49,6 +55,10 @@ export function MatchupList({ deckId, tab, open }: Props) {
     needle === "" || texts.some((text) => text.toLowerCase().includes(needle));
   const rows = tab.rows.filter((row) => matches(row.label, row.plan.hero));
   const notStarted = tab.not_started.filter((hero) => matches(hero.label, hero.hero));
+  const unreleased = tab.unreleased.filter((hero) => matches(hero.label, hero.hero));
+  const covered = tab.covered.filter((hero) => matches(hero.label, hero.hero));
+  const archived = tab.archived.filter((row) => matches(row.label, row.plan.hero));
+  const show = (plan: PlanRef) => void navigate({ to: ".", search: plan });
 
   const create = useMutation({
     mutationFn: (heroes: string[]) =>
@@ -89,6 +99,11 @@ export function MatchupList({ deckId, tab, open }: Props) {
           value={find}
           onChange={(event) => setFind(event.currentTarget.value)}
         />
+      </div>
+      <div className={classes.targetButton}>
+        <Button variant="default" size="xs" fullWidth onClick={() => setNewTarget(true)}>
+          New class/tag matchup…
+        </Button>
       </div>
       {problem !== null && (
         <Alert color="red" m="xs" role="alert" withCloseButton onClose={() => setProblem(null)}>
@@ -136,9 +151,11 @@ export function MatchupList({ deckId, tab, open }: Props) {
         ))}
       </ul>
       {notStarted.length > 0 && (
-        <>
-          <div className={classes.sectionTitle}>
-            <span>Not started ({tab.not_started.length})</span>
+        <Section
+          title="Not started"
+          count={notStarted.length}
+          open
+          action={
             <Button
               size="compact-xs"
               variant="subtle"
@@ -147,10 +164,11 @@ export function MatchupList({ deckId, tab, open }: Props) {
             >
               Add all {tab.not_started.length}
             </Button>
-          </div>
+          }
+        >
           <ul className={classes.rows}>
             {notStarted.map((hero) => (
-              <li key={hero.hero}>
+              <li key={hero.hero} className={classes.line}>
                 <button
                   type="button"
                   className={classes.hero}
@@ -164,10 +182,78 @@ export function MatchupList({ deckId, tab, open }: Props) {
                     <small>Not started</small>
                   </span>
                 </button>
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  aria-label={`Add plan for ${hero.label}`}
+                  onClick={() => setNewPlan(hero.hero)}
+                >
+                  Add plan…
+                </Button>
               </li>
             ))}
           </ul>
-        </>
+        </Section>
+      )}
+      {unreleased.length > 0 && (
+        <Section title="Unreleased" count={unreleased.length} searching={needle !== ""}>
+          <UnreleasedRows
+            heroes={unreleased}
+            busy={create.isPending}
+            onCreate={(hero) => create.mutate([hero])}
+            onAddPlan={setNewPlan}
+          />
+        </Section>
+      )}
+      {covered.length > 0 && (
+        <Section title="Covered" count={covered.length} searching={needle !== ""}>
+          <CoveredRows
+            heroes={covered}
+            busy={create.isPending}
+            onCreate={(hero) => create.mutate([hero])}
+          />
+        </Section>
+      )}
+      {archived.length > 0 && (
+        <Section title="Archived" count={archived.length} searching={needle !== ""}>
+          <ArchivedRows
+            rows={archived}
+            onOpen={(row) => show(planRef(row.plan))}
+            onDelete={(row) => setDeleting(planRef(row.plan))}
+          />
+        </Section>
+      )}
+      {newPlan !== null && (
+        <NewPlanDialog
+          deckId={deckId}
+          hero={newPlan}
+          onClose={() => setNewPlan(null)}
+          onCreated={(created) => {
+            setNewPlan(null);
+            show(planRef(created.plan));
+          }}
+        />
+      )}
+      {newTarget && (
+        <TargetDialog
+          deckId={deckId}
+          onClose={() => setNewTarget(false)}
+          onCreated={(created) => {
+            setNewTarget(false);
+            show(planRef(created.plan));
+          }}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteDialog
+          deckId={deckId}
+          plan={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(gone) => {
+            setDeleting(null);
+            if (open !== undefined && samePlan(open, gone)) void navigate({ to: ".", search: {} });
+          }}
+        />
       )}
     </>
   );

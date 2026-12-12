@@ -223,6 +223,9 @@ from fab_sideboard_companion.services.matchups import (
     dismiss_matchup_notices as dismiss_matchup_notices,
 )
 from fab_sideboard_companion.services.matchups import (
+    matchup_delete_dialog as matchup_delete_dialog,
+)
+from fab_sideboard_companion.services.matchups import (
     matchup_delete_impact as matchup_delete_impact,
 )
 from fab_sideboard_companion.services.matchups import (

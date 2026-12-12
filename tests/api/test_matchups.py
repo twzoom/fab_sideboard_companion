@@ -12,7 +12,7 @@ from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, _banned
+from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, _banned, _hero_draft
 
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
@@ -251,3 +251,177 @@ def test_a_loadout_that_needs_a_pick_is_a_409(
         409,
         "loadout_pick_needed",
     )
+
+
+# --- Plans, deleting and class/tag matchups -----------------------------------
+
+
+def _plan(kind: str = "first", name: str = "") -> dict[str, str]:
+    return {"hero": BRAVO_NAME, "kind": kind, "name": name}
+
+
+def test_create_variant(client: TestClient, deck: int) -> None:
+    options = client.get(
+        _url(deck, "matchup/variant-options"), params={"hero": BRAVO_NAME}
+    )
+    assert options.status_code == 200
+    assert "custom" in options.json()["kinds"]
+    assert "plain" not in options.json()["kinds"]
+    found = client.post(
+        _url(deck, "matchup/variant"), json={"plan": _plan(), "use_rules": []}
+    )
+    assert found.status_code == 200
+    assert found.json()["plan"] == _plan()
+    assert [p["kind"] for p in found.json()["plans"]] == ["plain", "first"]
+    tab = client.get(_url(deck, "matchups")).json()
+    assert [r["plan"]["kind"] for r in tab["rows"]] == ["plain", "first"]
+
+
+def test_rename_variant(client: TestClient, deck: int) -> None:
+    plan = _plan("custom", "Fatigue build")
+    client.post(_url(deck, "matchup/variant"), json={"plan": plan, "use_rules": []})
+    found = client.put(
+        _url(deck, "matchup/variant-name"), json={"plan": plan, "name": "Aggro build"}
+    )
+    assert found.status_code == 200
+    assert found.json()["plan"] == _plan("custom", "Aggro build")
+    gone = client.get(_url(deck), params=plan)
+    assert gone.status_code == 404
+
+
+def test_variant_errors(client: TestClient, deck: int) -> None:
+    create = _url(deck, "matchup/variant")
+    body = {"plan": _plan(), "use_rules": []}
+    assert client.post(create, json=body).status_code == 200
+    assert client.post(create, json=body).status_code == 422  # a kind is taken once
+    custom = {"plan": _plan("custom", "Fatigue"), "use_rules": []}
+    assert client.post(create, json=custom).status_code == 200
+    again = {"plan": _plan("custom", "FATIGUE"), "use_rules": []}
+    assert client.post(create, json=again).status_code == 422  # unique ignoring case
+    long = {"plan": _plan("custom", "x" * 41), "use_rules": []}
+    assert client.post(create, json=long).status_code == 422
+    unknown_rule = {"plan": _plan("custom", "Other"), "use_rules": [RULE_A]}
+    assert client.post(create, json=unknown_rule).status_code == 422
+    other = {"plan": _plan("custom", "Other"), "use_rules": []}
+    assert client.post(create, json=other).status_code == 200
+    rename = _url(deck, "matchup/variant-name")
+    clash = client.put(rename, json={"plan": other["plan"], "name": "fatigue"})
+    assert clash.status_code == 422
+    built_in = client.put(rename, json={"plan": _plan(), "name": "Mine"})
+    assert built_in.status_code == 422
+    missing = client.put(rename, json={"plan": _plan("custom", "Nope"), "name": "Mine"})
+    assert (missing.status_code, missing.json()["error"]["code"]) == (
+        404,
+        "matchup_not_found",
+    )
+
+
+def test_delete_dialog_and_delete(client: TestClient, deck: int) -> None:
+    only = client.get(_url(deck, "matchup/delete-dialog"), params=PLAN).json()
+    assert only["confirm"] == "Delete matchup"
+    assert only["title"].startswith("Delete the matchup against ")
+    assert "goes back to Not started" in only["text"]
+    assert only["text"].endswith("This can't be undone.")
+    client.post(_url(deck, "matchup/variant"), json={"plan": _plan(), "use_rules": []})
+    two = client.get(_url(deck, "matchup/delete-dialog"), params=_plan()).json()
+    assert two["confirm"] == "Delete plan"
+    assert "Its note and settings are removed." in two["text"]
+    assert "goes back" not in two["text"]
+    found = client.delete(_url(deck), params=_plan())
+    assert found.status_code == 200
+    assert [r["plan"]["kind"] for r in found.json()["rows"]] == ["plain"]
+    missing = client.delete(_url(deck), params=_plan())
+    assert (missing.status_code, missing.json()["error"]["code"]) == (
+        404,
+        "matchup_not_found",
+    )
+    assert (
+        client.get(_url(deck, "matchup/delete-dialog"), params=_plan()).status_code
+        == 404
+    )
+
+
+def test_target_options_and_create(client: TestClient, deck: int) -> None:
+    options = client.get(_url(deck, "matchups/targets"))
+    assert options.status_code == 200
+    names = {o["name"]: o for o in options.json()}
+    assert "@class:guardian" in names
+    assert names["@class:guardian"]["label"] == "Guardian (class)"
+    assert names["@class:guardian"]["covers"].startswith("Covers")
+    found = client.post(_url(deck, "matchups/target"), json={"name": "@class:guardian"})
+    assert found.status_code == 200
+    assert found.json()["plan"]["hero"] == "@class:guardian"
+    assert found.json()["target"] is not None
+    taken = client.post(_url(deck, "matchups/target"), json={"name": "@class:guardian"})
+    assert taken.status_code == 422
+    assert "@class:guardian" not in {
+        o["name"] for o in client.get(_url(deck, "matchups/targets")).json()
+    }
+    for bad in (DORI_NAME, "@go:first"):
+        refused = client.post(_url(deck, "matchups/target"), json={"name": bad})
+        assert refused.status_code == 422
+
+
+def test_a_hero_without_a_plan_gets_only_the_chosen_plan(
+    client: TestClient, deck: int
+) -> None:
+    second = {"hero": DORI_NAME, "kind": "second", "name": ""}
+    found = client.post(
+        _url(deck, "matchup/variant"), json={"plan": second, "use_rules": []}
+    )
+    assert found.status_code == 200
+    assert found.json()["plans"] == [second]
+    tab = client.get(_url(deck, "matchups")).json()
+    assert [(r["plan"]["hero"], r["plan"]["kind"]) for r in tab["rows"]] == [
+        (BRAVO_NAME, "plain"),
+        (DORI_NAME, "second"),
+    ]
+    assert DORI_NAME not in {h["hero"] for h in tab["not_started"]}
+
+
+def test_variant_refusals_of_a_hero_and_a_name(
+    client: TestClient,
+    deck: int,
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+) -> None:
+    create = _url(deck, "matchup/variant")
+    nobody = {"hero": "Nobody", "kind": "first", "name": ""}
+    assert (
+        client.post(create, json={"plan": nobody, "use_rules": []}).status_code == 422
+    )
+    clash = _plan("custom", "Going first")
+    assert client.post(create, json={"plan": clash, "use_rules": []}).status_code == 422
+    _banned(monkeypatch, library, DORI_NAME, Format.CC)
+    banned = {"hero": DORI_NAME, "kind": "first", "name": ""}
+    assert (
+        client.post(create, json={"plan": banned, "use_rules": []}).status_code == 422
+    )
+
+
+def test_delete_dialog_counts_hero_rules_and_words_targets(
+    client: TestClient, deck: int
+) -> None:
+    first = PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
+    client.post(_url(deck, "matchup/variant"), json={"plan": _plan(), "use_rules": []})
+    assert services.save_rule(deck, _hero_draft("Own"), None, plan=first) == ()
+    two = client.get(_url(deck, "matchup/delete-dialog"), params=_plan()).json()
+    assert "1 hero rule used by no other plan is deleted too." in two["text"]
+    client.post(_url(deck, "matchups/target"), json={"name": "@class:guardian"})
+    plan = {"hero": "@class:guardian", "kind": "plain", "name": ""}
+    target = client.get(_url(deck, "matchup/delete-dialog"), params=plan).json()
+    assert target["title"] == "Delete the matchup against Guardian?"
+    assert "goes back" not in target["text"]
+
+
+def test_delete_dialog_of_an_archived_plan(
+    client: TestClient,
+    deck: int,
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+) -> None:
+    _banned(monkeypatch, library, BRAVO_NAME, Format.CC)
+    client.post(_url(deck, "matchups/archive"), json={"heroes": [BRAVO_NAME]})
+    found = client.get(_url(deck, "matchup/delete-dialog"), params=PLAN).json()
+    assert found["confirm"] == "Delete matchup"
+    assert "goes back to Not started" in found["text"]

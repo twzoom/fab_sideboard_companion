@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddGroupData, AddGroupErrors, AddGroupResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ApplyReviewData, ApplyReviewErrors, ApplyReviewResponses, ApplySuggestionData, ApplySuggestionErrors, ApplySuggestionResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CancelUpdateData, CancelUpdateErrors, CancelUpdateResponses, CheckImportData, CheckImportErrors, CheckImportResponses, ChooseReviewAllData, ChooseReviewAllErrors, ChooseReviewAllResponses, ChooseReviewFixData, ChooseReviewFixErrors, ChooseReviewFixResponses, ChooseReviewMatchupData, ChooseReviewMatchupErrors, ChooseReviewMatchupResponses, ConfirmUpdateData, ConfirmUpdateErrors, ConfirmUpdateResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DeckReviewData, DeckReviewErrors, DeckReviewResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, DeleteSharedRuleData, DeleteSharedRuleErrors, DeleteSharedRuleResponses, DiscardReviewData, DiscardReviewErrors, DiscardReviewResponses, DismissNewCardData, DismissNewCardErrors, DismissNewCardForMatchupData, DismissNewCardForMatchupErrors, DismissNewCardForMatchupResponses, DismissNewCardResponses, EditSharedRuleData, EditSharedRuleErrors, EditSharedRuleResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupNewCardsData, MatchupNewCardsErrors, MatchupNewCardsResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, MoveSharedRuleData, MoveSharedRuleErrors, MoveSharedRuleResponses, NewCardsData, NewCardsErrors, NewCardsResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PreviewSuggestionData, PreviewSuggestionErrors, PreviewSuggestionResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, RenameGroupData, RenameGroupErrors, RenameGroupResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetGroupHeroesData, SetGroupHeroesErrors, SetGroupHeroesResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSharedRuleOnData, SetSharedRuleOnErrors, SetSharedRuleOnResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, SetUpdateSplitData, SetUpdateSplitErrors, SetUpdateSplitResponses, SharedRuleReachData, SharedRuleReachErrors, SharedRuleReachResponses, SharedRulesData, SharedRulesErrors, SharedRulesResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StageUpdateData, StageUpdateErrors, StageUpdateResponses, StatusData, StatusResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
+import type { AcknowledgeFlagData, AcknowledgeFlagErrors, AcknowledgeFlagResponses, AcknowledgePairData, AcknowledgePairErrors, AcknowledgePairResponses, AddGroupData, AddGroupErrors, AddGroupResponses, AddPdfStatData, AddPdfStatErrors, AddPdfStatResponses, ApplyReviewData, ApplyReviewErrors, ApplyReviewResponses, ApplySuggestionData, ApplySuggestionErrors, ApplySuggestionResponses, ArchiveHeroesData, ArchiveHeroesErrors, ArchiveHeroesResponses, CancelEditData, CancelEditErrors, CancelEditResponses, CancelUpdateData, CancelUpdateErrors, CancelUpdateResponses, CheckImportData, CheckImportErrors, CheckImportResponses, ChooseReviewAllData, ChooseReviewAllErrors, ChooseReviewAllResponses, ChooseReviewFixData, ChooseReviewFixErrors, ChooseReviewFixResponses, ChooseReviewMatchupData, ChooseReviewMatchupErrors, ChooseReviewMatchupResponses, ConfirmUpdateData, ConfirmUpdateErrors, ConfirmUpdateResponses, CreateMatchupsData, CreateMatchupsErrors, CreateMatchupsResponses, CreateTargetData, CreateTargetErrors, CreateTargetResponses, CreateVariantData, CreateVariantErrors, CreateVariantResponses, DeckData, DeckEditData, DeckEditErrors, DeckEditResponses, DeckErrors, DeckPdfData, DeckPdfErrors, DeckPdfResponses, DeckResponses, DeckReviewData, DeckReviewErrors, DeckReviewResponses, DecksData, DecksErrors, DecksResponses, DeckTagsData, DeckTagsErrors, DeckTagsResponses, DeleteDeckData, DeleteDeckErrors, DeleteDeckResponses, DeleteDialogData, DeleteDialogErrors, DeleteDialogResponses, DeleteMatchupData, DeleteMatchupErrors, DeleteMatchupResponses, DeleteSharedRuleData, DeleteSharedRuleErrors, DeleteSharedRuleResponses, DiscardReviewData, DiscardReviewErrors, DiscardReviewResponses, DismissNewCardData, DismissNewCardErrors, DismissNewCardForMatchupData, DismissNewCardForMatchupErrors, DismissNewCardForMatchupResponses, DismissNewCardResponses, EditSharedRuleData, EditSharedRuleErrors, EditSharedRuleResponses, IconsData, IconsResponses, ImportDeckData, ImportDeckErrors, ImportDeckResponses, LeaveEmptyData, LeaveEmptyErrors, LeaveEmptyResponses, MatchupData, MatchupErrors, MatchupGridData, MatchupGridErrors, MatchupGridResponses, MatchupNewCardsData, MatchupNewCardsErrors, MatchupNewCardsResponses, MatchupResponses, MatchupsData, MatchupsErrors, MatchupsResponses, MoveCopyData, MoveCopyErrors, MoveCopyResponses, MovePdfStatData, MovePdfStatErrors, MovePdfStatResponses, MoveRankedCardData, MoveRankedCardErrors, MoveRankedCardResponses, MoveSharedRuleData, MoveSharedRuleErrors, MoveSharedRuleResponses, NewCardsData, NewCardsErrors, NewCardsResponses, PdfPreviewData, PdfPreviewErrors, PdfPreviewResponses, PdfSettingsData, PdfSettingsErrors, PdfSettingsResponses, PdfStatsData, PdfStatsErrors, PdfStatsResponses, PickHeroData, PickHeroErrors, PickHeroResponses, PreviewSuggestionData, PreviewSuggestionErrors, PreviewSuggestionResponses, PrintViewData, PrintViewErrors, PrintViewResponses, RemovePdfStatData, RemovePdfStatErrors, RemovePdfStatResponses, RenameDeckData, RenameDeckErrors, RenameDeckResponses, RenameGroupData, RenameGroupErrors, RenameGroupResponses, RenameVariantData, RenameVariantErrors, RenameVariantResponses, ResetPdfSettingsData, ResetPdfSettingsErrors, ResetPdfSettingsResponses, ResetRowData, ResetRowErrors, ResetRowResponses, SaveEditData, SaveEditErrors, SaveEditResponses, SavePdfSettingsData, SavePdfSettingsErrors, SavePdfSettingsResponses, SetCardCoreData, SetCardCoreErrors, SetCardCoreResponses, SetCardTagsData, SetCardTagsErrors, SetCardTagsResponses, SetGroupHeroesData, SetGroupHeroesErrors, SetGroupHeroesResponses, SetPlanCopiesData, SetPlanCopiesErrors, SetPlanCopiesResponses, SetPlanEquipmentData, SetPlanEquipmentErrors, SetPlanEquipmentResponses, SetPlanNoteData, SetPlanNoteErrors, SetPlanNoteResponses, SetPlanTurnOrderData, SetPlanTurnOrderErrors, SetPlanTurnOrderResponses, SetSharedRuleOnData, SetSharedRuleOnErrors, SetSharedRuleOnResponses, SetSplitModeData, SetSplitModeErrors, SetSplitModeResponses, SetTurnOrderData, SetTurnOrderErrors, SetTurnOrderResponses, SetUpdateSplitData, SetUpdateSplitErrors, SetUpdateSplitResponses, SharedRuleReachData, SharedRuleReachErrors, SharedRuleReachResponses, SharedRulesData, SharedRulesErrors, SharedRulesResponses, ShareSwapData, ShareSwapErrors, ShareSwapResponses, StageUpdateData, StageUpdateErrors, StageUpdateResponses, StatusData, StatusResponses, TargetOptionsData, TargetOptionsErrors, TargetOptionsResponses, ToggleItemData, ToggleItemErrors, ToggleItemResponses, VariantOptionsData, VariantOptionsErrors, VariantOptionsResponses, WithdrawFlagData, WithdrawFlagErrors, WithdrawFlagResponses, WithdrawPairData, WithdrawPairErrors, WithdrawPairResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -285,6 +285,13 @@ export const createMatchups = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * Delete Matchup
+ *
+ * Delete a plan and the hero rules no remaining plan has on.
+ */
+export const deleteMatchup = <ThrowOnError extends boolean = false>(options: Options<DeleteMatchupData, ThrowOnError>): RequestResult<DeleteMatchupResponses, DeleteMatchupErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMatchupResponses, DeleteMatchupErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchup', ...options });
+
+/**
  * Matchup
  *
  * Return one plan's page, with what the editor lists and what prints.
@@ -424,6 +431,69 @@ export const pickHero = <ThrowOnError extends boolean = false>(options: Options<
  */
 export const archiveHeroes = <ThrowOnError extends boolean = false>(options: Options<ArchiveHeroesData, ThrowOnError>): RequestResult<ArchiveHeroesResponses, ArchiveHeroesErrors, ThrowOnError> => (options.client ?? client).post<ArchiveHeroesResponses, ArchiveHeroesErrors, ThrowOnError>({
     url: '/api/decks/{deck_id}/matchups/archive',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Variant Options
+ *
+ * Return what a new plan against ``hero`` can be.
+ */
+export const variantOptions = <ThrowOnError extends boolean = false>(options: Options<VariantOptionsData, ThrowOnError>): RequestResult<VariantOptionsResponses, VariantOptionsErrors, ThrowOnError> => (options.client ?? client).get<VariantOptionsResponses, VariantOptionsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchup/variant-options', ...options });
+
+/**
+ * Create Variant
+ *
+ * Create a plan with some of the hero's rules switched on; answer its page.
+ */
+export const createVariant = <ThrowOnError extends boolean = false>(options: Options<CreateVariantData, ThrowOnError>): RequestResult<CreateVariantResponses, CreateVariantErrors, ThrowOnError> => (options.client ?? client).post<CreateVariantResponses, CreateVariantErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/variant',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Rename Variant
+ *
+ * Rename a custom plan; answer the page under its new name.
+ */
+export const renameVariant = <ThrowOnError extends boolean = false>(options: Options<RenameVariantData, ThrowOnError>): RequestResult<RenameVariantResponses, RenameVariantErrors, ThrowOnError> => (options.client ?? client).put<RenameVariantResponses, RenameVariantErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchup/variant-name',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Dialog
+ *
+ * Return what the delete confirmation of a plan says.
+ */
+export const deleteDialog = <ThrowOnError extends boolean = false>(options: Options<DeleteDialogData, ThrowOnError>): RequestResult<DeleteDialogResponses, DeleteDialogErrors, ThrowOnError> => (options.client ?? client).get<DeleteDialogResponses, DeleteDialogErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchup/delete-dialog', ...options });
+
+/**
+ * Target Options
+ *
+ * Return the classes, talents and tags that can get their first matchup.
+ */
+export const targetOptions = <ThrowOnError extends boolean = false>(options: Options<TargetOptionsData, ThrowOnError>): RequestResult<TargetOptionsResponses, TargetOptionsErrors, ThrowOnError> => (options.client ?? client).get<TargetOptionsResponses, TargetOptionsErrors, ThrowOnError>({ url: '/api/decks/{deck_id}/matchups/targets', ...options });
+
+/**
+ * Create Target
+ *
+ * Create the plain matchup of a class, talent or tag; answer its page.
+ */
+export const createTarget = <ThrowOnError extends boolean = false>(options: Options<CreateTargetData, ThrowOnError>): RequestResult<CreateTargetResponses, CreateTargetErrors, ThrowOnError> => (options.client ?? client).post<CreateTargetResponses, CreateTargetErrors, ThrowOnError>({
+    url: '/api/decks/{deck_id}/matchups/target',
     ...options,
     headers: {
         'Content-Type': 'application/json',

@@ -13,6 +13,7 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.api.errors import DeckUnreadableError
 from fab_sideboard_companion.api.matchup_schemas import (
     CopiesIn,
+    DeleteDialogOut,
     EquipmentIn,
     FlagIn,
     GridOut,
@@ -25,6 +26,11 @@ from fab_sideboard_companion.api.matchup_schemas import (
     PlanIn,
     PlanTurnOrderIn,
     ShareIn,
+    TargetIn,
+    TargetOptionOut,
+    VariantIn,
+    VariantNameIn,
+    VariantOptionsOut,
 )
 from fab_sideboard_companion.api.routes import MAX_ID, decks_router, require_ready
 from fab_sideboard_companion.domain.cards import CardKey
@@ -198,6 +204,85 @@ def archive_heroes(deck_id: DeckId, body: HeroesIn) -> MatchupsOut:
     """Archive the suggested heroes' plans."""
     services.archive_suggested(deck_id, body.heroes)
     return matchups(deck_id)
+
+
+@matchups_router.get(
+    "/decks/{deck_id}/matchup/variant-options",
+    operation_id="variant_options",
+    response_model=VariantOptionsOut,
+)
+def variant_options(deck_id: DeckId, hero: str) -> VariantOptionsOut:
+    """Return what a new plan against ``hero`` can be."""
+    return VariantOptionsOut.model_validate(services.variant_options(deck_id, hero))
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchup/variant",
+    operation_id="create_variant",
+    response_model=MatchupOut,
+)
+def create_variant(deck_id: DeckId, body: VariantIn) -> MatchupOut:
+    """Create a plan with some of the hero's rules switched on; answer its page."""
+    services.create_variant(deck_id, body.plan.key(), body.use_rules)
+    return _page(deck_id, body.plan)
+
+
+@matchups_router.put(
+    "/decks/{deck_id}/matchup/variant-name",
+    operation_id="rename_variant",
+    response_model=MatchupOut,
+)
+def rename_variant(deck_id: DeckId, body: VariantNameIn) -> MatchupOut:
+    """Rename a custom plan; answer the page under its new name."""
+    new = services.rename_variant(deck_id, body.plan.key(), body.name)
+    return _page(deck_id, PlanIn(hero=new.hero.name, kind=new.kind, name=new.name))
+
+
+@matchups_router.get(
+    "/decks/{deck_id}/matchup/delete-dialog",
+    operation_id="delete_dialog",
+    response_model=DeleteDialogOut,
+)
+def delete_dialog(deck_id: DeckId, plan: PlanQuery) -> DeleteDialogOut:
+    """Return what the delete confirmation of a plan says."""
+    return DeleteDialogOut.model_validate(
+        services.matchup_delete_dialog(deck_id, plan.key())
+    )
+
+
+@matchups_router.delete(
+    "/decks/{deck_id}/matchup",
+    operation_id="delete_matchup",
+    response_model=MatchupsOut,
+)
+def delete_matchup(deck_id: DeckId, plan: PlanQuery) -> MatchupsOut:
+    """Delete a plan and the hero rules no remaining plan has on."""
+    services.delete_matchup(deck_id, plan.key())
+    return matchups(deck_id)
+
+
+@matchups_router.get(
+    "/decks/{deck_id}/matchups/targets",
+    operation_id="target_options",
+    response_model=list[TargetOptionOut],
+)
+def target_options(deck_id: DeckId) -> list[TargetOptionOut]:
+    """Return the classes, talents and tags that can get their first matchup."""
+    return [
+        TargetOptionOut.model_validate(option)
+        for option in services.target_options(deck_id)
+    ]
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchups/target",
+    operation_id="create_target",
+    response_model=MatchupOut,
+)
+def create_target(deck_id: DeckId, body: TargetIn) -> MatchupOut:
+    """Create the plain matchup of a class, talent or tag; answer its page."""
+    services.create_target(deck_id, body.name)
+    return _page(deck_id, PlanIn(hero=body.name))
 
 
 @matchups_router.get(

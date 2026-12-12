@@ -211,7 +211,8 @@ Teklovossen. It is ambiguous, so the full name shows, when another released hero
 another hero's nickname. A hero not legal in the format, banned or gone from the card data is never shortened.
 
 Nicknames are app-wide: any hero can get one, and it can be changed or removed, on the "Hero nicknames" page (opened
-from the sidebar's Settings, with or without an open deck; every change saves at once). It is refused when it equals
+from the sidebar's Settings, in the web app from the top bar's Settings panel, with or without an open deck;
+every change saves at once). It is refused when it equals
 (case-insensitive) another hero's nickname, full name or short name. Prefilled: "Arakni, Marionette" = Mario,
 "Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
 is a card-data mistake for the same card: both count as one hero.
@@ -395,7 +396,7 @@ loadout lines, split editor); errors, warnings, deck checks, import problems and
 **Pitch warning (app setting).** A global switch (default on), and for red, yellow and blue each a switch and a
 threshold in cards (at least 1). By default only blue is on and every threshold is 1. White (pitchless) and purple have
 no setting and never raise the warning. The settings are app-wide, saved in the deck library file, and apply to every
-deck and matchup at once. They are changed in the sidebar's Settings and save at once.
+deck and matchup at once. They are changed in the sidebar's Settings (the web app: the Settings panel of the top bar) and save at once.
 
 **Other import sources.** The official fabtcg.com decklists come in v2.
 

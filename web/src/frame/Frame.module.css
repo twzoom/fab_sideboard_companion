@@ -21,6 +21,13 @@
   background: var(--mantine-color-dark-9);
 }
 
+.right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
 .home {
   color: inherit;
   font:

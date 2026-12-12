@@ -16,3 +16,8 @@ Traps:
 - The test makes no request that reads ``data/cards``: ``services.core.library``
   is replaced, so CI needs no card download.
 """
+
+import pytest
+
+# Helper modules are not test files: keep pytest's detailed assert messages.
+pytest.register_assert_rewrite("tests.browser.browser_helpers")

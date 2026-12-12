@@ -1,4 +1,4 @@
-"""Imports and edits in progress, by id: what Streamlit's session state held.
+"""Imports and edits in progress, by id.
 
 In memory only: one process holds them and a restart loses them. Values are
 the library's frozen data (``ParsedExports``, ``StagedSync``,

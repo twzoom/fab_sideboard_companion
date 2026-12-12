@@ -32,7 +32,7 @@ def test_full_suite_requires_card_data() -> None:
 def test_web_recipes_run_commands_of_the_web_script() -> None:
     script = (ROOT / "scripts" / "web.py").read_text(encoding="utf-8")
     commands = re.findall(r"scripts/web\.py (\w+)", JUSTFILE)
-    assert len(commands) == 6
+    assert len(commands) == 7
     for command in commands:
         assert f'"{command}"' in script, command
 

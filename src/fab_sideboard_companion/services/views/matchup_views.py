@@ -1,4 +1,4 @@
-"""Pure builders of the Matchups tab and the matchup page's read views (no Streamlit).
+"""Pure builders of the Matchups tab and the matchup page's read views.
 
 ``services.matchups_tab`` and ``services.matchup_page`` resolve the matchups and
 call these; the screens only draw what they return. The view dataclasses live
@@ -131,20 +131,6 @@ _BUILT_IN_TURNS = {
     PlanKind.FIRST: "When going first",
     PlanKind.SECOND: "When going second",
 }
-
-
-def plan_title(plan: PlanKey) -> str:
-    """Return the plan's name among its hero's plans ("Matchup" for the plain one)."""
-    return plan.suffix or "Matchup"
-
-
-KIND_TITLES = {
-    PlanKind.PLAIN: "Matchup",
-    PlanKind.FIRST: "Going first",
-    PlanKind.SECOND: "Going second",
-    PlanKind.CUSTOM: "Custom",
-}
-"""The plan kinds as picks name them."""
 
 
 @dataclass(frozen=True)

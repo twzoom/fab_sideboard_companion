@@ -81,7 +81,7 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     assert config["test"]["env"] == {"FAB_REQUIRE_CARD_DATA": "1"}
     assert config["default_merge"] == "auto"
     assert config["check"]["tests"][f"{PACKAGE}/domain/icon_art/"] == [
-        "tests/ui/test_icons.py"
+        "tests/domain/test_icons.py"
     ]
     # `pr-flow test` and `py-check` run the web app's checks too.
     (web,) = config["check"]["commands"]

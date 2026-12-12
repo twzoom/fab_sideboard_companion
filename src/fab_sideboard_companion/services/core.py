@@ -32,7 +32,7 @@ from fab_sideboard_companion.services.fetch_runner import (
     FETCH_TIMEOUT,
     run_fetch,
 )
-from fab_sideboard_companion.services.options import AppOptions, parse_args
+from fab_sideboard_companion.services.options import AppOptions
 from fab_sideboard_companion.services.views import card_update_views, nickname_views
 from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
@@ -82,7 +82,7 @@ class Library:
 
 @dataclass
 class _Chosen:
-    """The options a front end set (``use_options``); ``None``: read ``sys.argv``."""
+    """The options a front end set (``use_options``); ``None``: the defaults."""
 
     options: AppOptions | None = None
 
@@ -96,24 +96,15 @@ def use_options(options: AppOptions) -> None:
 
 
 def app_options() -> AppOptions:
-    """Return the options ``use_options`` set, else those of ``sys.argv``.
-
-    ``sys.argv`` holds Streamlit's script args.
-
-    Raises:
-        UsageError: an unknown argument (the app shows it and stops).
-
-    """
-    if _chosen.options is not None:
-        return _chosen.options
-    return parse_args(sys.argv[1:])
+    """Return the options ``use_options`` set, else none (the defaults)."""
+    return _chosen.options or AppOptions()
 
 
 def test_db_choice() -> review_db.Choice | None:
     """Return the throwaway database of ``--test-db`` or ``--review-db``, or ``None``.
 
     Made once per process (``store.throwaway_db`` and ``services.review_db``: their
-    state survives Streamlit re-importing the app's modules). ``--review-db``
+    state survives a re-import of those modules). ``--review-db``
     is a copy of the owner's database or, with a note why, an empty test one.
 
     Raises:
@@ -147,7 +138,7 @@ def db_path() -> Path:
 class _ProcessCache[R]:
     """A function's results for this process, computed once per argument.
 
-    Holds what ``st.cache_resource`` held, without Streamlit. Each cache has its
+    Each cache has its
     own lock, so two browser sessions never upgrade or load at once (and one
     cached call calling another can't deadlock). An exception is not cached:
     the next call tries again. ``maxsize`` keeps only the newest results.

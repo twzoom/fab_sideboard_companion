@@ -6,13 +6,13 @@ equipment, per weapon subtype in the card data (25 subtypes), an
 empty-hands icon and a fallback. The art is from game-icons.net (CC BY 3.0),
 one unchanged SVG file each in ``icon_art/`` beside its ``ATTRIBUTION.md`` and
 ``LICENSE.txt``; only the path data is read, and the app and the PDF fill it
-with ``currentColor``, so it follows Streamlit's light and dark text color.
+with ``currentColor``, so it follows the page's light and dark text color.
 ``CREDIT`` is the attribution the app shows. Nothing is fetched at runtime and
 no game art is used.
 
 ``icon_for(card)`` derives the icon from the real ``Card`` (weapon subtype,
-``is_perched``, ``hand_use``, ``equip_zone``, Modular). The app
-imports these names through ``ui/icons.py``; the PDF imports them from here.
+``is_perched``, ``hand_use``, ``equip_zone``, Modular). The PDF and the
+services import these names from here.
 """
 
 import re

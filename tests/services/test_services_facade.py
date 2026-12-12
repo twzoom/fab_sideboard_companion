@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion import api, services, ui
+from fab_sideboard_companion import api, services
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -13,10 +13,9 @@ if TYPE_CHECKING:
 
 PACKAGE = "fab_sideboard_companion.services"
 SERVICES = Path(services.__file__).parent
-UI = Path(ui.__file__).parent
 API = Path(api.__file__).parent
 SCRIPTS = Path(__file__).parents[2] / "scripts"
-# Modules a UI imports directly, not service calls: the startup modules the app's
+# Modules the API imports directly, not service calls: the startup modules the app's
 # entry point reads, the import box's data, the view models (a subpackage) and
 # the types of the startup problems and the drafts.
 DIRECT = {"options", "review_db", "import_box", "views", "startup", "drafts"}
@@ -35,13 +34,77 @@ PATCHED_IN_CORE = {
 }
 
 
+# Re-exports no API route or script calls: the actions the removed first app called, kept
+# for the web app's screens (the owner decides which go). A new re-export needs a caller.
+NO_CALLER_YET = {
+    "CARD_DATA_ERRORS",
+    "DeleteImpact",
+    "MAX_UPLOAD_BYTES",
+    "answer_pick",
+    "app_options",
+    "apply_card_data",
+    "card_data_version",
+    "change_groups",
+    "copy_sources",
+    "count_line",
+    "create_matchup",
+    "create_selected",
+    "db_path",
+    "decks_need_card_data",
+    "delete_rule",
+    "dismiss_matchup_notices",
+    "editor_options",
+    "equipment_view",
+    "export_diff",
+    "format_name",
+    "get_rule",
+    "import_notes",
+    "initial_worn",
+    "leave_empty",
+    "load_card_data",
+    "loadout_answer",
+    "matched_heroes",
+    "matched_targets",
+    "matchup_delete_impact",
+    "matchup_rules",
+    "open_library",
+    "option_caption",
+    "option_label",
+    "parsed_summary",
+    "pick_target",
+    "pitch_display",
+    "preview_suggestion",
+    "release_waiting",
+    "rename_role_tag",
+    "review_diff",
+    "rule_delete_impact",
+    "rules_tab",
+    "same_worn",
+    "save_edit",
+    "save_rule",
+    "set_fat_deck",
+    "set_pitch_display",
+    "set_rule_enabled",
+    "skip_suggestion",
+    "split_counts",
+    "split_differences",
+    "split_rows",
+    "stage_edit",
+    "suggestion_heading",
+    "test_db_choice",
+    "toggle",
+    "upgrade_notice",
+    "with_side_edits",
+}
+
+
 def parsed(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"))
 
 
 def callers() -> Iterator[tuple[Path, ast.Module]]:
-    """Yield the app's modules outside the package (both UIs), and the scripts."""
-    for path in (*UI.rglob("*.py"), *API.rglob("*.py"), *SCRIPTS.rglob("*.py")):
+    """Yield the API's modules and the scripts (the callers of the services)."""
+    for path in (*API.rglob("*.py"), *SCRIPTS.rglob("*.py")):
         if not path.is_relative_to(SERVICES):
             yield path, parsed(path)
 
@@ -68,7 +131,7 @@ def imports(tree: ast.Module) -> Iterator[tuple[str, str]]:
                 yield alias.name, ""
 
 
-def test_screens_use_every_reexport() -> None:
+def test_every_reexport_has_a_caller() -> None:
     exported = {
         alias.asname or alias.name
         for node in parsed(SERVICES / "__init__.py").body
@@ -79,7 +142,7 @@ def test_screens_use_every_reexport() -> None:
     for _path, tree in callers():
         used |= reads(tree)
         used |= {name for module, name in imports(tree) if module == PACKAGE}
-    assert exported - used == set()
+    assert exported - used == NO_CALLER_YET
 
 
 def test_nothing_reaches_past_the_facade() -> None:

@@ -1,6 +1,6 @@
 """Pure view of a staged update (a sync into the open deck): what the review shows.
 
-No Streamlit and no store: ``build`` turns a ``StagedSync`` into plain strings
+No store: ``build`` turns a ``StagedSync`` into plain strings
 (pitch words, no markup) the dialog draws.
 """
 

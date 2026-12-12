@@ -1,4 +1,4 @@
-"""Pure builders of the Tags tab's views (no Streamlit): card rows, rankings.
+"""Pure builders of the Tags tab's views: card rows, rankings.
 
 ``services.tags_view`` reads the library and calls these; the screen only
 draws what they return. Counts follow the deck page: a card's Main count is

@@ -1,4 +1,4 @@
-"""Pure builders for the Rules tab (no Streamlit): list rows, the editor draft.
+"""Pure builders for the Rules tab: list rows, the editor draft.
 
 ``services`` reads the library and calls these. A ``RuleDraft`` holds plain UI
 values (a card picked or not, counts, booleans), converts to and from a
@@ -275,42 +275,6 @@ def replace_line(draft: RuleDraft, line: LineDraft) -> RuleDraft:
     """Return the draft with the line of the same ``uid`` replaced."""
     lines = tuple(line if old.uid == line.uid else old for old in draft.lines)
     return replace(draft, lines=lines)
-
-
-@dataclass(frozen=True)
-class EditorState:
-    """The open rule editor: which rule (``None``: a new one) and its working copy.
-
-    ``counter`` is part of every widget key, so a reopened editor starts from
-    the stored rule and never from an earlier editor's widget values.
-    """
-
-    rule_id: str | None
-    draft: RuleDraft
-    counter: int
-    errors: tuple[str, ...] = ()
-    plan: PlanKey | None = None
-    """The plan of a hero-rule editor (matchup page); ``None`` on the Rules tab."""
-
-    @property
-    def hero(self) -> str | None:
-        """The hero name of a hero-rule editor."""
-        return None if self.plan is None else self.plan.hero.name
-
-
-def impact_text(matchups: Sequence[str], pairs: int) -> str:
-    """Return the delete dialog's sentence about what goes with the rule."""
-    sentence = "It is removed from every matchup"
-    if matchups:
-        sentence += f", including {len(matchups)} where it is switched off"
-    if pairs:
-        what = (
-            "1 acknowledged stacking warning goes"
-            if pairs == 1
-            else f"{pairs} acknowledged stacking warnings go"
-        )
-        sentence += f", and {what} with it"
-    return sentence + ". This can't be undone."
 
 
 def plan_names(plans: Iterable[PlanKey]) -> str:

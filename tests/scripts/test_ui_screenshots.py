@@ -11,8 +11,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
-from fab_sideboard_companion.ui.screens.startup import COPY_DB_BANNER, TEST_DB_BANNER
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
 
@@ -26,6 +24,8 @@ sys.modules["ui_screenshots"] = ui_screenshots  # pydantic and dataclass look he
 _spec.loader.exec_module(ui_screenshots)
 
 VARIABLE = "PLAYWRIGHT_BROWSERS_PATH"
+TEST_DB_BANNER = ui_screenshots.TEST_DB_BANNER
+COPY_DB_BANNER = "Copy of your database: changes are thrown away when the app stops."
 
 
 class FakeRun:
@@ -462,7 +462,6 @@ def test_url_refuses_other_hosts() -> None:
 
 
 def test_banner_text_matches_app() -> None:
-    assert ui_screenshots.TEST_DB_BANNER == TEST_DB_BANNER
     web = SCRIPT.parents[1] / "web" / "src" / "frame" / "DatabaseBanner.tsx"
     assert f'"{TEST_DB_BANNER}"' in web.read_text(encoding="utf-8")
     assert f'"{COPY_DB_BANNER}"' in web.read_text(encoding="utf-8")

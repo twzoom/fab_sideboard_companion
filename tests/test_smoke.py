@@ -16,7 +16,6 @@ SUBPACKAGES = [
     "services",
     "store",
     "store.migrations",
-    "ui",
 ]
 
 

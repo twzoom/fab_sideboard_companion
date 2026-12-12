@@ -1,7 +1,7 @@
 """Fixtures of the services on the sample card data (a pytest plugin).
 
-``tests/conftest.py`` registers this module, so the services tests and the
-Streamlit screen tests share these fixtures. No Streamlit here.
+``tests/conftest.py`` registers this module, so the services, API and browser
+tests share these fixtures.
 """
 
 import sys
@@ -49,15 +49,13 @@ SAMPLE_VERSION = "sample-1"
 
 @pytest.fixture
 def app_argv(monkeypatch: pytest.MonkeyPatch, throwaway_state: SimpleNamespace) -> None:
-    """Give the app no script arguments, and fresh ``--test-db`` and ``--review-db`` state.
+    """Give the app no options, and fresh ``--test-db`` and ``--review-db`` state.
 
-    The services and UI test folders use it autouse (their ``conftest.py``).
+    The services, API and browser test folders use it autouse (their ``conftest.py``).
 
-    In tests ``sys.argv`` is pytest's own (the app would refuse it as unknown
-    arguments). Any test database goes in this test's tmp folder, and no real
-    ``atexit`` handler is registered (``throwaway_state``).
+    Any test database goes in this test's tmp folder, and no real ``atexit``
+    handler is registered (``throwaway_state``).
     """
-    monkeypatch.setattr(sys, "argv", ["app.py"])
     monkeypatch.setattr(services.core._chosen, "options", None)
     fresh = SimpleNamespace(guard=threading.Lock(), choice=None)
     monkeypatch.setitem(vars(sys), review_db.STATE_NAME, fresh)  # no review choice

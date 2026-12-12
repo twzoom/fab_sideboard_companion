@@ -1,4 +1,4 @@
-"""View models of the all-matchups grid: plain text and numbers, no Streamlit."""
+"""View models of the all-matchups grid: plain text and numbers."""
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING

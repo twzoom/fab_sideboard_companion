@@ -1,11 +1,11 @@
-"""The only door from a UI to the library: thin calls, one session each (no Streamlit).
+"""The only door from the API to the library: thin calls, one session each.
 
-Plain re-exports of what the screens, ``ui`` and ``api`` modules read; nothing
+Plain re-exports of what the ``api`` modules and the scripts read; nothing
 else. The view models they return live in ``services/views/``; the startup modules
 (``options``, ``review_db``) are read directly by the app's entry point, and
 ``startup`` and ``drafts`` for their types.
 Tests patch a name where it is defined (``services.core.library``,
-``services.core.today``, ...). A name the screens read here (``confirm_sync``,
+``services.core.today``, ...). A name the API reads here (``confirm_sync``,
 ``parse_items``, ...) can be patched here, which reaches only those reads,
 not calls inside the package.
 
@@ -13,18 +13,15 @@ The database is upgraded once per file and process (``open_library``, held
 by a process cache, ``core._ProcessCache``); the card database is held the same way and
 the engine comes from ``get_engine``, which already keeps one per file
 (``core.library``). Every call opens its own session and closes it
-before returning; writers commit, and any error rolls back. Screens keep deck
+before returning; writers commit, and any error rolls back. Callers keep deck
 ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
-``StagedSync``, ``StagedChange``) across reruns, never ``Deck`` rows.
+``StagedSync``, ``StagedChange``) across requests, never ``Deck`` rows.
 
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 ``StaleSyncError``, ``DeckNotFoundError``, ``DatabaseUpgradeError`` (incl.
 ``UnversionedDatabaseError``), ``DatabaseTooNewError`` and the card data
 errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 
-Trap: Streamlit's source watcher only watches ``ui/``, so a running app keeps
-the old ``services`` code after an edit here (restart it), and its "Clear
-cache" doesn't clear these process caches.
 """
 
 from fab_sideboard_companion.services.about import (

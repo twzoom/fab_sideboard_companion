@@ -1,6 +1,6 @@
 """Pure view of a pending change review: causes, matchups, breaks.
 
-No Streamlit and no store: ``build`` turns a ``changes.review.Review`` into the
+No store: ``build`` turns a ``changes.review.Review`` into the
 plain data ``screens/change_review.py`` draws. Choices are the review's own
 (``Review.choice_of``), so the view always shows what finishing the review would do.
 """
@@ -42,11 +42,6 @@ _KIND_TITLES: dict[CauseKind, str] = {
     CauseKind.COUNT_CHANGED: "Main-deck count changed",
     CauseKind.SIDEBOARD: "Sideboard change",
     CauseKind.ILLEGAL: "Removed: not legal in the format",
-}
-
-CHOICE_TITLES: dict[Choice, str] = {
-    Choice.FOLLOW: "Apply",
-    Choice.PRESERVE: "Ignore",
 }
 
 

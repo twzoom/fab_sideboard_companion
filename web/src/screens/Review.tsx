@@ -85,8 +85,7 @@ export function Review() {
     return (
       <>
         <Alert color="yellow" title="This update waits for a default loadout pick">
-          The new app can't ask for that pick yet. Open this deck in the Streamlit app to finish it,
-          or discard the update.
+          The app can't ask for that pick. Discard the update: the deck stays as it was.
         </Alert>
         <Group mt="md">
           <DiscardReview deckId={id} />

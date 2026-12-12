@@ -1,7 +1,6 @@
 # Dev commands. `just` alone lists them; install it first (docs/README.md, "Setup").
 # Options pass through: `just fetch-cards --full-products`, `just render-pdfs --out out`.
 # An argument with spaces needs its own inner quotes: `just test -k '"a or b"'`.
-# The Streamlit recipes never put `src` on PYTHONPATH (see ui/__init__.py).
 
 # PowerShell on Windows, so no Unix shell is needed there.
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
@@ -18,17 +17,13 @@ setup: sync fetch-cards
 sync:
     uv sync --all-extras
 
-# Run the Streamlit app on your deck library.
-run:
-    uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py
-
-# Run the Streamlit app on a throwaway test database.
-run-test-db:
-    uv run --extra ui streamlit run src/fab_sideboard_companion/ui/app.py -- --test-db
-
-# Run the new web app on your deck library (--test-db, --review-db, --port N); needs Node.
-run-web *args:
+# Run the web app on your deck library (--test-db, --review-db, --port N); needs Node.
+run *args:
     uv run --extra api python scripts/web.py run {{ args }}
+
+# Run the web app on a throwaway test database; needs Node.
+run-test-db *args:
+    uv run --extra api python scripts/web.py run --test-db {{ args }}
 
 # Develop the web app: API and Vite, reloading on every edit (--test-db).
 dev-web *args:

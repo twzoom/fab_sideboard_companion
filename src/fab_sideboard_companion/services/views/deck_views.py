@@ -1,4 +1,4 @@
-"""Views of library data for the screens (pure: no Streamlit, no database).
+"""Views of library data for the screens (pure: no database).
 
 ``services/`` calls these with the card database it holds; they turn a
 ``DeckList``, a derived loadout or parsed exports into the plain data of

@@ -1,4 +1,4 @@
-"""Pure view builders of the shared rules page; no Streamlit.
+"""Pure view builders of the shared rules page.
 
 A *shared rule* is a general rule of the deck, shown with the matchups it reaches
 and the parts the page lets the user change: who it applies to and each line's

@@ -1,6 +1,6 @@
 """Services: the Deck screen's edit of the card split and the default loadout.
 
-``EditDraft`` is what Streamlit kept in session state: the staged edit, the
+``EditDraft`` is the edit in progress: the staged edit, the
 sideboard copies the user set and the worn items. It is frozen: every action
 returns a new one, so a draft store can swap it atomically. Nothing is saved
 until ``save``. A deck waiting for its matchup review is locked: every action

@@ -1,7 +1,6 @@
 """Layout of the tests: no test module imports another; shared code is in helpers."""
 
 import ast
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,14 +85,3 @@ def test_helper_modules_are_assert_rewritten() -> None:
         name = ".".join(helper.relative_to(ROOT).with_suffix("").parts)
         assert "pytest.register_assert_rewrite(" in init, name
         assert f'"{name}"' in init, name
-
-
-def test_app_selects_every_screen_test() -> None:
-    """`py-check` names only `test_app*.py` after `ui/app.py`: the rest is listed."""
-    config = tomllib.loads(
-        (ROOT / ".claude" / "workflow.toml").read_text(encoding="utf-8")
-    )
-    listed = config["check"]["tests"]["src/fab_sideboard_companion/ui/app.py"]
-
-    screens = (TESTS / "ui").glob("test_screens_*.py")
-    assert listed == sorted(path.relative_to(ROOT).as_posix() for path in screens)

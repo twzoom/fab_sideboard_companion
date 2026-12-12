@@ -1,4 +1,4 @@
-"""Pure view builders of the rule suggestions; no Streamlit.
+"""Pure view builders of the rule suggestions.
 
 Texts are plain: the screens escape them. A suggestion's text is a tuple of
 ``Span``: the bold parts (card and tag names) are marked, not written as Markdown.
@@ -183,11 +183,6 @@ def suggestion_rows(
         SuggestionRow(s, suggestion_text(s, role_names), _names(s.heroes, namer))
         for s in suggestions
     )
-
-
-def rows_for_hero(rows: list[SuggestionRow], hero: str) -> list[SuggestionRow]:
-    """Return the rows whose pattern includes the hero named ``hero``."""
-    return [r for r in rows if any(key.name == hero for key in r.suggestion.heroes)]
 
 
 def plan_title(plan: SuggestionPlan, role_names: Collection[str] = ()) -> str:

@@ -17,7 +17,7 @@ Traps:
   ``mode=ro`` does nothing); the copy goes to a temp name and is renamed, so a
   failure leaves no partial database in the process folder.
 - The choice lives on ``sys`` as stdlib types only (like ``throwaway_db``), so
-  Streamlit re-importing this module neither copies again nor re-runs git.
+  a re-import of this module neither copies again nor re-runs git.
 """
 
 import logging

@@ -1,11 +1,11 @@
 """Tests of the routes: status, the deck list and one deck."""
 
-import sys
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase, CardDataMissingError
 from fab_sideboard_companion.services import review_db
+from fab_sideboard_companion.services.options import AppOptions
 from tests.services.services_helpers import import_new
 
 if TYPE_CHECKING:
@@ -102,7 +102,7 @@ def test_unreadable_deck_has_its_problem(
 def test_status_names_the_test_database(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, library: services.core.Library
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["app.py", "--test-db"])
+    services.core.use_options(AppOptions(test_db=True))
     found = client.get("/api/status")
     assert found.status_code == 200
     status = found.json()

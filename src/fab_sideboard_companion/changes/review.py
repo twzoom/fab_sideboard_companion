@@ -30,7 +30,7 @@ keeps are card and line text, never a decklist registration pdf's page 1.
 
 import logging
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -39,6 +39,7 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.breaks import Fix, find_breaks
 from fab_sideboard_companion.changes.causes import analyze
+from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion, suggest
 from fab_sideboard_companion.changes.deck_edit import edited
 from fab_sideboard_companion.changes.preserve import PreserveInputs, preserve
 from fab_sideboard_companion.changes.sync_confirm import (
@@ -544,6 +545,14 @@ class Review:
     choices: Mapping[tuple[Cause, PlanKey], Choice]
     preserved: tuple[PreserveResult, ...]
     modular_zones: ModularZones | None = None
+    core: tuple[CoreSuggestion, ...] = ()
+    """The core locks the review suggests (``core_suggestions``)."""
+    core_answers: Mapping[CardKey, bool] = field(default_factory=dict)
+    """The stored answers by card: the state the card ends in."""
+
+    def core_of(self, suggestion: CoreSuggestion) -> bool:
+        """Return whether the card ends ``core``: the answer, else the suggestion."""
+        return self.core_answers.get(suggestion.key, suggestion.core)
 
     def choice_of(self, cause: Cause, plan: PlanKey) -> Choice:
         """Return what the review does with ``cause`` in the matchup ``plan``."""
@@ -663,6 +672,15 @@ def open_review(
     preserved = preserve(
         PreserveInputs(old, new, analysis, report, database, today), choices
     )
+    try:
+        core = suggest(old, new, preserved, database, today=today)
+    except LoadoutChoiceNeededError:
+        core = ()
+    answers_core = {
+        key: answer
+        for key, answer in pending.load_core(session, deck).items()
+        if key in {s.key for s in core}
+    }
     return Review(
         deck_id=deck_id,
         staged=staged,
@@ -675,7 +693,23 @@ def open_review(
         choices=choices,
         preserved=preserved,
         modular_zones=stage.modular_zones,
+        core=core,
+        core_answers=answers_core,
     )
+
+
+def choose_core(session: Session, review: Review, key: CardKey, *, core: bool) -> None:
+    """Save whether ``key`` ends ``core``; flush.
+
+    Raises:
+        ValueError: the review suggests nothing for ``key``.
+
+    """
+    if not any(s.key == key for s in review.core):
+        msg = f"No core change is suggested for {key}"
+        raise ValueError(msg)
+    deck = load_deck(session, review.deck_id, "deck")
+    pending.set_core(session, deck, key, core=core)
 
 
 def choose(
@@ -816,6 +850,10 @@ def submit_sync(
     else:
         try:
             needs_review = analyze(old, new, database, today=today).needs_review
+            # No matchup changes: no Ignore either, so the suggestions are final.
+            needs_review = needs_review or bool(
+                suggest(old, new, (), database, today=today)
+            )
         except LoadoutChoiceNeededError:
             needs_review = False
     if not needs_review:

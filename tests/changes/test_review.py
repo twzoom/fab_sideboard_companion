@@ -7,8 +7,9 @@ import pytest
 from sqlmodel import Session
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.changes import review_apply
+from fab_sideboard_companion.changes import review, review_apply
 from fab_sideboard_companion.changes.breaks import FixKind
+from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion, CoreWhy
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS
 from fab_sideboard_companion.changes.review import (
     Applied,
@@ -20,6 +21,7 @@ from fab_sideboard_companion.changes.review import (
     apply_now,
     cause_ref,
     choose,
+    choose_core,
     choose_fix,
     discard_pending,
     open_review,
@@ -32,7 +34,7 @@ from fab_sideboard_companion.changes.review_apply import (
 from fab_sideboard_companion.changes.sync_stage import StaleSyncError, stage_sync
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Choice, FlagLevel
+from fab_sideboard_companion.domain.enums import Choice, FlagLevel, Pitch
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
@@ -527,3 +529,88 @@ def test_choice_per_plan(session: Session, db: CardDatabase) -> None:
     again = open_review(session, db, deck_id, today=TODAY)
     assert again.choice_of(effect.cause, PLAIN) is other
     assert again.choice_of(effect.cause, FIRST) is effect.cause.default_choice
+
+
+# --- suggested core locks ---------------------------------------------------
+
+GUSTO = CardKey("Violent Gusto", Pitch.RED)
+MORE_CARDS = f"{DECK_CARDS}\n1x Violent Gusto (red)"
+
+
+def core_of(session: Session, deck_id: int) -> frozenset[CardKey]:
+    return plans.load_tags(session, repo.get_deck(session, deck_id)).core
+
+
+def submit_gusto(session: Session, db: CardDatabase, deck_id: int) -> None:
+    outcome = submit_sync(
+        session, db, stage(session, db, deck_id, MORE_CARDS), today=TODAY
+    )
+    assert isinstance(outcome, Pending)
+    session.commit()
+
+
+def test_review_suggests_a_new_untouched_card(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db)
+    submit_gusto(session, db, deck_id)
+
+    found = open_review(session, db, deck_id, today=TODAY)
+
+    assert found.core == (CoreSuggestion(GUSTO, core=True, why=CoreWhy.NEW),)
+    assert found.core_of(found.core[0])
+
+
+def test_suggestions_do_not_write_tags(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+
+    submit_gusto(session, db, deck_id)
+
+    assert core_of(session, deck_id) == set()
+
+
+def test_apply_locks_the_suggested_card(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    submit_gusto(session, db, deck_id)
+
+    apply_review(session, db, deck_id, today=TODAY)
+
+    assert GUSTO in core_of(session, deck_id)
+
+
+def test_core_toggle_states_applied(session: Session, db: CardDatabase) -> None:
+    deck_id = saved_deck(session, db)
+    submit_gusto(session, db, deck_id)
+    found = open_review(session, db, deck_id, today=TODAY)
+    choose_core(session, found, GUSTO, core=False)
+    session.commit()
+
+    assert open_review(session, db, deck_id, today=TODAY).core_answers == {GUSTO: False}
+    apply_review(session, db, deck_id, today=TODAY)
+
+    assert core_of(session, deck_id) == set()
+
+
+def test_core_answer_for_an_unsuggested_card_is_refused(
+    session: Session, db: CardDatabase
+) -> None:
+    deck_id = saved_deck(session, db)
+    submit_gusto(session, db, deck_id)
+    found = open_review(session, db, deck_id, today=TODAY)
+
+    with pytest.raises(ValueError, match="No core change"):
+        choose_core(session, found, SINK, core=True)
+
+
+def test_core_suggestion_forces_review(
+    session: Session, db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    suggestion = CoreSuggestion(SINK, core=True, why=CoreWhy.UNTOUCHED)
+    monkeypatch.setattr(review, "suggest", lambda *_a, **_k: (suggestion,))
+    deck_id = saved_deck(session, db)
+
+    outcome = submit_sync(
+        session, db, stage(session, db, deck_id, DECK_CARDS), today=TODAY
+    )
+
+    assert isinstance(outcome, Pending)

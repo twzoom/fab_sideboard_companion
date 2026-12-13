@@ -25,6 +25,7 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store._session import check_session, flushed_id
 from fab_sideboard_companion.store.models import (
     PendingChoiceRow,
+    PendingCoreRow,
     PendingFixRow,
     PendingReviewRow,
 )
@@ -51,7 +52,7 @@ def _deck_id(session: Session, deck: Deck) -> int:
 
 
 def _clear(session: Session, deck_id: int) -> None:
-    for table in (PendingReviewRow, PendingChoiceRow, PendingFixRow):
+    for table in (PendingReviewRow, PendingChoiceRow, PendingFixRow, PendingCoreRow):
         session.exec(delete(table).where(col(table.deck_id) == deck_id))
 
 
@@ -243,3 +244,31 @@ def load_fixes(session: Session, deck: Deck) -> tuple[StoredFix, ...]:
         )
         for row in rows
     )
+
+
+def set_core(session: Session, deck: Deck, key: CardKey, *, core: bool) -> None:
+    """Save the answer for the suggested core lock of ``key``; flush."""
+    deck_id = _deck_id(session, deck)
+    row = session.exec(
+        select(PendingCoreRow).where(
+            PendingCoreRow.deck_id == deck_id,
+            PendingCoreRow.name == key.name,
+            PendingCoreRow.pitch == key.pitch.value,
+        )
+    ).first()
+    if row is None:
+        row = PendingCoreRow(
+            deck_id=deck_id, name=key.name, pitch=key.pitch.value, core=core
+        )
+    row.core = core
+    session.add(row)
+    session.flush()
+
+
+def load_core(session: Session, deck: Deck) -> dict[CardKey, bool]:
+    """Return the saved core answers by card."""
+    deck_id = _deck_id(session, deck)
+    rows = session.exec(
+        select(PendingCoreRow).where(PendingCoreRow.deck_id == deck_id)
+    ).all()
+    return {CardKey(row.name, Pitch(row.pitch)): row.core for row in rows}

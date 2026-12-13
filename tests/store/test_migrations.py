@@ -307,6 +307,7 @@ def test_migration_constraint_names_do_not_use_the_live_convention(
         "ck_pendingfixrow_fix",
         "ck_pendingfixrow_card_pitch",
         "ck_pendingfixrow_replacement_pitch",
+        "ck_pendingcorerow_pitch",
         "ck_matchuprow_kind",
         "ck_pendingchoicerow_kind",
         "ck_newcarddismissalrow_kind",
@@ -342,6 +343,7 @@ def test_head_schema_equals_create_all(tmp_path: Path) -> None:
         "stattagrow",
         "pendingchoicerow",
         "pendingfixrow",
+        "pendingcorerow",
         "pendingreviewrow",
     }
     assert expected["deck"]["autoincrement"]

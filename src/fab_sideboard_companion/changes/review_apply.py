@@ -4,14 +4,14 @@
 check runs before the first write: the review opens (stale and unreadable stages
 raise there) and no matchup may end in an Ignore error (``ReviewIncompleteError``;
 the spec keeps such a matchup in the review). It then writes, in this order: the
-sync (``confirm_sync``: version, deck facts), the synced tags, the fixed and
+sync (``confirm_sync``: version, deck facts), the synced tags, the core locks the user answered, the fixed and
 dropped rules, the new Ignore rules and the matchups whose disabled set changed,
 and deletes the pending review with its choices.
 """
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.changes import new_cards
+from fab_sideboard_companion.changes import core_lock, new_cards
 from fab_sideboard_companion.changes.review import Applied, open_review
 from fab_sideboard_companion.changes.sync_confirm import (
     confirm_sync,
@@ -65,6 +65,18 @@ def _write_matchups(session: Session, deck: Deck, review: Review) -> None:
             )
 
 
+def _write_core(
+    session: Session, deck: Deck, database: CardDatabase, review: Review
+) -> None:
+    """Lock and unlock the cards as the review's core answers say."""
+    now = review.new.tags.core
+    ends = {s.key: review.core_of(s) for s in review.core}
+    lock = sorted(key for key, core in ends.items() if core and key not in now)
+    unlock = sorted(key for key, core in ends.items() if not core and key in now)
+    if lock or unlock:
+        core_lock.write_core(session, deck, database, lock=lock, unlock=unlock)
+
+
 def apply_review(
     session: Session, database: CardDatabase, deck_id: int, *, today: dt.date
 ) -> Applied:
@@ -87,6 +99,7 @@ def apply_review(
     )
     save_modular_zones(session, deck_id, review.modular_zones)
     plans.save_tags(session, deck, review.analysis.tags)
+    _write_core(session, deck, database, review)
     _write_rules(session, deck, review)
     _write_matchups(session, deck, review)
     new_cards.record(

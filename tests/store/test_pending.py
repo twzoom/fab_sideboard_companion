@@ -18,6 +18,7 @@ from fab_sideboard_companion.store.db import (
 )
 from fab_sideboard_companion.store.models import (
     PendingChoiceRow,
+    PendingCoreRow,
     PendingFixRow,
     PendingReviewRow,
 )
@@ -133,10 +134,11 @@ def test_everything_goes_with_the_deck(session: Session, card_db: CardDatabase) 
     pending.save_pending(session, deck, "x")
     pending.set_choice(session, deck, PlanKey(KANO), REF, Choice.FOLLOW)
     pending.set_fix(session, deck, FIX)
+    pending.set_core(session, deck, KANO, core=True)
     other = new_deck(session, card_db, name="Other")
     pending.save_pending(session, other, "y")
     repo.delete_deck(session, deck)
-    for table in (PendingReviewRow, PendingChoiceRow, PendingFixRow):
+    for table in (PendingReviewRow, PendingChoiceRow, PendingFixRow, PendingCoreRow):
         rows = session.exec(select(table)).all()
         assert all(row.deck_id == deck_id(other) for row in rows)
     assert len(session.exec(select(PendingReviewRow)).all()) == 1
@@ -151,3 +153,18 @@ def test_deck_must_be_loaded_in_the_session(
         pytest.raises(ValueError, match="not loaded"),
     ):
         pending.save_pending(other, deck, "x")
+
+
+def test_core_answers_round_trip_and_clear(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = new_deck(session, card_db)
+    pending.save_pending(session, deck, "x")
+    pending.set_core(session, deck, KANO, core=True)
+    pending.set_core(session, deck, KANO, core=False)
+
+    assert pending.load_core(session, deck) == {KANO: False}
+
+    pending.delete_pending(session, deck)
+
+    assert pending.load_core(session, deck) == {}

@@ -459,6 +459,36 @@ export type CopiesIn = {
 };
 
 /**
+ * CoreIn
+ *
+ * Choose whether a suggested card ends core.
+ */
+export type CoreIn = {
+    card: CardOut;
+    /**
+     * Core
+     */
+    core: boolean;
+};
+
+/**
+ * CoreRowOut
+ *
+ * A suggested core lock; ``core`` is the state the card ends in.
+ */
+export type CoreRowOut = {
+    card: CardOut;
+    /**
+     * Core
+     */
+    core: boolean;
+    /**
+     * Why
+     */
+    why: string;
+};
+
+/**
  * CountIn
  *
  * A new count for the line at ``index``.
@@ -2392,6 +2422,10 @@ export type ReviewOut = {
      * Can Apply
      */
     can_apply: boolean;
+    /**
+     * Core
+     */
+    core: Array<CoreRowOut>;
 };
 
 /**
@@ -6477,6 +6511,48 @@ export type ChooseReviewAllResponses = {
 };
 
 export type ChooseReviewAllResponse = ChooseReviewAllResponses[keyof ChooseReviewAllResponses];
+
+export type ChooseReviewCoreData = {
+    body: CoreIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/review/core';
+};
+
+export type ChooseReviewCoreErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type ChooseReviewCoreError = ChooseReviewCoreErrors[keyof ChooseReviewCoreErrors];
+
+export type ChooseReviewCoreResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewOut;
+};
+
+export type ChooseReviewCoreResponse = ChooseReviewCoreResponses[keyof ChooseReviewCoreResponses];
 
 export type ChooseReviewFixData = {
     body: FixIn;

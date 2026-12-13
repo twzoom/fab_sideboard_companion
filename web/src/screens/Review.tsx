@@ -6,12 +6,20 @@ import { errorMessage } from "../api";
 import {
   applyReviewMutation,
   chooseReviewAllMutation,
+  chooseReviewCoreMutation,
   chooseReviewFixMutation,
   chooseReviewMatchupMutation,
   deckReviewOptions,
   deckReviewQueryKey,
 } from "../client/@tanstack/react-query.gen";
-import type { BreakOut, CauseOut, Choice, FixOptionOut, ReviewOut } from "../client/types.gen";
+import type {
+  BreakOut,
+  CauseOut,
+  Choice,
+  CoreRowOut,
+  FixOptionOut,
+  ReviewOut,
+} from "../client/types.gen";
 import { DiscardReview } from "../frame/PendingBanner";
 
 const CHOICE_TITLES: Record<Choice, string> = { follow: "Apply", preserve: "Ignore" };
@@ -37,6 +45,7 @@ export function Review() {
   const matchup = useMutation(chooseReviewMatchupMutation());
   const all = useMutation(chooseReviewAllMutation());
   const fix = useMutation(chooseReviewFixMutation());
+  const core = useMutation(chooseReviewCoreMutation());
   const apply = useMutation(applyReviewMutation());
   const gone =
     review.error !== null &&
@@ -168,6 +177,29 @@ export function Review() {
           }
         />
       ))}
+      {data.core.length > 0 && (
+        <>
+          <Text fw={600} mt="md">
+            Core tags · {data.core.length}
+          </Text>
+          <Text size="sm" c="dimmed">
+            A filled core button means the card is core when you finish the review.
+          </Text>
+          {data.core.map((row) => (
+            <CoreRow
+              key={`${row.card.name}|${row.card.pitch}`}
+              row={row}
+              busy={core.isPending}
+              onToggle={() =>
+                void run(
+                  core.mutateAsync({ path, body: { card: row.card, core: !row.core } }),
+                  save,
+                )
+              }
+            />
+          ))}
+        </>
+      )}
       <Text size="sm" c="dimmed" mt="md">
         {data.matchups} matchups change when you finish: {data.preserving} keep their old deck (at
         least one cause ignored), the rest apply the changes.
@@ -277,5 +309,36 @@ function CauseCard({
         </div>
       ))}
     </Alert>
+  );
+}
+
+function CoreRow({
+  row,
+  busy,
+  onToggle,
+}: {
+  row: CoreRowOut;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  const name = row.card.pitch === 0 ? row.card.name : `${row.card.name} (pitch ${row.card.pitch})`;
+  return (
+    <Group gap="sm" mt="xs" wrap="nowrap">
+      <Button
+        variant={row.core ? "filled" : "default"}
+        size="compact-xs"
+        aria-label={`${row.core ? "Unlock" : "Lock"} ${row.card.name} as core`}
+        aria-pressed={row.core}
+        title="Core: this card is never swapped out"
+        disabled={busy}
+        onClick={onToggle}
+      >
+        core
+      </Button>
+      <Text>{name}</Text>
+      <Text size="sm" c="dimmed">
+        {row.why}
+      </Text>
+    </Group>
   );
 }

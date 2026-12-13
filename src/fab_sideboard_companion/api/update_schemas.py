@@ -130,6 +130,14 @@ class CauseOut(_Out):
     can_preserve_all: bool
 
 
+class CoreRowOut(_Out):
+    """A suggested core lock; ``core`` is the state the card ends in."""
+
+    card: CardOut
+    core: bool
+    why: str
+
+
 class ReviewState(StrEnum):
     """What a pending sync waits for."""
 
@@ -151,6 +159,14 @@ class ReviewOut(_Out):
     blockers: list[str]
     problem: str | None
     can_apply: bool
+    core: list[CoreRowOut]
+
+
+class CoreIn(BaseModel):
+    """Choose whether a suggested card ends core."""
+
+    card: CardOut
+    core: bool
 
 
 class ChoiceIn(BaseModel):

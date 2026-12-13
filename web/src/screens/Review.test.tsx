@@ -44,6 +44,7 @@ const REVIEW: ReviewOut = {
   blockers: [],
   problem: null,
   can_apply: true,
+  core: [],
 };
 
 const PENDING = { ...ANSWERS, "/api/decks/2": deckPage(IRA) };
@@ -153,4 +154,26 @@ test("a deck with a pending review shows the banner and disables Update", async 
   expect(await screen.findByText("Review pending")).toBeVisible();
   expect(screen.getByRole("button", { name: "Update from Fabrary" })).toBeDisabled();
   expect(screen.getByRole("link", { name: "Open review" })).toBeVisible();
+});
+
+test("a core toggle is saved at once and a filled button means core", async () => {
+  const sent: unknown[] = [];
+  const row = { card: RED, core: true, why: "new in the main deck, no matchup boards it" };
+  openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": { ...REVIEW, core: [row] },
+    "/api/decks/2/review/core": async (request: Request) => {
+      sent.push(await request.json());
+      return { ...REVIEW, core: [{ ...row, core: false }] };
+    },
+  });
+  expect(await screen.findByText("Core tags · 1")).toBeVisible();
+  const toggle = screen.getByRole("button", { name: "Unlock Red card as core" });
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(toggle);
+  await waitFor(() => expect(sent).toEqual([{ card: RED, core: false }]));
+  expect(await screen.findByRole("button", { name: "Lock Red card as core" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });

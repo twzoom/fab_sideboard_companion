@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes.breaks import BreakKind
 from fab_sideboard_companion.changes.causes import CauseKind
+from fab_sideboard_companion.changes.core_suggestions import CoreWhy
 from fab_sideboard_companion.changes.review import cause_ref
 from fab_sideboard_companion.domain.decklist import DeckZone
 from fab_sideboard_companion.domain.enums import Choice, FixKind
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.changes.breaks import Fix, RuleBreak
     from fab_sideboard_companion.changes.causes import Cause, MatchupChange
+    from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion
     from fab_sideboard_companion.changes.review import Review
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import PlanKey
@@ -102,6 +104,15 @@ class CauseView:
 
 
 @dataclass(frozen=True)
+class CoreRow:
+    """A suggested core lock: ``core`` is whether the card ends core when finished."""
+
+    card: CardKey
+    core: bool
+    why: str
+
+
+@dataclass(frozen=True)
 class ReviewView:
     """Everything the review screen shows; ``problem`` replaces the rest."""
 
@@ -114,6 +125,7 @@ class ReviewView:
     preserving: int = 0
     blockers: tuple[str, ...] = ()
     problem: str | None = None
+    core: tuple[CoreRow, ...] = ()
 
     @property
     def can_apply(self) -> bool:
@@ -246,6 +258,18 @@ def _break_view(
     )
 
 
+def _core_row(
+    review: Review, suggestion: CoreSuggestion, label_of: Callable[[str], str]
+) -> CoreRow:
+    why = {
+        CoreWhy.NEW: "new in the main deck, no matchup boards it",
+        CoreWhy.UNTOUCHED: "no matchup boards it in or out any more",
+        CoreWhy.BOARDED: "boarded in against "
+        + ", ".join(label_of(hero.name) for hero in suggestion.heroes),
+    }[suggestion.why]
+    return CoreRow(suggestion.key, review.core_of(suggestion), why)
+
+
 def build(review: Review, name: str, label_of: Callable[[str], str]) -> ReviewView:
     """Return the review screen's data for ``review``."""
     errors = {
@@ -284,4 +308,5 @@ def build(review: Review, name: str, label_of: Callable[[str], str]) -> ReviewVi
         matchups=len(review.analysis.reviewed),
         preserving=sum(1 for c in final.values() if c is Choice.PRESERVE),
         blockers=blockers,
+        core=tuple(_core_row(review, s, label_of) for s in review.core),
     )

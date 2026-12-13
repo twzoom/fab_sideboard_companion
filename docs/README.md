@@ -330,7 +330,7 @@ into that deck (the `draft` in the drafts store, nothing saved; `replace` drops 
 stages the same exports with the other PDF split mode; `POST .../update/confirm` saves it (`pending`: a matchup changes
 and the review waits) and `DELETE /api/updates?draft=` drops a draft. The pending review is stored with the deck:
 `GET .../review` (404 `no_review`, or `state: needs_pick` for a sync waiting for a default loadout pick), `PUT
-.../review/choice|choice-all|fix` (each answers the fresh review), `POST .../review/apply` (409 `review_incomplete` while
+.../review/choice|choice-all|fix|core` (each answers the fresh review; `core` sets a suggested card's lock), `POST .../review/apply` (409 `review_incomplete` while
 an Ignore has an error) and `DELETE .../review`. The new sideboard cards: `GET .../new-cards` and `GET .../matchup/new-cards`
 (one plan), `POST .../new-cards/dismiss` and `.../dismiss-matchup`.
 

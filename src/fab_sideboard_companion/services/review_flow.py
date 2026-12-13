@@ -206,6 +206,20 @@ def choose_all(deck_id: int, ref: str, choice: Choice) -> None:
         session.commit()
 
 
+def choose_core(deck_id: int, key: CardKey, *, core: bool) -> None:
+    """Save whether ``key`` ends core when the review is finished.
+
+    Raises:
+        ValueError: the review suggests nothing for ``key``.
+        SyncError: the review is stale or gone.
+
+    """
+    with _session() as session:
+        found = _open(session, deck_id)
+        review.choose_core(session, found, key, core=core)
+        session.commit()
+
+
 def choose_fix(
     deck_id: int,
     rule_id: str,
@@ -248,7 +262,7 @@ def apply_review(deck_id: int) -> Confirmed:
             session, _cards(), deck_id, today=core.today()
         )
         deck = repo.get_deck(session, deck_id)
-        auto = matchup_inbox.release_held(session, _cards(), deck)
+        auto = matchup_inbox.release_held(session, _cards(), deck, today=core.today())
         name = deck.name
         session.commit()
     return Confirmed(

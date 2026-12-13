@@ -1,5 +1,6 @@
 """Tests of the importing services: the import flow and the matchup import."""
 
+import datetime as dt
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -23,7 +24,6 @@ from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 from tests.services.services_helpers import SINK
 
 if TYPE_CHECKING:
-    import datetime as dt
     from collections.abc import Callable
 
     from sqlalchemy import Engine
@@ -39,6 +39,9 @@ FABRARY = Path(__file__).parents[1] / "fixtures" / "fabrary"
 
 
 # --- Import flow -------------------------------------------------------------------
+
+
+TODAY = dt.date(2026, 11, 21)
 
 
 def test_new_deck_then_unchanged_resync(
@@ -235,7 +238,7 @@ def test_every_matchup_imports_through_the_services(
                 matchup_block("Aggro", *swap),
             ],
         )
-        result = matchup_inbox.release_held(session, library.cards, deck)
+        result = matchup_inbox.release_held(session, library.cards, deck, today=TODAY)
         session.commit()
     assert result is not None
     assert [str(plan.hero) for plan in result.created] == [

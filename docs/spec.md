@@ -240,7 +240,8 @@ without a hero, cards no matchup mentions, import notes).
 A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open
 deck, never leaving it: it takes the same box (PDF and/or card list txt), refuses an export for another hero, then shows
 the one-page sync review (deck changes, the split choice when it matters, decklist changes, things to check, the import
-log) with Confirm and Cancel. A sync that changes no matchup is saved at once with a "Deck updated" banner; otherwise it
+log) with Confirm and Cancel. A sync that changes no matchup and suggests no core change is saved at once with a "Deck updated" banner;
+otherwise it
 is stored as a pending review and the deck opens on its Review page (Change handling). A stored sync that only waits for
 a default loadout pick can only be discarded there: the web app doesn't offer that pick (owner decision).
 
@@ -343,6 +344,11 @@ matchup that changes is reviewed first, the PDF split mode becomes *keep*), and 
   every Fabrary matchup whose name a stored matchup came from, every name skipped in older versions (for good) and
   every name that maps to a plan the deck already has; it never overwrites or duplicates a matchup.
   A matchup you deleted after its import returns with the next sync whose PDF has its name.
+* **Core lock at import (owner decision).** When a deck had no stored matchup (an archived one counts) and the
+  import creates some, every main-deck card that no non-archived matchup boards in or out (by its resolved result,
+  tag rules included) is tagged `core`; the owner can remove the tag. Loadout equipment is never tagged. Later PDF
+  matchups of a deck that has matchups tag nothing; the sync review suggests (Change handling). A failed tagging
+  leaves the import done.
 * Rule suggestions run after the import, so repeated patterns can become general rules. When there are any, the deck
   page says so and offers to review them; imported plans stay as hero rules until you apply one.
 
@@ -407,6 +413,8 @@ strategic ones are yours.
   be renamed; only these exact spellings are the built-ins.
 * Opponent tags let one general rule cover many heroes. A new hero is covered by class/talent rules from day one, and by
   tag rules as soon as you tag it.
+* The `core` lock can also be set by the import (every card no matchup touches) and by a review suggestion you
+  accept; it stays a stored tag you can remove.
 * Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them, and
   the statistic tag list.
 * Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing
@@ -640,6 +648,12 @@ another size) makes every cause of that matchup Apply only, since a rule can't e
 So Ignore's promise, that the causes you ignored don't change the deck, is enforced by the tool on every review, not
 just checked in tests. Freezing writes plain card lines, which is a deliberate compromise on "store intent"; afterwards,
 the suggestion engine offers to fold frozen rules back into tag rules where a pattern fits.
+
+**Core suggestions.** The review also suggests core changes, computed on what finishing the review writes (Ignore
+  results included): a main-deck card that became untouched or is new (suggested `core`) and a `core` card a
+  matchup now boards in (suggested not core). They are one list of `core` buttons, as on the deck page (filled means
+  core), preset to the suggestion; Finish review writes the buttons' states. A sync that would be saved at once but has
+  a suggestion becomes a review that shows only this list. Nothing changes before Finish review.
 
 **Open loadout picks.** When a sync the import did not pick for (nothing fits; see Editing the loadout) or an edit
 leaves a default-loadout slot open (and the saved deck needed no pick), it is stored as pending without a review. The

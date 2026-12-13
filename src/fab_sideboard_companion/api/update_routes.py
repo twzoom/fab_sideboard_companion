@@ -23,6 +23,7 @@ from fab_sideboard_companion.api.update_schemas import (
     ChoiceAllIn,
     ChoiceIn,
     ConfirmIn,
+    CoreIn,
     FixIn,
     ReviewOut,
     ReviewState,
@@ -144,6 +145,7 @@ def _review(deck_id: int) -> ReviewOut:
             blockers=(),
             problem=None,
             can_apply=False,
+            core=(),
         )
         return ReviewOut.model_validate(shown)
     shown = SimpleNamespace(
@@ -157,6 +159,7 @@ def _review(deck_id: int) -> ReviewOut:
         blockers=view.blockers,
         problem=view.problem,
         can_apply=view.can_apply,
+        core=view.core,
     )
     return ReviewOut.model_validate(shown)
 
@@ -188,6 +191,19 @@ def choose_review_matchup(deck_id: DeckId, body: ChoiceIn) -> ReviewOut:
 def choose_review_all(deck_id: DeckId, body: ChoiceAllIn) -> ReviewOut:
     """Choose Apply or Ignore of a cause for every matchup that offers it."""
     services.choose_all(deck_id, body.ref, body.choice)
+    return _review(deck_id)
+
+
+@update_router.put(
+    "/decks/{deck_id}/review/core",
+    operation_id="choose_review_core",
+    response_model=ReviewOut,
+)
+def choose_review_core(deck_id: DeckId, body: CoreIn) -> ReviewOut:
+    """Choose whether a suggested card ends core."""
+    services.choose_core(
+        deck_id, CardKey(body.card.name, body.card.pitch), core=body.core
+    )
     return _review(deck_id)
 
 

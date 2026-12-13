@@ -510,6 +510,25 @@ class PendingChoiceRow(SQLModel, table=True):
     choice: Choice = Field(sa_column=_enum_column(Choice, "choice"))
 
 
+class PendingCoreRow(SQLModel, table=True):
+    """The answer for one card's suggested core lock in a pending review (``0022``).
+
+    ``core`` is the state the card ends in. No row means the suggestion; a row
+    of a card no longer suggested is ignored.
+    """
+
+    __table_args__ = (
+        sa.UniqueConstraint("deck_id", "name", "pitch", name="key"),
+        sa.CheckConstraint(f"pitch {_PITCH_BOUNDS}", name="pitch"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    name: str
+    pitch: int
+    core: bool
+
+
 class PendingFixRow(SQLModel, table=True):
     """The fix chosen for one broken (rule, card) of a pending review (``0011``).
 

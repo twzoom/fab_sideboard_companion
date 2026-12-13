@@ -5895,6 +5895,88 @@
         }
       }
     },
+    "/api/decks/{deck_id}/review/core": {
+      "put": {
+        "summary": "Choose Review Core",
+        "description": "Choose whether a suggested card ends core.",
+        "operationId": "choose_review_core",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoreIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{deck_id}/review/fix": {
       "put": {
         "summary": "Choose Review Fix",
@@ -7190,6 +7272,47 @@
         ],
         "title": "CopiesIn",
         "description": "Play ``count`` copies of ``card`` in ``plan``."
+      },
+      "CoreIn": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "core": {
+            "type": "boolean",
+            "title": "Core"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "core"
+        ],
+        "title": "CoreIn",
+        "description": "Choose whether a suggested card ends core."
+      },
+      "CoreRowOut": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "core": {
+            "type": "boolean",
+            "title": "Core"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "card",
+          "core",
+          "why"
+        ],
+        "title": "CoreRowOut",
+        "description": "A suggested core lock; ``core`` is the state the card ends in."
       },
       "CountIn": {
         "properties": {
@@ -10217,6 +10340,13 @@
           "can_apply": {
             "type": "boolean",
             "title": "Can Apply"
+          },
+          "core": {
+            "items": {
+              "$ref": "#/components/schemas/CoreRowOut"
+            },
+            "type": "array",
+            "title": "Core"
           }
         },
         "type": "object",
@@ -10230,7 +10360,8 @@
           "preserving",
           "blockers",
           "problem",
-          "can_apply"
+          "can_apply",
+          "core"
         ],
         "title": "ReviewOut",
         "description": "The pending review (``ReviewView``); ``problem`` replaces the rest."

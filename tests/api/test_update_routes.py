@@ -269,3 +269,35 @@ def test_clearing_a_fix_round_trips(
     )
     assert sent.status_code == 200
     assert sent.json()["state"] == "review"
+
+
+def _gusto(text_export: Callable[..., str]) -> str:
+    return text_export().replace(
+        "3x Sink Below (red)", "3x Sink Below (red)\n1x Violent Gusto (red)"
+    )
+
+
+def test_core_toggle_in_the_review(
+    client: TestClient, library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    tab = services.matchups_tab(deck_id)
+    assert tab is not None
+    create_matchup(deck_id, tab.not_started[0].hero)
+    staged = _stage(client, deck_id, _gusto(text_export))
+    client.post(f"/api/decks/{deck_id}/update/confirm", json={"draft": staged["draft"]})
+    gusto = {"name": "Violent Gusto", "pitch": 1}
+
+    review = client.get(f"/api/decks/{deck_id}/review").json()
+
+    assert [(row["card"], row["core"]) for row in review["core"]] == [(gusto, True)]
+    off = client.put(
+        f"/api/decks/{deck_id}/review/core", json={"card": gusto, "core": False}
+    ).json()
+    assert off["core"][0]["core"] is False
+    other = client.put(
+        f"/api/decks/{deck_id}/review/core",
+        json={"card": {"name": "Sink Below", "pitch": 1}, "core": True},
+    )
+    assert other.status_code == 422
+    assert client.post(f"/api/decks/{deck_id}/review/apply").status_code == 200

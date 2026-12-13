@@ -247,7 +247,7 @@ def test_every_name_becomes_one_matchup(session: Session, db: CardDatabase) -> N
     deck = repo.get_deck(session, deck_id)
     names = ("Bravo and Gravy", "Foo", "Foo ", "Bravo", "Bravo, Star of the Show", " ")
     matchup_inbox.hold(session, deck, [block(name, *SWAP) for name in names])
-    result = matchup_inbox.release_held(session, db, deck)
+    result = matchup_inbox.release_held(session, db, deck, today=TODAY)
     session.commit()
     assert result is not None
     assert result.created == (

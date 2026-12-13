@@ -289,6 +289,9 @@ from fab_sideboard_companion.services.review_flow import (
     choose_all as choose_all,
 )
 from fab_sideboard_companion.services.review_flow import (
+    choose_core as choose_core,
+)
+from fab_sideboard_companion.services.review_flow import (
     choose_fix as choose_fix,
 )
 from fab_sideboard_companion.services.review_flow import (

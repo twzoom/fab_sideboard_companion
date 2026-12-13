@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.changes import review
+from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion, CoreWhy
 from fab_sideboard_companion.changes.deck_edit import edited, stage_edit
 from fab_sideboard_companion.changes.review import (
     Answers,
@@ -286,3 +288,16 @@ def test_zone_stale_check(session: Session, db: CardDatabase) -> None:
     session.commit()
     with pytest.raises(StaleSyncError):
         submit_sync(session, db, staged, Answers(modular_zones=ARMS), today=TODAY)
+
+
+def test_edit_with_a_core_suggestion_reviews(
+    session: Session, db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    suggestion = CoreSuggestion(SINK, core=True, why=CoreWhy.UNTOUCHED)
+    monkeypatch.setattr(review, "suggest", lambda *_a, **_k: (suggestion,))
+    deck_id = saved_deck(session, db, matchup=True)
+    staged = stage_edit(session, db, deck_id)
+
+    outcome = submit_sync(session, db, staged, Answers(), today=TODAY)
+
+    assert isinstance(outcome, Pending)

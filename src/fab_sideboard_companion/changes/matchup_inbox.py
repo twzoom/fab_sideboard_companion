@@ -29,17 +29,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.changes import matchup_import
+from fab_sideboard_companion.changes import core_lock, matchup_import
 from fab_sideboard_companion.changes.matchup_import import MatchupImportError
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
-from fab_sideboard_companion.store import fabrary_inbox, pending
+from fab_sideboard_companion.store import fabrary_inbox, pending, plans
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 from fab_sideboard_companion.store.repo import NoDeckVersionError
 
 if TYPE_CHECKING:
+    import datetime as dt
     from collections.abc import Iterable
 
     from sqlmodel import Session
@@ -92,13 +93,18 @@ def drop_held(session: Session, deck: Deck) -> None:
 
 
 def release_held(
-    session: Session, database: CardDatabase, deck: Deck
+    session: Session, database: CardDatabase, deck: Deck, *, today: dt.date
 ) -> AutoImportResult | None:
     """Import the stored matchups when nothing holds them back; flush, never commit.
 
     Returns ``None`` when there is nothing stored, a review is pending, the
     default loadout needs a pick, the deck uses card data of another version or
     its hero is not in the card data (the matchups keep waiting).
+
+    A deck with no stored matchup (archived ones count) before the import gets
+    every main-deck card no matchup touches locked as ``core`` (owner decision;
+    ``core_lock.tag_untouched``). A failure there leaves the deck untagged and
+    the import done.
     """
     if (
         not fabrary_inbox.list_entries(session, deck)
@@ -117,6 +123,7 @@ def release_held(
         )
     )
     fresh = [m for m in matchups if m.name.strip() not in known]
+    first = not plans.list_matchups(session, deck)
     try:
         result = matchup_import.import_matchups(session, database, deck, fresh)
     except (
@@ -128,7 +135,24 @@ def release_held(
     ):
         return None
     fabrary_inbox.drop_all(session, deck)
+    if first and result.created:
+        _tag_untouched(session, database, deck, today)
     skipped = tuple(
         SkippedName(item.name.strip(), item.heroes, item.why) for item in result.skipped
     )
     return AutoImportResult(result.created, (*gone, *skipped))
+
+
+def _tag_untouched(
+    session: Session, database: CardDatabase, deck: Deck, today: dt.date
+) -> None:
+    """Lock what no matchup touches; the import stays done when that fails."""
+    try:
+        core_lock.tag_untouched(session, database, deck, today=today)
+    except (
+        LoadoutChoiceNeededError,
+        UnknownCardError,
+        DeckListError,
+        NoDeckVersionError,
+    ):
+        return

@@ -253,7 +253,9 @@ def release_waiting() -> None:
     cards = _cards()
     with _session() as session:
         for deck_id in fabrary_inbox.waiting_deck_ids(session):
-            matchup_inbox.release_held(session, cards, repo.get_deck(session, deck_id))
+            matchup_inbox.release_held(
+                session, cards, repo.get_deck(session, deck_id), today=today()
+            )
         session.commit()
 
 

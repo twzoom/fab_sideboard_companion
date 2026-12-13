@@ -248,7 +248,7 @@ def apply_review(deck_id: int) -> Confirmed:
             session, _cards(), deck_id, today=core.today()
         )
         deck = repo.get_deck(session, deck_id)
-        auto = matchup_inbox.release_held(session, _cards(), deck)
+        auto = matchup_inbox.release_held(session, _cards(), deck, today=core.today())
         name = deck.name
         session.commit()
     return Confirmed(

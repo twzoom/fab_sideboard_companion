@@ -184,7 +184,7 @@ def confirm_sync(
             except matchup_import.MatchupImportError:
                 found = ()  # the sync is saved; the PDF's matchups are not
             matchup_inbox.hold(session, deck, found)
-        auto = matchup_inbox.release_held(session, _cards(), deck)
+        auto = matchup_inbox.release_held(session, _cards(), deck, today=core.today())
         name = deck.name
         session.commit()
     if isinstance(outcome, review.Pending):

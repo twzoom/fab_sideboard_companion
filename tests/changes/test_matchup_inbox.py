@@ -1,15 +1,17 @@
 """Tests for the automatic Fabrary matchup import and its stored rows."""
 
+import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.changes import matchup_inbox
+from fab_sideboard_companion.changes import core_lock, matchup_inbox
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.targets import name_target
+from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
 from fab_sideboard_companion.store.models import SkippedFabraryRow
@@ -18,7 +20,9 @@ from tests.changes.matchup_inbox_helpers import (
     BRAVO,
     DORINTHEA,
     GRAVY,
+    HALA,
     SINK,
+    STEELBLADE,
     SWAP,
     TALISHAR,
     block,
@@ -34,6 +38,9 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.store.models import Deck
 
 
+TODAY = dt.date(2026, 11, 21)
+
+
 @pytest.fixture(scope="module")
 def db(card_db: CardDatabase) -> CardDatabase:
     return sample_db(card_db)
@@ -47,7 +54,7 @@ def arrive(
     session: Session, db: CardDatabase, deck: Deck, *names: str
 ) -> AutoImportResult | None:
     matchup_inbox.hold(session, deck, [block(name) for name in names])
-    return matchup_inbox.release_held(session, db, deck)
+    return matchup_inbox.release_held(session, db, deck, today=TODAY)
 
 
 def row_names(session: Session, deck: Deck) -> list[str]:
@@ -120,7 +127,7 @@ def test_pending_review_keeps_matchups_held(session: Session, db: CardDatabase) 
     assert heroes(session, deck) == set()
     assert row_names(session, deck) == ["Bravo"]
     pending.delete_pending(session, deck)
-    result = matchup_inbox.release_held(session, db, deck)
+    result = matchup_inbox.release_held(session, db, deck, today=TODAY)
     assert result is not None
     assert result.created == (PlanKey(BRAVO),)
 
@@ -136,7 +143,7 @@ def test_discard_drops_held_keeps_waiting(session: Session, db: CardDatabase) ->
     pending.delete_pending(session, deck)
 
     assert row_names(session, deck) == ["Aggro"]
-    result = matchup_inbox.release_held(session, db, deck)
+    result = matchup_inbox.release_held(session, db, deck, today=TODAY)
     assert result is not None
     assert result.created == (PlanKey(CardKey(name_target("Aggro").name)),)
 
@@ -179,7 +186,7 @@ def test_rows_a_release_could_not_import_outlive_a_discard(
     deck = make_deck(session, db)
     matchup_inbox.hold(session, deck, [block("Bravo")])
     other = CardDatabase({card.key: card for card in db}, version="sample-2")
-    assert matchup_inbox.release_held(session, other, deck) is None
+    assert matchup_inbox.release_held(session, other, deck, today=TODAY) is None
 
     pending.save_pending(session, deck, "{}")
     matchup_inbox.hold(session, deck, [block("Gravy Bones")])
@@ -206,7 +213,7 @@ def test_other_card_data_keeps_rows(session: Session, db: CardDatabase) -> None:
     other = CardDatabase({card.key: card for card in db}, version="sample-2")
     matchup_inbox.hold(session, deck, [block("Bravo")])
 
-    assert matchup_inbox.release_held(session, other, deck) is None
+    assert matchup_inbox.release_held(session, other, deck, today=TODAY) is None
 
     assert row_names(session, deck) == ["Bravo"]
 
@@ -220,7 +227,7 @@ def test_deck_hero_gone_keeps_rows(session: Session, db: CardDatabase) -> None:
     )
     matchup_inbox.hold(session, deck, [block("Bravo")])
 
-    assert matchup_inbox.release_held(session, without, deck) is None
+    assert matchup_inbox.release_held(session, without, deck, today=TODAY) is None
 
     assert row_names(session, deck) == ["Bravo"]
 
@@ -231,7 +238,7 @@ def test_missing_card_is_a_warning(session: Session, db: CardDatabase) -> None:
     gone = change(+1, CardKey("Not In This Deck"))
     matchup_inbox.hold(session, deck, [block("Bravo", gone, *SWAP)])
 
-    result = matchup_inbox.release_held(session, db, deck)
+    result = matchup_inbox.release_held(session, db, deck, today=TODAY)
 
     assert result is not None
     assert result.created == (PlanKey(BRAVO),)
@@ -239,3 +246,67 @@ def test_missing_card_is_a_warning(session: Session, db: CardDatabase) -> None:
     (warning,) = matchup.import_warnings
     assert "Not In This Deck" in warning
     assert warning.endswith("left out")
+
+
+# --- core tagging at import (the deck had no matchups) ------------------
+
+
+def core_cards(session: Session, deck: Deck) -> set[CardKey]:
+    return set(plans.load_tags(session, deck).core)
+
+
+def test_import_tags_untouched(session: Session, db: CardDatabase) -> None:
+    deck = make_deck(session, db)
+
+    arrive(session, db, deck, "Bravo")
+
+    # SWAP boards Sink Below in and Blood on Her Hands out; the loadout is never tagged.
+    assert core_cards(session, deck) == {STEELBLADE, HALA}
+    ranked = {r.tag: r.order for r in plans.load_tags(session, deck).rankings}
+    assert set(ranked["core"]) == {STEELBLADE, HALA}
+
+
+def test_no_matchups_no_tags(session: Session, db: CardDatabase) -> None:
+    deck = make_deck(session, db)
+
+    assert matchup_inbox.release_held(session, db, deck, today=TODAY) is None
+
+    assert core_cards(session, deck) == set()
+
+
+def test_later_import_never_tags(session: Session, db: CardDatabase) -> None:
+    deck = make_deck(session, db)
+    arrive(session, db, deck, "Bravo")
+    plans.save_tags(session, deck, plans.load_tags(session, deck).unlock(HALA))
+
+    arrive(session, db, deck, "Gravy Bones")
+
+    assert HALA not in core_cards(session, deck)
+
+
+def test_archived_only_not_tagged(session: Session, db: CardDatabase) -> None:
+    deck = make_deck(session, db)
+    arrive(session, db, deck, "Bravo")
+    plans.save_tags(session, deck, plans.load_tags(session, deck).unlock(HALA))
+    matchup = plans.list_matchups(session, deck)[0]
+    plans.save_matchup(session, deck, matchup.replace(archived=True))
+
+    arrive(session, db, deck, "Gravy Bones")
+
+    assert HALA not in core_cards(session, deck)
+
+
+def test_tag_failure_keeps_import(
+    session: Session, db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise LoadoutChoiceNeededError
+
+    monkeypatch.setattr(core_lock, "tag_untouched", fail)
+    deck = make_deck(session, db)
+
+    result = arrive(session, db, deck, "Bravo")
+
+    assert result is not None
+    assert result.created == (PlanKey(BRAVO),)
+    assert core_cards(session, deck) == set()

@@ -123,6 +123,7 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         },
         "/api/decks/{deck_id}/review/choice": {"put": "choose_review_matchup"},
         "/api/decks/{deck_id}/review/choice-all": {"put": "choose_review_all"},
+        "/api/decks/{deck_id}/review/core": {"put": "choose_review_core"},
         "/api/decks/{deck_id}/review/fix": {"put": "choose_review_fix"},
         "/api/decks/{deck_id}/review/apply": {"post": "apply_review"},
     }

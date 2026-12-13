@@ -4,7 +4,8 @@
 check runs before the first write: the review opens (stale and unreadable stages
 raise there) and no matchup may end in an Ignore error (``ReviewIncompleteError``;
 the spec keeps such a matchup in the review). It then writes, in this order: the
-sync (``confirm_sync``: version, deck facts), the synced tags, the core locks the user answered, the fixed and
+sync (``confirm_sync``: version, deck facts), the synced tags, the core locks the user answered, the
+fixed and
 dropped rules, the new Ignore rules and the matchups whose disabled set changed,
 and deletes the pending review with its choices.
 """

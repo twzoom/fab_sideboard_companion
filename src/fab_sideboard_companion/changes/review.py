@@ -676,10 +676,11 @@ def open_review(
         core = suggest(old, new, preserved, database, today=today)
     except LoadoutChoiceNeededError:
         core = ()
+    suggested = {s.key for s in core}
     answers_core = {
         key: answer
         for key, answer in pending.load_core(session, deck).items()
-        if key in {s.key for s in core}
+        if key in suggested
     }
     return Review(
         deck_id=deck_id,

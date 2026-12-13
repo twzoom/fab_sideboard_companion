@@ -177,3 +177,14 @@ test("a core toggle is saved at once and a filled button means core", async () =
     "false",
   );
 });
+
+test("a review with only core suggestions shows no matchup text", async () => {
+  const row = { card: RED, core: true, why: "new in the main deck, no matchup boards it" };
+  openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": { ...REVIEW, breaks: [], causes: [], matchups: 0, core: [row] },
+  });
+  expect(await screen.findByText("Core tags · 1")).toBeVisible();
+  expect(screen.queryByText(/Causes ·/)).toBeNull();
+  expect(screen.queryByText(/matchups change when you finish/)).toBeNull();
+});

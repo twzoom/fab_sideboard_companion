@@ -240,7 +240,8 @@ without a hero, cards no matchup mentions, import notes).
 A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open
 deck, never leaving it: it takes the same box (PDF and/or card list txt), refuses an export for another hero, then shows
 the one-page sync review (deck changes, the split choice when it matters, decklist changes, things to check, the import
-log) with Confirm and Cancel. A sync that changes no matchup and suggests no core change is saved at once with a "Deck updated" banner; otherwise it
+log) with Confirm and Cancel. A sync that changes no matchup and suggests no core change is saved at once with a "Deck updated" banner;
+otherwise it
 is stored as a pending review and the deck opens on its Review page (Change handling). A stored sync that only waits for
 a default loadout pick can only be discarded there: the web app doesn't offer that pick (owner decision).
 
@@ -412,6 +413,8 @@ strategic ones are yours.
   be renamed; only these exact spellings are the built-ins.
 * Opponent tags let one general rule cover many heroes. A new hero is covered by class/talent rules from day one, and by
   tag rules as soon as you tag it.
+* The `core` lock can also be set by the import (every card no matchup touches) and by a review suggestion you
+  accept; it stays a stored tag you can remove.
 * Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them, and
   the statistic tag list.
 * Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing

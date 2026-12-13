@@ -159,12 +159,16 @@ export function Review() {
           ))}
         </>
       )}
-      <Text fw={600} mt="md">
-        Causes · {data.causes.length}
-      </Text>
-      <Text size="sm" c="dimmed">
-        Apply lets the deck change flow through your rules. Ignore keeps the matchup as it was.
-      </Text>
+      {data.causes.length > 0 && (
+        <>
+          <Text fw={600} mt="md">
+            Causes · {data.causes.length}
+          </Text>
+          <Text size="sm" c="dimmed">
+            Apply lets the deck change flow through your rules. Ignore keeps the matchup as it was.
+          </Text>
+        </>
+      )}
       {data.causes.map((cause) => (
         <CauseCard
           key={cause.ref}
@@ -200,10 +204,12 @@ export function Review() {
           ))}
         </>
       )}
-      <Text size="sm" c="dimmed" mt="md">
-        {data.matchups} matchups change when you finish: {data.preserving} keep their old deck (at
-        least one cause ignored), the rest apply the changes.
-      </Text>
+      {data.matchups > 0 && (
+        <Text size="sm" c="dimmed" mt="md">
+          {data.matchups} matchups change when you finish: {data.preserving} keep their old deck (at
+          least one cause ignored), the rest apply the changes.
+        </Text>
+      )}
       {data.blockers.map((blocker) => (
         <Alert key={blocker} color="red" mt="xs">
           {blocker}: switch it to Apply to finish.

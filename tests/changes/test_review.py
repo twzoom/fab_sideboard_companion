@@ -12,6 +12,7 @@ from fab_sideboard_companion.changes.breaks import FixKind
 from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion, CoreWhy
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS
 from fab_sideboard_companion.changes.review import (
+    Answers,
     Applied,
     NoPendingReviewError,
     Pending,
@@ -34,10 +35,11 @@ from fab_sideboard_companion.changes.review_apply import (
 from fab_sideboard_companion.changes.sync_stage import StaleSyncError, stage_sync
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Choice, FlagLevel, Pitch
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, HeroScope, Rule
 from fab_sideboard_companion.store import pending, plans, repo, resolution
 from fab_sideboard_companion.store.pending import StoredFix
 from tests.changes.review_helpers import (
@@ -51,8 +53,18 @@ from tests.changes.review_helpers import (
     submit_moved,
     three_plans,
 )
-from tests.changes.sync_helpers import BLOOD, DECK_CARDS, SINK, VERSION, text_parsed
-from tests.factories import cut
+from tests.changes.sync_helpers import (
+    BLOOD,
+    DECK_CARDS,
+    DORINTHEA,
+    HALA,
+    SINK,
+    STEELBLADE,
+    TALISHAR,
+    VERSION,
+    text_parsed,
+)
+from tests.factories import cut, put
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.changes.causes import Cause
@@ -576,6 +588,8 @@ def test_apply_locks_the_suggested_card(session: Session, db: CardDatabase) -> N
     apply_review(session, db, deck_id, today=TODAY)
 
     assert GUSTO in core_of(session, deck_id)
+    tags = plans.load_tags(session, repo.get_deck(session, deck_id))
+    assert {r.tag: r.order for r in tags.rankings}["core"] == (GUSTO,)
 
 
 def test_core_toggle_states_applied(session: Session, db: CardDatabase) -> None:
@@ -614,3 +628,47 @@ def test_core_suggestion_forces_review(
     )
 
     assert isinstance(outcome, Pending)
+
+
+def test_apply_unlocks_a_core_card_a_matchup_now_boards(
+    session: Session, db: CardDatabase
+) -> None:
+    """The sync adds a sideboard copy the hero rule can now board in."""
+    deck_id = saved_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    plans.save_tags(session, deck, plans.load_tags(session, deck).lock(STEELBLADE))
+    boarding = Rule(
+        id=RULE_ID,
+        scope=HeroScope(hero=OPPONENT),
+        condition=None,
+        lines=(put(STEELBLADE),),
+        priority=1,
+    )
+    plans.add_rule_last(session, deck, boarding)
+    session.commit()
+    spare = DeckList(
+        DORINTHEA,
+        db,
+        main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
+        side_cards={STEELBLADE: 1},
+        default_loadout={TALISHAR: 1},
+    )
+    staged = stage(
+        session, db, deck_id, f"{DECK_CARDS}\n1x Glistening Steelblade (yellow)"
+    )
+    outcome = submit_sync(session, db, staged, Answers(decklist=spare), today=TODAY)
+    assert isinstance(outcome, Pending)
+    session.commit()
+
+    first = open_review(session, db, deck_id, today=TODAY)
+    (effect,) = [e for e in first.analysis.causes if e.matchups]
+    # Ignore (the default here) keeps the old deck, so nothing is boarded yet.
+    assert first.core == ()
+    choose(session, first, effect.cause, PlanKey(OPPONENT), Choice.FOLLOW)
+    found = open_review(session, db, deck_id, today=TODAY)
+    assert [(s.key, s.why) for s in found.core] == [(STEELBLADE, CoreWhy.BOARDED)]
+    apply_review(session, db, deck_id, today=TODAY)
+
+    assert STEELBLADE not in core_of(session, deck_id)
+    tags = plans.load_tags(session, repo.get_deck(session, deck_id))
+    assert "core" not in {r.tag for r in tags.rankings}

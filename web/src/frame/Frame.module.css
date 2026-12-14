@@ -41,10 +41,34 @@
   flex: none;
   align-items: center;
   gap: 18px;
-  height: 84px;
+  position: relative;
+  height: var(--banner-height, 165px);
   padding: 0 20px;
+  overflow: hidden;
   background: linear-gradient(100deg, var(--hero-color) 0, var(--mantine-color-dark-6) 60%);
   border-bottom: 1px solid var(--mantine-color-dark-4);
+}
+
+/* The hero's art, pinned to the left, the text right of it, overlapping its faded right edge
+   (owner decision). `bannerCrop` (heroCrop.ts) sets its width, size and position and the header
+   gets the text's start as `--text-start`. The art fades into the page's own background, which is
+   the banner's where there is art. The page color follows the theme. */
+.art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(90deg, #000 55%, transparent 100%);
+}
+
+.header[data-art] {
+  padding-left: var(--text-start);
+  background: var(--mantine-color-body);
+}
+
+.header > :not(.art) {
+  position: relative;
 }
 
 .row {
@@ -122,4 +146,11 @@
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+}
+
+/* A portrait with art: the face crop from `portraitCrop` (heroCrop.ts) fills the circle. */
+.portrait {
+  box-sizing: border-box;
+  border: 2px solid var(--mantine-color-amber-5);
+  background-repeat: no-repeat;
 }

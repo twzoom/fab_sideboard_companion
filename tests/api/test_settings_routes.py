@@ -151,6 +151,9 @@ def test_about_notice(client: TestClient) -> None:
         "FaB Sideboard Companion is in no way affiliated with Legend Story Studios."
     )
     assert "game-icons.net" in found["credit"]
+    assert found["art_credit"] == (
+        "Hero art \N{COPYRIGHT SIGN} Legend Story Studios and its artists."
+    )
 
 
 def _missing() -> None:

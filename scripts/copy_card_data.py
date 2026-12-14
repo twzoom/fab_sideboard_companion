@@ -2,7 +2,8 @@
 
     uv run --no-project scripts/copy_card_data.py <main checkout> <worktree>
 
-Copies `data/cards/VERSION` and the folder it names; prints `card data <version>`. `pr-flow start` runs it as the
+Copies `data/cards/VERSION`, the folder it names and the hero art (`hero_art/`, when present: the visual check
+shows it); prints `card data <version>`. `pr-flow start` runs it as the
 `[worktree] setup` command of `.claude/workflow.toml`. Missing data fails with one line on stderr, exit 1.
 """
 
@@ -12,6 +13,7 @@ import sys
 from pathlib import Path
 
 CARDS = Path("data", "cards")
+HERO_ART = "hero_art"  # `ART_DIR` of fetch/hero_art.py (this script is stdlib only; a test keeps them equal)
 
 
 class CopyError(Exception):
@@ -33,6 +35,9 @@ def copy_card_data(root: Path, worktree: Path) -> str:
     try:
         shutil.copytree(folder, target / version)
         shutil.copy2(version_file, target / "VERSION")
+        art = version_file.parent / HERO_ART
+        if art.is_dir():
+            shutil.copytree(art, target / HERO_ART)
     except OSError as error:
         message = f"copying failed: {' '.join(str(error).split())}"
         raise CopyError(message) from error

@@ -106,6 +106,8 @@ from fab_sideboard_companion.cards.review import (
 )
 from fab_sideboard_companion.cards.schema import parse_raw_cards
 from fab_sideboard_companion.changes.card_update import apply_card_data, summary_lines
+from fab_sideboard_companion.domain.hero_focus import heroes_without_focus
+from fab_sideboard_companion.fetch.hero_art import ArtReport, fetch_hero_art
 from fab_sideboard_companion.store.db import (
     DatabaseTooNewError,
     DatabaseUpgradeError,
@@ -144,6 +146,9 @@ PRODUCT_PAGE_DELAY = 1.0
 
 MAX_PRODUCT_PAGES = 300
 """Stop following ``next`` links after this many pages."""
+
+FOCUS_LIST_LIMIT = 5
+"""How many heroes without a focal point the fetch names."""
 
 PRODUCTS_CACHE_FILE = "products.json"
 """The products cache in ``data/cards/``: an input to the next fetch only."""
@@ -662,6 +667,33 @@ def fetch(
     return FetchResult(version, len(database), unreviewed)
 
 
+def art_summary(report: ArtReport) -> str:
+    """Return the text about the hero art: what was saved and what is missing.
+
+    The art is decoration, so a hero without it is only listed (each with its
+    reason) and never fails the fetch.
+    """
+    lines = []
+    if report.saved:
+        lines.append(f"Hero art: {report.saved} new")
+    if report.failed:
+        lines.append(f"Hero art missing for {len(report.failed)} heroes:")
+        lines.extend(f"  {hero}: {reason}" for hero, reason in report.failed)
+    unset = heroes_without_focus(report.heroes)
+    if unset:
+        shown = ", ".join(unset[:FOCUS_LIST_LIMIT])
+        more = (
+            f" and {len(unset) - FOCUS_LIST_LIMIT} more"
+            if len(unset) > FOCUS_LIST_LIMIT
+            else ""
+        )
+        lines.append(
+            f"{len(unset)} heroes have no focal point yet ({shown}{more}): set them "
+            "with scripts/hero_focus_review.py"
+        )
+    return "".join(f"{line}\n" for line in lines)
+
+
 def _write_report(path: Path, unreviewed: UnreviewedTerms) -> None:
     """Replace the report file, or remove it when nothing is unreviewed."""
     try:
@@ -758,6 +790,8 @@ def main(argv: list[str] | None = None) -> int:
         _err(f"fetch_cards: {error}\n")
         return 1
     _out(f"{version}: {count} cards in {CARDS_DIR / version}\n")
+    _progress("Downloading the hero art")
+    _out(art_summary(fetch_hero_art(CARDS_DIR, version, overrides)))
     if args.no_apply:
         print_report(unreviewed)
         return 0

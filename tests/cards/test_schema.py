@@ -45,6 +45,16 @@ def test_sample_parses() -> None:
     assert sink.product_names
 
 
+def test_printing_keeps_image_url() -> None:
+    row = _row("kano")
+    other = row | {"print_id": "X1", "face_1_thumbnail_large": "https://x.test/k.webp"}
+    (card,) = parse_raw_cards(_csv([row, other]))
+    assert [printing.image_url for printing in card.printings] == [
+        row["face_1_thumbnail_large"],
+        "https://x.test/k.webp",
+    ]
+
+
 def test_header_is_the_csv_header() -> None:
     header = SAMPLE.read_text(encoding="utf-8").split("\n", 1)[0]
     assert tuple(header.split(",")) == COLUMNS

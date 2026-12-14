@@ -198,7 +198,8 @@ class QuietOut(BaseModel):
 
 
 class AboutOut(_Out):
-    """The LSS notice and the icon credit."""
+    """The LSS notice, the credit for the heroes' art and the icon credit."""
 
     notice: str
+    art_credit: str
     credit: str

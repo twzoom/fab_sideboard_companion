@@ -341,3 +341,7 @@ The equipment and weapon icons come from [game-icons.net](https://game-icons.net
 Delapouite, Sbed, Zajkonur, Skoll and John Colburn. The files in `src/fab_sideboard_companion/domain/icon_art/` are
 unchanged but renamed (`ATTRIBUTION.md` there names each original and its artist, `LICENSE.txt` the license); the app
 and the PDF draw them in the text color. The app's About dialog shows the same credit.
+
+The hero art (a face portrait on every matchup, the art behind the deck banner) is downloaded with the card data and
+served by `api/hero_art_routes.py`; the app's About dialog credits it. How it is fetched, cropped and checked:
+`docs/card_data.md`, "Hero art".

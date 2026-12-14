@@ -7,13 +7,17 @@ export type ClientOptions = {
 /**
  * AboutOut
  *
- * The LSS notice and the icon credit.
+ * The LSS notice, the credit for the heroes' art and the icon credit.
  */
 export type AboutOut = {
     /**
      * Notice
      */
     notice: string;
+    /**
+     * Art Credit
+     */
+    art_credit: string;
     /**
      * Credit
      */
@@ -1293,6 +1297,26 @@ export type GroupOut = {
      * Heroes
      */
     heroes: Array<string>;
+};
+
+/**
+ * HeroArtOut
+ *
+ * A hero that has art and where its face is: fractions of the art, from the top left.
+ */
+export type HeroArtOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * X
+     */
+    x: number;
+    /**
+     * Y
+     */
+    y: number;
 };
 
 /**
@@ -4182,6 +4206,85 @@ export type SetSplitModeResponses = {
 };
 
 export type SetSplitModeResponse = SetSplitModeResponses[keyof SetSplitModeResponses];
+
+export type HeroArtData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/heroes/art';
+};
+
+export type HeroArtErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type HeroArtError = HeroArtErrors[keyof HeroArtErrors];
+
+export type HeroArtResponses = {
+    /**
+     * Response Hero Art
+     *
+     * Successful Response
+     */
+    200: Array<HeroArtOut>;
+};
+
+export type HeroArtResponse = HeroArtResponses[keyof HeroArtResponses];
+
+export type HeroArtImageData = {
+    body?: never;
+    path: {
+        /**
+         * Hero
+         */
+        hero: string;
+    };
+    query?: never;
+    url: '/api/heroes/art/{hero}';
+};
+
+export type HeroArtImageErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type HeroArtImageError = HeroArtImageErrors[keyof HeroArtImageErrors];
+
+export type HeroArtImageResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type MatchupsData = {
     body?: never;

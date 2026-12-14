@@ -132,3 +132,28 @@ exception: not Silver Age legal until reviewed. The fetch prints the list and wr
 `NON_KEYWORDS` (`cards/keywords.py`), a type word to `TYPE_TAG_WORDS` or `DROPPED_TYPE_WORDS` (`engine/tags.py`), a
 rarity to `KNOWN_RARITIES` (and `SAGE_RARITIES` if it counts; `cards/legality.py`), and commit. A multi-word type
 phrase (`MULTI_WORD_TYPES`) shows up as its single words.
+
+## Hero art
+
+The deck banner and the matchups show each hero's face. The art comes from the vault's CSV: every printing links
+the whole card image (`face_1_thumbnail_large`, 546 x 763, on LSS's image host). The art is Legend Story Studios'
+and its artists' (owner decision: it is used the way fan sites routinely use hero art, with the credit "Hero art ©
+Legend Story Studios and its artists" in the About dialog; LSS publishes no fan content or image policy). It is
+downloaded to the user's own machine and never committed or redistributed.
+
+- **Fetch.** After the card data, `fetch/hero_art.py` downloads one image per hero (the plain printing's, else the
+  first's) it does not have yet, cuts the art box out (left 62, top 114, 422 x 314 of 546, scaled by the width) and
+  saves it as `data/cards/hero_art/<slug>-<hash>.webp`, shared by all card data versions. Delete a file to fetch it
+  again. The client follows no redirects, takes only the vault's image host, caps the size and refuses an image that
+  is not a card's size. A hero that fails (no link, offline, wrong image) is listed after the fetch; the art is
+  decoration, so it never fails the fetch, and Back faces never get art.
+- **Where the face is.** The art is cropped by the face's focal point (fractions of the art box): the default is
+  `(0.5, 0.22)` and `HERO_FOCUS` in `domain/hero_focus.py` holds the exceptions. `uv run python
+  scripts/hero_focus_review.py` writes a local page of every hero's art: click a face to move its marker (the round
+  preview is what the app draws), "Copy table" copies the entries that differ from the default into `HERO_FOCUS`. The
+  fetch lists the heroes that have no entry yet, so a new hero gets a look. There is no face detection: LSS's art is
+  painted and varied, and a person checks it in minutes.
+- **Serving.** `GET /api/heroes/art` lists the heroes that have art with their focal point and `GET
+  /api/heroes/art/{hero}` serves one (404 without art; the name is looked up in the card data, never joined to a
+  path). A hero without art keeps its initials circle (owner decision, instead of a neutral placeholder).
+- **Not in the printed PDF** (out of scope of the issue).

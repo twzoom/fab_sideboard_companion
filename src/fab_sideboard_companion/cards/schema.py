@@ -136,10 +136,14 @@ class RawFace(RawModel):
 
 
 class RawPrinting(RawModel):
-    """One English printing: its rarity and product."""
+    """One English printing: its rarity, product and front image link.
+
+    ``image_url`` is the vault's ``face_1_thumbnail_large`` (the whole card).
+    """
 
     rarity: str
     product_name: str
+    image_url: str
 
 
 class RawCard(RawModel):
@@ -223,8 +227,10 @@ def _group(card_id: str, rows: list[RawRow]) -> RawCard:
         msg = f"{where}: {error}"
         raise CardDataError(msg) from error
     printings = tuple(
-        RawPrinting.model_validate(
-            row.model_dump(include=set(RawPrinting.model_fields))
+        RawPrinting(
+            rarity=row.rarity,
+            product_name=row.product_name,
+            image_url=row.face_1_thumbnail_large,
         )
         for row in rows
     )

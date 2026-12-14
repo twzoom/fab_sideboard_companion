@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fab_sideboard_companion.api.errors import add_error_handlers
+from fab_sideboard_companion.api.hero_art_routes import hero_art_router
 from fab_sideboard_companion.api.matchup_routes import matchups_router
 from fab_sideboard_companion.api.new_card_routes import new_card_router
 from fab_sideboard_companion.api.print_routes import print_router
@@ -51,6 +52,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
     add_error_handlers(app)
     app.include_router(status_router)
     app.include_router(decks_router)
+    app.include_router(hero_art_router)
     app.include_router(matchups_router)
     app.include_router(new_card_router)
     app.include_router(print_router)

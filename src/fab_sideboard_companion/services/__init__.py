@@ -162,6 +162,12 @@ from fab_sideboard_companion.services.grid import (
 from fab_sideboard_companion.services.grid import (
     share_swap_again as share_swap_again,
 )
+from fab_sideboard_companion.services.hero_art import (
+    hero_art_file as hero_art_file,
+)
+from fab_sideboard_companion.services.hero_art import (
+    hero_art_view as hero_art_view,
+)
 from fab_sideboard_companion.services.import_box import (
     MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
 )

@@ -1,0 +1,274 @@
+"""Tests for the hero art download (no network: images are made in memory)."""
+
+import csv
+import hashlib
+import io
+from pathlib import Path
+
+import httpx
+import pytest
+from PIL import Image, features
+
+from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
+    HASH_FILE,
+    LEGALITY_FILE,
+    CardDatabase,
+    hash_file_content,
+)
+from fab_sideboard_companion.cards.review import UnreviewedTerms
+from fab_sideboard_companion.cards.schema import RawPrinting
+from fab_sideboard_companion.domain import hero_focus
+from fab_sideboard_companion.fetch import cards_fetch, hero_art
+from fab_sideboard_companion.fetch.hero_art import ArtError, ArtReport
+
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+HOST = f"https://{hero_art.IMAGE_HOST}/media/cards/large/"
+
+
+def _printing(stem: str) -> RawPrinting:
+    return RawPrinting(
+        rarity="common", product_name="P", image_url=f"{HOST}{stem}.webp"
+    )
+
+
+def _card_image(width: int = 546, height: int = 763) -> bytes:
+    """Return a card image whose art box is red and whose frame is blue."""
+    image = Image.new("RGB", (width, height), "blue")
+    scale = width / 546
+    left, top, right, bottom = (round(v * scale) for v in hero_art.ART_BOX)
+    image.paste("red", (left, top, right, bottom))
+    out = io.BytesIO()
+    image.save(out, "WEBP")
+    return out.getvalue()
+
+
+def _install(tmp_path: Path, *, blank_urls: bool = False) -> tuple[Path, str]:
+    """Install the sample card data in ``tmp_path``; return it and its version."""
+    content = (FIXTURES / "cards_sample.csv").read_bytes()
+    if blank_urls:
+        rows = list(csv.DictReader(io.StringIO(content.decode(), newline="")))
+        for row in rows:
+            row["face_1_thumbnail_large"] = ""
+        out = io.StringIO(newline="")
+        writer = csv.DictWriter(out, list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        content = out.getvalue().encode()
+    files = {
+        CARD_FILE: content,
+        LEGALITY_FILE: (FIXTURES / "legality_sample.json").read_bytes(),
+    }
+    sums = hash_file_content(files)
+    version = f"vault-2026-11-15-{hashlib.sha256(sums).hexdigest()[:8]}"
+    for name, data in {**files, HASH_FILE: sums}.items():
+        (tmp_path / version).mkdir(exist_ok=True)
+        (tmp_path / version / name).write_bytes(data)
+    return tmp_path, version
+
+
+def _heroes(tmp_path: Path, version: str) -> list[str]:
+    database = CardDatabase.load(version, tmp_path)
+    return sorted(
+        card.key.name
+        for card in database
+        if (card.is_hero or card.is_demi_hero) and not card.is_back_face
+    )
+
+
+def test_prefers_plain_stem() -> None:
+    printings = [_printing("LSS025-RF"), _printing("LSS025"), _printing("LSS025-CF")]
+    assert hero_art.pick_image_url(printings) == f"{HOST}LSS025.webp"
+
+
+def test_falls_back_to_first_printing() -> None:
+    printings = [_printing("MST002-RF"), _printing("MST002-CF")]
+    assert hero_art.pick_image_url(printings) == f"{HOST}MST002-RF.webp"
+
+
+def test_printing_without_url_gives_none() -> None:
+    printing = RawPrinting(rarity="r", product_name="p", image_url="")
+    assert hero_art.pick_image_url([printing]) is None
+    assert hero_art.pick_image_url([]) is None
+
+
+def test_hero_without_url_is_reported(tmp_path: Path) -> None:
+    cards_dir, version = _install(tmp_path, blank_urls=True)
+    heroes = _heroes(cards_dir, version)
+
+    def get(_url: str) -> bytes:
+        raise AssertionError
+
+    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    assert report.saved == 0
+    assert [hero for hero, _ in report.failed] == heroes
+    assert all("no image link" in reason for _, reason in report.failed)
+
+
+def test_file_names_are_unique_for_same_slug() -> None:
+    first = hero_art.art_file_name("Ruu, Di Gem Keeper")
+    second = hero_art.art_file_name("Ruu Di Gem Keeper")
+    assert first != second
+    assert first.endswith(".webp")
+    assert "/" not in first
+
+
+def test_crop_is_the_art_box() -> None:
+    art = Image.open(io.BytesIO(hero_art.crop_art(_card_image())))
+    assert art.size == (422, 314)
+    red, _green, blue = art.convert("RGB").tobytes()[:3]  # the first pixel
+    assert red > 150  # webp is lossy
+    assert blue < 100
+
+
+def test_crop_scales_with_width() -> None:
+    art = Image.open(io.BytesIO(hero_art.crop_art(_card_image(556, 776))))
+    assert abs(art.width - 422 * 556 / 546) <= 1
+
+
+@pytest.mark.parametrize("size", [(300, 419), (546, 546), (900, 1257)])
+def test_wrong_size_is_reported(size: tuple[int, int]) -> None:
+    with pytest.raises(ArtError, match="not a card"):
+        hero_art.crop_art(_card_image(*size))
+
+
+def test_not_an_image_is_reported() -> None:
+    with pytest.raises(ArtError, match="not a usable image"):
+        hero_art.crop_art(b"<html>nope</html>")
+
+
+def test_webp_is_available() -> None:
+    assert features.check("webp")
+
+
+def test_foreign_host_refused() -> None:
+    with pytest.raises(ArtError, match="image host"):
+        hero_art.download_image("https://example.com/a.webp")
+    with pytest.raises(ArtError, match="image host"):
+        hero_art.download_image(f"http://{hero_art.IMAGE_HOST}/a.webp")
+
+
+def _client(handler: httpx.MockTransport) -> type[httpx.Client]:
+    real = httpx.Client
+
+    class Mocked(real):  # type: ignore[misc, valid-type]
+        def __init__(self, **kwargs: object) -> None:
+            super().__init__(transport=handler, **kwargs)  # type: ignore[arg-type]
+
+    return Mocked
+
+
+def test_redirect_not_followed(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(302, headers={"Location": "https://evil.test/x"})
+
+    monkeypatch.setattr(httpx, "Client", _client(httpx.MockTransport(handler)))
+    with pytest.raises(ArtError, match="answered 302"):
+        hero_art.download_image(f"{HOST}a.webp")
+    assert seen == [f"{HOST}a.webp"]
+
+
+def test_oversized_download_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = b"x" * (hero_art.MAX_BYTES + 1)
+    transport = httpx.MockTransport(lambda _request: httpx.Response(200, content=body))
+    monkeypatch.setattr(httpx, "Client", _client(transport))
+    with pytest.raises(ArtError, match="larger than"):
+        hero_art.download_image(f"{HOST}a.webp")
+
+
+def test_download_returns_the_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    transport = httpx.MockTransport(lambda _r: httpx.Response(200, content=b"abc"))
+    monkeypatch.setattr(httpx, "Client", _client(transport))
+    assert hero_art.download_image(f"{HOST}a.webp") == b"abc"
+
+
+def test_every_hero_gets_its_art(tmp_path: Path) -> None:
+    cards_dir, version = _install(tmp_path)
+    heroes = _heroes(cards_dir, version)
+    assert heroes
+    asked: list[str] = []
+
+    def get(url: str) -> bytes:
+        asked.append(url)
+        return _card_image()
+
+    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    assert (report.saved, report.failed) == (len(heroes), ())
+    assert list(report.heroes) == heroes
+    files = sorted(path.name for path in (cards_dir / hero_art.ART_DIR).iterdir())
+    assert files == sorted(hero_art.art_file_name(name) for name in heroes)
+    assert len(asked) == len(heroes)
+
+
+def test_existing_art_is_kept(tmp_path: Path) -> None:
+    cards_dir, version = _install(tmp_path)
+    heroes = _heroes(cards_dir, version)
+    folder = cards_dir / hero_art.ART_DIR
+    folder.mkdir()
+    (folder / hero_art.art_file_name(heroes[0])).write_bytes(b"mine")
+
+    report = hero_art.fetch_hero_art(cards_dir, version, get=lambda _u: _card_image())
+    assert report.saved == len(heroes) - 1
+    assert (folder / hero_art.art_file_name(heroes[0])).read_bytes() == b"mine"
+    again = hero_art.fetch_hero_art(cards_dir, version, get=lambda _u: _card_image())
+    assert (again.saved, again.failed) == (0, ())
+
+
+def test_failed_download_is_not_fatal(tmp_path: Path) -> None:
+    cards_dir, version = _install(tmp_path)
+    heroes = _heroes(cards_dir, version)
+    calls = 0
+
+    def get(_url: str) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            msg = "offline"
+            raise ArtError(msg)
+        return _card_image()
+
+    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    assert report.saved == len(heroes) - 1
+    assert report.failed == ((heroes[0], "offline"),)
+
+
+def test_unreadable_card_data_is_a_report_not_an_error(tmp_path: Path) -> None:
+    report = hero_art.fetch_hero_art(tmp_path, "vault-2026-01-01-00000000")
+    assert report.saved == 0
+    assert report.failed[0][0] == "(all heroes)"
+
+
+def test_summary_lists_heroes_without_art() -> None:
+    text = cards_fetch.art_summary(ArtReport(2, (("Kano", "offline"),)))
+    assert text == "Hero art: 2 new\nHero art missing for 1 heroes:\n  Kano: offline\n"
+    assert cards_fetch.art_summary(ArtReport(0, ())) == ""
+
+
+def test_summary_lists_heroes_without_a_focal_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(hero_focus.HERO_FOCUS, "Dorinthea", (0.4, 0.3))
+    heroes = tuple(f"Hero {n}" for n in range(8))
+    text = cards_fetch.art_summary(ArtReport(0, (), ("Dorinthea", *heroes)))
+    assert "8 heroes have no focal point yet" in text
+    assert "Hero 4 and 3 more" in text
+    assert "Dorinthea" not in text
+    assert "hero_focus_review.py" in text
+
+
+def test_main_prints_the_art_summary_and_still_succeeds(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        cards_fetch, "fetch", lambda **_: ("vault-x", 5, UnreviewedTerms())
+    )
+    monkeypatch.setattr(
+        cards_fetch,
+        "fetch_hero_art",
+        lambda *_a, **_k: ArtReport(0, (("Kano", "offline"),)),
+    )
+    assert cards_fetch.main(["--no-apply"]) == 0
+    assert "Kano: offline" in capsys.readouterr().out

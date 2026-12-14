@@ -106,6 +106,7 @@ from fab_sideboard_companion.cards.review import (
 )
 from fab_sideboard_companion.cards.schema import parse_raw_cards
 from fab_sideboard_companion.changes.card_update import apply_card_data, summary_lines
+from fab_sideboard_companion.fetch.hero_art import ArtReport, fetch_hero_art
 from fab_sideboard_companion.store.db import (
     DatabaseTooNewError,
     DatabaseUpgradeError,
@@ -662,6 +663,21 @@ def fetch(
     return FetchResult(version, len(database), unreviewed)
 
 
+def art_summary(report: ArtReport) -> str:
+    """Return the text about the hero art: what was saved and what is missing.
+
+    The art is decoration, so a hero without it is only listed (each with its
+    reason) and never fails the fetch.
+    """
+    lines = []
+    if report.saved:
+        lines.append(f"Hero art: {report.saved} new")
+    if report.failed:
+        lines.append(f"Hero art missing for {len(report.failed)} heroes:")
+        lines.extend(f"  {hero}: {reason}" for hero, reason in report.failed)
+    return "".join(f"{line}\n" for line in lines)
+
+
 def _write_report(path: Path, unreviewed: UnreviewedTerms) -> None:
     """Replace the report file, or remove it when nothing is unreviewed."""
     try:
@@ -758,6 +774,8 @@ def main(argv: list[str] | None = None) -> int:
         _err(f"fetch_cards: {error}\n")
         return 1
     _out(f"{version}: {count} cards in {CARDS_DIR / version}\n")
+    _progress("Downloading the hero art")
+    _out(art_summary(fetch_hero_art(CARDS_DIR, version, overrides)))
     if args.no_apply:
         print_report(unreviewed)
         return 0

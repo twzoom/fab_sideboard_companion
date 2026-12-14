@@ -51,10 +51,11 @@
 }
 
 /* The hero's art behind the banner. `bannerCrop` (heroCrop.ts) sets the size and the across
-   position; down, the face goes to the band's middle: the art is 130cqw wide (BANNER_ZOOM) and
+   position; down, the face goes to the band's middle: the art is 130% of the band wide (BANNER_ZOOM) and
    314/422 as high as wide (ART_RATIO), and its top never moves below the band's top. */
 .art {
-  --art-height: calc(130cqw * 314 / 422);
+  /* cqw is the header's content box; the art layer spans its padding box (2 x 20px more). */
+  --art-height: calc((100cqw + 40px) * 1.3 * 314 / 422);
   position: absolute;
   inset: 0;
   background-repeat: no-repeat;

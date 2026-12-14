@@ -44,7 +44,7 @@ def hero_art() -> list[HeroArtOut]:
 
 
 @hero_art_router.get(
-    "/heroes/art/{hero}",
+    "/heroes/art/{hero:path}",
     operation_id="hero_art_image",
     response_class=FileResponse,
     responses={200: {"content": {"image/webp": {}}}},

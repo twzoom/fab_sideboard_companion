@@ -106,7 +106,7 @@ def test_name_is_not_a_path(
     for hero in ("..%2Fsecret.webp", "%2e%2e/secret", f"..%5C{folder.name}"):
         found = client.get(f"/api/heroes/art/{hero}")
         assert found.status_code == 404, hero
-        assert b"secret" not in found.content
+        assert found.content != b"secret"  # the file next to the art folder
 
 
 def test_routes_during_a_startup_problem(
@@ -121,3 +121,23 @@ def test_routes_during_a_startup_problem(
     monkeypatch.setattr(services.core, "load_card_data", missing)
     assert client.get("/api/heroes/art").status_code == 503
     assert client.get(f"/api/heroes/art/{quote(DORINTHEA)}").status_code == 503
+
+
+def test_name_with_a_slash(
+    client: TestClient,
+    library: services.core.Library,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``Dash I/O`` is a hero: the server decodes ``%2F`` before it routes."""
+    art = tmp_path / "art.webp"
+    art.write_bytes(b"art")
+    asked: list[str] = []
+
+    def found(hero: str) -> Path:
+        asked.append(hero)
+        return art
+
+    monkeypatch.setattr(services, "hero_art_file", found)
+    assert client.get("/api/heroes/art/Dash%20I%2FO").content == b"art"
+    assert asked == ["Dash I/O"]

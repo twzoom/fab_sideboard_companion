@@ -40,10 +40,15 @@ def test_list_has_only_heroes_with_art(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setitem(hero_focus.HERO_FOCUS, GRAVY, (0.2, 0.4))
+    monkeypatch.delitem(hero_focus.HERO_FOCUS, DORINTHEA, raising=False)
     _art_folder(tmp_path, monkeypatch, DORINTHEA, GRAVY, "Not A Hero At All")
     found = client.get("/api/heroes/art").json()
     assert found == [
-        {"hero": DORINTHEA, "x": 0.5, "y": 0.3},
+        {
+            "hero": DORINTHEA,
+            "x": hero_focus.DEFAULT_FOCUS[0],
+            "y": hero_focus.DEFAULT_FOCUS[1],
+        },
         {"hero": GRAVY, "x": 0.2, "y": 0.4},
     ]
 

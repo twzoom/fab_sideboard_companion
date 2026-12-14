@@ -58,7 +58,7 @@ def test_page_lists_every_hero_with_art(tmp_path: Path) -> None:
     _art(tmp_path / ART_DIR / art_file_name("Kano"))
     heroes = review.entries(tmp_path, version)
     assert [hero.name for hero in heroes] == ["Kano"]
-    assert heroes[0].focus == hero_focus.DEFAULT_FOCUS
+    assert heroes[0].focus == hero_focus.focus_of("Kano")
     page = review.build_page(heroes)
     assert "Kano" in page
     assert "Copy table" in page
@@ -124,3 +124,10 @@ def test_page_script_keeps_its_newline_escapes() -> None:
     script = re.search(r"<script>(.*)</script>", review.build_page(heroes), re.DOTALL)
     assert script is not None
     assert "+ ';\\n' +" in script.group(1)
+
+
+def test_page_data_carries_each_hero_image() -> None:
+    """The banner preview draws the chosen hero's art from this."""
+    heroes = [review.HeroEntry("Kano", "file:///kano.webp", hero_focus.DEFAULT_FOCUS)]
+    page = review.build_page(heroes)
+    assert '"image": "file:///kano.webp"' in page

@@ -167,7 +167,10 @@ small { color: #9aa2b1; }
 def build_page(heroes: list[HeroEntry]) -> str:
     """Return the review page for ``heroes``."""
     data = json.dumps(
-        [{"name": hero.name, "focus": list(hero.focus)} for hero in heroes]
+        [
+            {"name": hero.name, "image": hero.image, "focus": list(hero.focus)}
+            for hero in heroes
+        ]
     ).replace("</", "<\\/")
     cards = "".join(
         f'<div class="card" id="h{index}"><div class="art"><img src="{html.escape(hero.image)}" alt="">'

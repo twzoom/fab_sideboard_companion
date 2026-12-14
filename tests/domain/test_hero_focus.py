@@ -37,6 +37,7 @@ def test_override_wins(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_heroes_without_focus(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(hero_focus.HERO_FOCUS, "Kano, Dracai of Aether", (0.2, 0.7))
+    monkeypatch.delitem(hero_focus.HERO_FOCUS, "Dorinthea")
     assert heroes_without_focus(["Dorinthea", "Kano, Dracai of Aether"]) == [
         "Dorinthea"
     ]

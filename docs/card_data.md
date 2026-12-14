@@ -148,7 +148,7 @@ downloaded to the user's own machine and never committed or redistributed.
   is not a card's size. A hero that fails (no link, offline, wrong image) is listed after the fetch; the art is
   decoration, so it never fails the fetch, and Back faces never get art.
 - **Where the face is.** The art is cropped by the face's focal point (fractions of the art box): the default is
-  `(0.5, 0.3)` and `HERO_FOCUS` in `domain/hero_focus.py` holds the exceptions. `uv run python
+  `(0.5, 0.22)` and `HERO_FOCUS` in `domain/hero_focus.py` holds the exceptions. `uv run python
   scripts/hero_focus_review.py` writes a local page of every hero's art: click a face to move its marker (the round
   preview is what the app draws), "Copy table" copies the entries that differ from the default into `HERO_FOCUS`. The
   fetch lists the heroes that have no entry yet, so a new hero gets a look. There is no face detection: LSS's art is

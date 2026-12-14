@@ -28,11 +28,9 @@ SECTIONS = {
 def test_settings_use_the_plugin() -> None:
     settings = json.loads((CLAUDE / "settings.json").read_text(encoding="utf-8"))
 
-    source = settings["extraKnownMarketplaces"]["claude-mods"]["source"]
-    assert source == {"source": "github", "repo": "twzoom/claude-mods"}
-    assert settings["enabledPlugins"]["py-flow@claude-mods"] is True
-    # The plugin ships the hooks, and the status line is the user's.
-    assert not {"hooks", "statusLine"} & settings.keys()
+    # The plugin ships the hooks; its registration and the status line are the user's.
+    forbidden = {"hooks", "statusLine", "enabledPlugins", "extraKnownMarketplaces"}
+    assert not forbidden & settings.keys()
     assert {"Bash(pr-flow *)", "Bash(py-check *)"} <= set(
         settings["permissions"]["allow"]
     )
@@ -142,13 +140,13 @@ def test_markdown_stays_short() -> None:
         "docs/spec.md",
         "docs/README.md",
     }
-    long_files, long_lines, claude_files = [], [], []
+    long_files, long_lines, agent_files = [], [], []
     for path in project_files():
         name = path.relative_to(ROOT).as_posix()
         if path.suffix != ".md" or path.name == "ATTRIBUTION.md":
             continue
-        if path.name == "CLAUDE.md":
-            claude_files.append(name)
+        if path.name in {"AGENTS.md", "CLAUDE.md"}:
+            agent_files.append(name)
         if name in excepted:
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -162,7 +160,10 @@ def test_markdown_stays_short() -> None:
                 long_lines.append(f"{name}:{number}")
 
     assert (long_files, long_lines) == ([], [])
-    assert claude_files == ["CLAUDE.md"]
+    # No subsystem instruction files; CLAUDE.md imports AGENTS.md exactly once.
+    assert sorted(agent_files) == ["AGENTS.md", "CLAUDE.md"]
+    claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    assert claude.splitlines().count("@AGENTS.md") == 1
 
 
 def test_named_markdown_files_exist() -> None:

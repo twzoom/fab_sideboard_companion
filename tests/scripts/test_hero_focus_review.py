@@ -94,3 +94,25 @@ def test_main_without_art_says_so(
     _art(tmp_path / ART_DIR / art_file_name("Kano"))
     assert review.main(["--out", str(tmp_path / "page.html")]) == 0
     assert (tmp_path / "page.html").is_file()
+
+
+def test_banner_section_shows_the_shared_values() -> None:
+    heroes = [review.HeroEntry("Kano", "file:///kano.webp", hero_focus.DEFAULT_FOCUS)]
+    page = review.build_page(heroes)
+    assert 'id="bcopy"' in page
+    assert 'id="bzoom"' in page
+    assert f'value="{review.BANNER_ZOOM}"' in page
+
+
+def test_banner_values_equal_the_web_ones() -> None:
+    crop = (Path(__file__).parents[2] / "web/src/frame/heroCrop.ts").read_text("utf-8")
+    for name in (
+        "BANNER_HEIGHT",
+        "BANNER_ZOOM",
+        "BANNER_SHOW",
+        "BANNER_FACE_X",
+        "BANNER_FACE_Y",
+    ):
+        match = re.search(rf"export const {name} = ([\d.]+);", crop)
+        assert match is not None, name
+        assert float(match.group(1)) == getattr(review, name), name

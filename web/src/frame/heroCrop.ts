@@ -13,14 +13,29 @@ export interface Focus {
  */
 export const PORTRAIT_ZOOM = 2.4;
 
-/** How many times wider than the banner its art is drawn. */
-export const BANNER_ZOOM = 1.3;
+/** The banner's height in px (`.header` in `Frame.module.css` reads it as `--banner-height`). */
+export const BANNER_HEIGHT = 165;
+
+/**
+ * The banner art is sized by the banner's height, never by the window's width, so it stays sharp
+ * at any window size. These four values are the same for every hero; the "Banner" section of the
+ * focus review page (`scripts/hero_focus_review.py`) shows them live and prints new ones.
+ */
+
+/** How many times the banner's height the art is drawn (the art is 314 px high). */
+export const BANNER_ZOOM = 1.5;
+
+/** How much of the art's width shows, as a fraction: the art's left side fades out anyway. */
+export const BANNER_SHOW = 0.85;
+
+/** Where in the shown art, from its left, the face is put, as a fraction. */
+export const BANNER_FACE_X = 0.55;
+
+/** Where in the banner, from its top, the face is put, as a fraction. */
+export const BANNER_FACE_Y = 0.45;
 
 /** Height over width of the art. */
 export const ART_RATIO = 314 / 422;
-
-/** Where on the banner (from the left) the face is put, as a fraction: right of the text. */
-export const BANNER_FACE_AT = 0.72;
 
 /**
  * The `background-position` percentage that puts fraction `f` of a layer `ratio` times the size
@@ -45,14 +60,17 @@ export function portraitCrop(focus: Focus): CSSProperties {
   };
 }
 
-/**
- * The banner's art layer. Across, the face goes to `BANNER_FACE_AT`; down, the band is as high
- * as the page's own rule says, so `Frame.module.css` (`.art`) centers the face with `--focus-y`.
- */
+/** The banner's art layer: pinned to the right, sized by the banner's height, face in place. */
 export function bannerCrop(focus: Focus): CSSProperties {
+  const height = BANNER_ZOOM * BANNER_HEIGHT;
+  const width = height / ART_RATIO;
   return {
-    backgroundSize: `${BANNER_ZOOM * 100}% auto`,
-    backgroundPositionX: `${centerPercent(focus.x, BANNER_ZOOM, BANNER_FACE_AT)}%`,
-    "--focus-y": String(focus.y),
-  } as CSSProperties;
+    width: `${Math.round(width * BANNER_SHOW)}px`,
+    backgroundSize: `auto ${Math.round(height)}px`,
+    backgroundPosition: `${centerPercent(focus.x, 1 / BANNER_SHOW, BANNER_FACE_X)}% ${centerPercent(
+      focus.y,
+      BANNER_ZOOM,
+      BANNER_FACE_Y,
+    )}%`,
+  };
 }

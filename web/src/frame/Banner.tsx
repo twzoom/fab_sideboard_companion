@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import classes from "./Frame.module.css";
 import { heroColor, initials } from "./hero";
 import { useHeroArt } from "./heroArt";
-import { bannerCrop, portraitCrop } from "./heroCrop";
+import { BANNER_HEIGHT, bannerCrop, portraitCrop } from "./heroCrop";
 
 /** The CSS variable of a hero's color; without a hero, the app's own. */
 export function heroStyle(hero?: string): CSSProperties {
@@ -46,24 +46,25 @@ interface Props {
 export function Banner({ title, subtitle, hero, children }: Props) {
   const art = useHeroArt(hero);
   return (
-    <header className={classes.header} style={heroStyle(hero)}>
+    <header
+      className={classes.header}
+      style={{ ...heroStyle(hero), "--banner-height": `${BANNER_HEIGHT}px` } as CSSProperties}
+      data-art={art !== null ? "" : undefined}
+    >
       {art !== null && (
-        <>
-          <div
-            className={classes.art}
-            style={{ backgroundImage: `url("${art.url}")`, ...bannerCrop(art.focus) }}
-            data-banner-art
-            aria-hidden
-          />
-          <div className={classes.shade} aria-hidden />
-        </>
+        <div
+          className={classes.art}
+          style={{ backgroundImage: `url("${art.url}")`, ...bannerCrop(art.focus) }}
+          data-banner-art
+          aria-hidden
+        />
       )}
       {hero !== undefined && <Face hero={hero} />}
       <div>
-        <Title order={1} size={28}>
+        <Title order={1} size={34}>
           {title}
         </Title>
-        <Text size="md" c="dimmed">
+        <Text size="lg" c="dimmed">
           {subtitle}
         </Text>
         {children}

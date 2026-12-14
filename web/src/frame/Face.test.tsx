@@ -62,7 +62,7 @@ describe("the deck banner", () => {
     );
     const art = document.querySelector<HTMLElement>("[data-banner-art]");
     expect(art?.style.backgroundImage).toContain(`/api/heroes/art/${encodeURIComponent(FANG)}`);
-    expect(art?.style.backgroundSize).toBe("130% auto");
+    expect(art?.style.backgroundSize).toBe("auto 248px");
   });
 
   test("is plain without art, and the deck list's banner never has any", async () => {

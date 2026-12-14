@@ -42,44 +42,30 @@
   align-items: center;
   gap: 18px;
   position: relative;
-  height: 110px;
+  height: var(--banner-height, 165px);
   padding: 0 20px;
   overflow: hidden;
-  container-type: inline-size;
   background: linear-gradient(100deg, var(--hero-color) 0, var(--mantine-color-dark-6) 60%);
   border-bottom: 1px solid var(--mantine-color-dark-4);
 }
 
-/* The hero's art behind the banner. `bannerCrop` (heroCrop.ts) sets the size and the across
-   position; down, the face goes to the band's middle: the art is 130% of the band wide (BANNER_ZOOM) and
-   314/422 as high as wide (ART_RATIO), and its top never moves below the band's top. */
+/* The hero's art, pinned to the right. `bannerCrop` (heroCrop.ts) sets its width, size and position;
+   its left side fades out into the page's own background, which is the banner's where there is art
+   (owner decision). The page color follows the theme. */
 .art {
-  /* cqw is the header's content box; the art layer spans its padding box (2 x 20px more). */
-  --art-height: calc((100cqw + 40px) * 1.3 * 314 / 422);
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
   background-repeat: no-repeat;
-  background-position-y: clamp(
-    calc(110px - var(--art-height)),
-    calc(55px - var(--focus-y) * var(--art-height)),
-    0px
-  );
+  mask-image: linear-gradient(90deg, transparent 0, #000 45%);
 }
 
-/* The art fades out completely into the page's own background on the left, where the text is, and
-   shows at full strength on the right (owner decision). The page color follows the theme. */
-.shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    var(--mantine-color-body) 0,
-    var(--mantine-color-body) 30%,
-    transparent 100%
-  );
+.header[data-art] {
+  background: var(--mantine-color-body);
 }
 
-.header > :not(.art, .shade) {
+.header > :not(.art) {
   position: relative;
 }
 
@@ -169,6 +155,6 @@
 
 /* The banner's portrait is larger than the lists'. */
 .header .face {
-  width: 72px;
-  height: 72px;
+  width: 96px;
+  height: 96px;
 }

@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
   ART_RATIO,
-  BANNER_FACE_AT,
+  BANNER_FACE_X,
+  BANNER_FACE_Y,
+  BANNER_HEIGHT,
+  BANNER_SHOW,
   BANNER_ZOOM,
   bannerCrop,
   centerPercent,
@@ -53,11 +56,18 @@ describe("portraitCrop", () => {
 });
 
 describe("bannerCrop", () => {
-  test("puts the face right of the text and hands the height to the stylesheet", () => {
-    const crop = bannerCrop({ x: 0.6, y: 0.25 });
-    expect(crop.backgroundSize).toBe(`${BANNER_ZOOM * 100}% auto`);
-    const x = Number.parseFloat(String(crop.backgroundPositionX));
-    expect(landing(0.6, BANNER_ZOOM, x)).toBeCloseTo(BANNER_FACE_AT);
-    expect((crop as Record<string, unknown>)["--focus-y"]).toBe("0.25");
+  test("sizes the art by the banner's height and puts the face in place", () => {
+    const crop = bannerCrop({ x: 0.6, y: 0.5 });
+    expect(crop.backgroundSize).toBe(`auto ${Math.round(BANNER_ZOOM * BANNER_HEIGHT)}px`);
+    const [x, y] = String(crop.backgroundPosition)
+      .split(" ")
+      .map((part) => Number.parseFloat(part));
+    expect(landing(0.6, 1 / BANNER_SHOW, x as number)).toBeCloseTo(BANNER_FACE_X);
+    expect(landing(0.5, BANNER_ZOOM, y as number)).toBeCloseTo(BANNER_FACE_Y);
+  });
+
+  test("never draws the art larger than its own pixels", () => {
+    // The art is 314 px high: a taller banner art would be blurry.
+    expect(BANNER_ZOOM * BANNER_HEIGHT).toBeLessThanOrEqual(314);
   });
 });

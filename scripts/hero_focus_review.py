@@ -9,8 +9,13 @@ table" copies the heroes whose point differs from the default, as the entries of
 ``HERO_FOCUS`` in ``domain/hero_focus.py``. Paste them there (replacing the old
 entries: the page starts from the table's current ones).
 
-The preview uses the portrait zoom of ``web/src/frame/heroCrop.ts``
-(``PORTRAIT_ZOOM``): keep the two equal.
+The "Banner" section at the top shows the real deck banner for any hero, with sliders
+for the four values every hero shares (zoom, how much of the art shows, where the face
+sits across and down). "Copy banner values" copies them as the constants of
+``web/src/frame/heroCrop.ts``; paste them there.
+
+The previews use ``PORTRAIT_ZOOM`` and the ``BANNER_*`` values of
+``web/src/frame/heroCrop.ts``: keep them equal.
 """
 
 import argparse
@@ -40,6 +45,13 @@ PORTRAIT_ZOOM = 2.4
 ART_RATIO = 314 / 422
 """Height / width of the art box."""
 
+BANNER_HEIGHT = 165
+BANNER_ZOOM = 1.5
+BANNER_SHOW = 0.85
+BANNER_FACE_X = 0.55
+BANNER_FACE_Y = 0.45
+"""The banner's height in px and its shared art values, as in ``heroCrop.ts``."""
+
 
 class HeroEntry(NamedTuple):
     """One hero on the page: its name, the art file and its current focal point."""
@@ -52,7 +64,42 @@ class HeroEntry(NamedTuple):
 _SCRIPT = """
 const heroes = %(data)s, zoom = %(zoom)s, ratio = %(ratio)s, dflt = %(default)s;
 const points = {};
+const banner = %(banner)s;
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function centerPercent(f, r, at) {
+  return 100 * clamp((at - f * r) / (1 - r), 0, 1);
+}
+function drawBanner() {
+  const i = Number(document.getElementById('bhero').value);
+  const v = {};
+  ['zoom', 'show', 'fx', 'fy'].forEach((k) => {
+    v[k] = Number(document.getElementById('b' + k).value);
+    document.getElementById('b' + k + 'v').textContent = v[k].toFixed(2);
+  });
+  const art = document.getElementById('bart');
+  const h = v.zoom * banner.height, w = h / ratio;
+  const f = points[i] || heroes[i].focus;
+  art.style.backgroundImage = "url('" + heroes[i].image + "')";
+  art.style.width = Math.round(w * v.show) + 'px';
+  art.style.backgroundSize = 'auto ' + Math.round(h) + 'px';
+  art.style.backgroundPosition =
+    centerPercent(f[0], 1 / v.show, v.fx) + '%% ' + centerPercent(f[1], v.zoom, v.fy) + '%%';
+  document.getElementById('btitle').textContent = heroes[i].name;
+  document.getElementById('bsharp').textContent =
+    h > 314 ? 'blurry: the art is only 314 px high' : 'sharp (' + Math.round(h) + ' of 314 px)';
+}
+document.querySelectorAll('.sliders input, #bhero').forEach((el) =>
+  el.addEventListener('input', drawBanner));
+document.getElementById('bcopy').addEventListener('click', () => {
+  const g = (k) => Number(document.getElementById('b' + k).value).toFixed(2);
+  const text = 'export const BANNER_ZOOM = ' + g('zoom') + ';\n' +
+    'export const BANNER_SHOW = ' + g('show') + ';\n' +
+    'export const BANNER_FACE_X = ' + g('fx') + ';\n' +
+    'export const BANNER_FACE_Y = ' + g('fy') + ';\n';
+  navigator.clipboard.writeText(text).then(() => {
+    document.getElementById('bdone').textContent = 'copied';
+  });
+});
 function preview(span, fx, fy) {
   const d = 64, w = d * zoom, h = w * ratio;
   span.style.backgroundSize = w + 'px ' + h + 'px';
@@ -68,6 +115,7 @@ function place(i, fx, fy) {
   preview(card.querySelector('.p'), fx, fy);
   card.querySelector('small').textContent = fx.toFixed(2) + ', ' + fy.toFixed(2);
   card.classList.toggle('changed', fx !== dflt[0] || fy !== dflt[1]);
+  drawBanner();
 }
 heroes.forEach((hero, i) => {
   const card = document.getElementById('h' + i);
@@ -78,6 +126,7 @@ heroes.forEach((hero, i) => {
   });
   place(i, hero.focus[0], hero.focus[1]);
 });
+drawBanner();
 document.getElementById('copy').addEventListener('click', () => {
   const lines = heroes
     .map((hero, i) => [hero.name, points[i]])
@@ -104,6 +153,14 @@ body { font: 14px/1.4 'Segoe UI', sans-serif; background: #14161b; color: #eceef
 .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .p { width: 64px; height: 64px; border-radius: 50%%; border: 2px solid #e0a548; flex: none; box-sizing: border-box; }
 small { color: #9aa2b1; }
+.banner { position: relative; height: %(banner_height)spx; overflow: hidden; background: #14161b;
+  border: 1px solid #333844; margin: 8px 0; display: flex; align-items: center; padding: 0 20px; }
+.banner #bart { position: absolute; top: 0; right: 0; bottom: 0; background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 45%%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 45%%); }
+.banner b { position: relative; font: 600 34px Georgia, serif; }
+.sliders { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px; }
+.sliders label { display: flex; gap: 6px; align-items: center; }
 """
 
 
@@ -119,7 +176,37 @@ def build_page(heroes: list[HeroEntry]) -> str:
         f"<div><b>{html.escape(hero.name)}</b><br><small></small></div></div></div>"
         for index, hero in enumerate(heroes)
     )
+    banner_values = {
+        "height": BANNER_HEIGHT,
+        "zoom": BANNER_ZOOM,
+        "show": BANNER_SHOW,
+        "fx": BANNER_FACE_X,
+        "fy": BANNER_FACE_Y,
+    }
+
+    def slider(key: str, low: float, high: float, label: str) -> str:
+        return (
+            f'<label>{label} <input type="range" id="b{key}" min="{low}" max="{high}" '
+            f'step="0.01" value="{banner_values[key]}"> <small id="b{key}v"></small></label>'
+        )
+
+    options = "".join(
+        f'<option value="{index}">{html.escape(hero.name)}</option>'
+        for index, hero in enumerate(heroes)
+    )
+    banner_section = (
+        '<h3>Banner (the same for every hero)</h3><div class="sliders">'
+        f'<select id="bhero">{options}</select>'
+        + slider("zoom", 0.6, 2.0, "Zoom")
+        + slider("show", 0.4, 1.0, "Art shown")
+        + slider("fx", 0.1, 0.9, "Face across")
+        + slider("fy", 0.1, 0.9, "Face down")
+        + '<button id="bcopy">Copy banner values</button> <span id="bdone"></span>'
+        '</div><div class="banner"><div id="bart"></div><b id="btitle"></b></div>'
+        '<small id="bsharp"></small><h3>Faces</h3>'
+    )
     script = _SCRIPT % {
+        "banner": json.dumps(banner_values),
         "data": data,
         "zoom": PORTRAIT_ZOOM,
         "ratio": ART_RATIO,
@@ -127,11 +214,12 @@ def build_page(heroes: list[HeroEntry]) -> str:
     }
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-        f"<title>Hero focal points</title><style>{_STYLE % {}}</style></head><body>"
+        "<title>Hero focal points</title><style>"
+        f"{_STYLE % {'banner_height': BANNER_HEIGHT}}</style></head><body>"
         '<div class="bar"><b>Click each hero\'s face.</b> Heroes you leave alone keep '
         f'the default. <button id="copy">Copy table</button> <span id="done"></span> '
         f"({len(heroes)} heroes)</div>"
-        f'<div class="grid">{cards}</div><script>{script}</script></body></html>'
+        f'{banner_section}<div class="grid">{cards}</div><script>{script}</script></body></html>'
     )
 
 

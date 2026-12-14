@@ -40,6 +40,7 @@ const SUMMARY: CardDataOut = {
 
 const ABOUT: AboutOut = {
   notice: "FaB Sideboard Companion is in no way affiliated with Legend Story Studios.",
+  art_credit: "Hero art (c) Legend Story Studios and its artists.",
   credit: "Icons from [game-icons.net](https://game-icons.net), recolored.",
 };
 
@@ -218,6 +219,7 @@ test("About shows the notice word for word and the credit as a link", async () =
   await userEvent.click(await screen.findByRole("button", { name: "About" }));
   const dialog = await screen.findByRole("dialog", { name: "About" });
   expect(await within(dialog).findByText(ABOUT.notice)).toBeVisible();
+  expect(within(dialog).getByText(ABOUT.art_credit)).toBeVisible();
   expect(within(dialog).getByRole("link", { name: "game-icons.net" })).toHaveAttribute(
     "href",
     "https://game-icons.net",

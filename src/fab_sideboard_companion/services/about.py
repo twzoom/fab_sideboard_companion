@@ -13,14 +13,19 @@ LSS_NOTICE = (
 """Shown word for word (owner decision); never change its wording."""
 
 
+ART_CREDIT = "Hero art \N{COPYRIGHT SIGN} Legend Story Studios and its artists."
+"""The credit for the heroes' art (owner decision: always shown with the notice)."""
+
+
 @dataclass(frozen=True, slots=True)
 class AboutView:
-    """The About dialog's two paragraphs: the LSS notice and the icon credit."""
+    """The About dialog's paragraphs: the LSS notice, the art and the icon credit."""
 
     notice: str
+    art_credit: str
     credit: str
 
 
 def about_view() -> AboutView:
     """Return the About text."""
-    return AboutView(LSS_NOTICE, CREDIT)
+    return AboutView(LSS_NOTICE, ART_CREDIT, CREDIT)

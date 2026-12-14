@@ -22,7 +22,7 @@ function withLinks(text: string): ReactNode[] {
   return parts;
 }
 
-/** The notice Legend Story Studios asks of third-party apps, and the icon credit. */
+/** The notice Legend Story Studios asks of third-party apps, and the art and icon credits. */
 export function AboutDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { data } = useQuery({ ...aboutOptions(), enabled: opened });
   return (
@@ -36,6 +36,9 @@ export function AboutDialog({ opened, onClose }: { opened: boolean; onClose: () 
         <>
           <Text size="sm" mb="md">
             {data.notice}
+          </Text>
+          <Text size="sm" mb="md">
+            {data.art_credit}
           </Text>
           <Text size="sm" c="dimmed">
             {withLinks(data.credit)}

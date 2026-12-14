@@ -1545,6 +1545,137 @@
         }
       }
     },
+    "/api/heroes/art": {
+      "get": {
+        "summary": "Hero Art",
+        "description": "Return the heroes that have art, with the point of their face.",
+        "operationId": "hero_art",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HeroArtOut"
+                  },
+                  "type": "array",
+                  "title": "Response Hero Art"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/heroes/art/{hero}": {
+      "get": {
+        "summary": "Hero Art Image",
+        "description": "Return a hero's art (webp); 404 for a hero without art or an unknown name.",
+        "operationId": "hero_art_image",
+        "parameters": [
+          {
+            "name": "hero",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Hero"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/webp": {}
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{deck_id}/matchups": {
       "get": {
         "summary": "Matchups",
@@ -6593,6 +6724,10 @@
             "type": "string",
             "title": "Notice"
           },
+          "art_credit": {
+            "type": "string",
+            "title": "Art Credit"
+          },
           "credit": {
             "type": "string",
             "title": "Credit"
@@ -6601,10 +6736,11 @@
         "type": "object",
         "required": [
           "notice",
+          "art_credit",
           "credit"
         ],
         "title": "AboutOut",
-        "description": "The LSS notice and the icon credit."
+        "description": "The LSS notice, the credit for the heroes' art and the icon credit."
       },
       "ApplyIn": {
         "properties": {
@@ -8565,6 +8701,30 @@
         ],
         "title": "GroupOut",
         "description": "An opponent group (tag) with its heroes."
+      },
+      "HeroArtOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "x",
+          "y"
+        ],
+        "title": "HeroArtOut",
+        "description": "A hero that has art and where its face is: fractions of the art, from the top left."
       },
       "HeroOut": {
         "properties": {

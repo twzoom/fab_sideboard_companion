@@ -26,6 +26,8 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/status": {"get": "status"},
         "/api/about": {"get": "about"},
         "/api/settings": {"get": "settings", "put": "save_settings"},
+        "/api/heroes/art": {"get": "hero_art"},
+        "/api/heroes/art/{hero}": {"get": "hero_art_image"},
         "/api/nicknames": {
             "get": "nicknames",
             "put": "save_nickname",

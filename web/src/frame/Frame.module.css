@@ -152,9 +152,3 @@
   border: 2px solid var(--mantine-color-amber-5);
   background-repeat: no-repeat;
 }
-
-/* The banner's portrait is larger than the lists'. */
-.header .face {
-  width: 96px;
-  height: 96px;
-}

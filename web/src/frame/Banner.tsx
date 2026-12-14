@@ -59,7 +59,6 @@ export function Banner({ title, subtitle, hero, children }: Props) {
           aria-hidden
         />
       )}
-      {hero !== undefined && <Face hero={hero} />}
       <div>
         <Title order={1} size={34}>
           {title}

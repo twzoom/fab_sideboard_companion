@@ -189,7 +189,7 @@ HERO_FOCUS: dict[str, Focus] = {
     "Zuul, Clubcaste": (0.48, 0.16),
     "Zyggy": (0.60, 0.16),
     "Zyggy Starlight": (0.49, 0.16),
-    "\u03b1-01, First Cogwarden": (0.56, 0.19),
+    "α-01, First Cogwarden": (0.56, 0.19),  # noqa: RUF001
 }
 """Per-hero focal points (owner decision: set by eye, by hero name)."""
 

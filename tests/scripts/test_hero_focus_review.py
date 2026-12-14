@@ -1,0 +1,96 @@
+"""Tests for the hero focal point review page script."""
+
+import hashlib
+import importlib.util
+import io
+import json
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PIL import Image
+
+from fab_sideboard_companion.cards.database import (
+    CARD_FILE,
+    HASH_FILE,
+    LEGALITY_FILE,
+    hash_file_content,
+)
+from fab_sideboard_companion.domain import hero_focus
+from fab_sideboard_companion.fetch.hero_art import ART_DIR, art_file_name
+
+if TYPE_CHECKING:
+    import pytest
+
+SCRIPT = Path(__file__).parents[2] / "scripts" / "hero_focus_review.py"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+_spec = importlib.util.spec_from_file_location("hero_focus_review", SCRIPT)
+assert _spec is not None
+assert _spec.loader is not None
+review = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(review)
+
+
+def _install(tmp_path: Path) -> str:
+    files = {
+        CARD_FILE: (FIXTURES / "cards_sample.csv").read_bytes(),
+        LEGALITY_FILE: (FIXTURES / "legality_sample.json").read_bytes(),
+    }
+    sums = hash_file_content(files)
+    version = f"vault-2026-11-15-{hashlib.sha256(sums).hexdigest()[:8]}"
+    for name, data in {**files, HASH_FILE: sums}.items():
+        (tmp_path / version).mkdir(exist_ok=True)
+        (tmp_path / version / name).write_bytes(data)
+    return version
+
+
+def _art(path: Path) -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (422, 314), "red").save(out, "WEBP")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(out.getvalue())
+
+
+def test_page_lists_every_hero_with_art(tmp_path: Path) -> None:
+    version = _install(tmp_path)
+    everyone = review.entries(tmp_path, version)
+    assert everyone == []  # no art saved yet
+    _art(tmp_path / ART_DIR / art_file_name("Kano"))
+    heroes = review.entries(tmp_path, version)
+    assert [hero.name for hero in heroes] == ["Kano"]
+    assert heroes[0].focus == hero_focus.DEFAULT_FOCUS
+    page = review.build_page(heroes)
+    assert "Kano" in page
+    assert "Copy table" in page
+    assert heroes[0].image in page
+
+
+def test_page_data_cannot_close_the_script() -> None:
+    entry = review.HeroEntry("</script><b>x", "file:///a.webp", (0.5, 0.3))
+    page = review.build_page([entry])
+    script = page.split("<script>", 1)[1]
+    assert script.count("</script>") == 1
+    data = re.search(r"const heroes = (\[.*?\]), zoom", script, re.DOTALL)
+    assert data is not None
+    assert json.loads(data.group(1).replace("<\\/", "</"))[0]["name"] == entry.name
+
+
+def test_page_starts_from_the_current_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(hero_focus.HERO_FOCUS, "Dorinthea", (0.45, 0.29))
+    entry = review.HeroEntry(
+        "Dorinthea", "file:///a.webp", hero_focus.focus_of("Dorinthea")
+    )
+    assert '"focus": [0.45, 0.29]' in review.build_page([entry])
+
+
+def test_main_without_art_says_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    version = _install(tmp_path)
+    (tmp_path / "VERSION").write_text(version + "\n", encoding="utf-8")
+    monkeypatch.setattr(review, "CARDS_DIR", tmp_path)
+    assert review.main(["--out", str(tmp_path / "page.html")]) == 1
+    assert "no hero art yet" in capsys.readouterr().err
+    _art(tmp_path / ART_DIR / art_file_name("Kano"))
+    assert review.main(["--out", str(tmp_path / "page.html")]) == 0
+    assert (tmp_path / "page.html").is_file()

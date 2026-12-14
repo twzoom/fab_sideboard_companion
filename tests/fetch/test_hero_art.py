@@ -18,6 +18,7 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.cards.review import UnreviewedTerms
 from fab_sideboard_companion.cards.schema import RawPrinting
+from fab_sideboard_companion.domain import hero_focus
 from fab_sideboard_companion.fetch import cards_fetch, hero_art
 from fab_sideboard_companion.fetch.hero_art import ArtError, ArtReport
 
@@ -195,7 +196,8 @@ def test_every_hero_gets_its_art(tmp_path: Path) -> None:
         return _card_image()
 
     report = hero_art.fetch_hero_art(cards_dir, version, get=get)
-    assert report == ArtReport(len(heroes), ())
+    assert (report.saved, report.failed) == (len(heroes), ())
+    assert list(report.heroes) == heroes
     files = sorted(path.name for path in (cards_dir / hero_art.ART_DIR).iterdir())
     assert files == sorted(hero_art.art_file_name(name) for name in heroes)
     assert len(asked) == len(heroes)
@@ -212,7 +214,7 @@ def test_existing_art_is_kept(tmp_path: Path) -> None:
     assert report.saved == len(heroes) - 1
     assert (folder / hero_art.art_file_name(heroes[0])).read_bytes() == b"mine"
     again = hero_art.fetch_hero_art(cards_dir, version, get=lambda _u: _card_image())
-    assert again == ArtReport(0, ())
+    assert (again.saved, again.failed) == (0, ())
 
 
 def test_failed_download_is_not_fatal(tmp_path: Path) -> None:
@@ -243,6 +245,18 @@ def test_summary_lists_heroes_without_art() -> None:
     text = cards_fetch.art_summary(ArtReport(2, (("Kano", "offline"),)))
     assert text == "Hero art: 2 new\nHero art missing for 1 heroes:\n  Kano: offline\n"
     assert cards_fetch.art_summary(ArtReport(0, ())) == ""
+
+
+def test_summary_lists_heroes_without_a_focal_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(hero_focus.HERO_FOCUS, "Dorinthea", (0.4, 0.3))
+    heroes = tuple(f"Hero {n}" for n in range(8))
+    text = cards_fetch.art_summary(ArtReport(0, (), ("Dorinthea", *heroes)))
+    assert "8 heroes have no focal point yet" in text
+    assert "Hero 4 and 3 more" in text
+    assert "Dorinthea" not in text
+    assert "hero_focus_review.py" in text
 
 
 def test_main_prints_the_art_summary_and_still_succeeds(

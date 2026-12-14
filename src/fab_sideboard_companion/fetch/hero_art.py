@@ -69,10 +69,11 @@ class ArtError(Exception):
 
 
 class ArtReport(NamedTuple):
-    """What a run did: heroes newly saved and the heroes that failed, with why."""
+    """What a run did: heroes newly saved, those that failed (with why), all heroes."""
 
     saved: int
     failed: tuple[tuple[str, str], ...]
+    heroes: tuple[str, ...] = ()
 
 
 def art_file_name(hero: str) -> str:
@@ -206,7 +207,7 @@ def fetch_hero_art(
             failed.append((name, str(error)))
         else:
             saved += 1
-    return ArtReport(saved, tuple(failed))
+    return ArtReport(saved, tuple(failed), tuple(card.key.name for card in heroes))
 
 
 def _save(target: Path, url: str | None, get: Callable[[str], bytes]) -> None:

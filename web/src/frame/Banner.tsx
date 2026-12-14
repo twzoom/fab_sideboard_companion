@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import classes from "./Frame.module.css";
 import { heroColor, initials } from "./hero";
 import { useHeroArt } from "./heroArt";
-import { BANNER_HEIGHT, bannerCrop, portraitCrop } from "./heroCrop";
+import { BANNER_HEIGHT, bannerCrop, bannerTextStart, portraitCrop } from "./heroCrop";
 
 /** The CSS variable of a hero's color; without a hero, the app's own. */
 export function heroStyle(hero?: string): CSSProperties {
@@ -48,7 +48,13 @@ export function Banner({ title, subtitle, hero, children }: Props) {
   return (
     <header
       className={classes.header}
-      style={{ ...heroStyle(hero), "--banner-height": `${BANNER_HEIGHT}px` } as CSSProperties}
+      style={
+        {
+          ...heroStyle(hero),
+          "--banner-height": `${BANNER_HEIGHT}px`,
+          "--text-start": `${bannerTextStart()}px`,
+        } as CSSProperties
+      }
       data-art={art !== null ? "" : undefined}
     >
       {art !== null && (

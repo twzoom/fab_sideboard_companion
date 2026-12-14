@@ -112,6 +112,7 @@ def test_banner_values_equal_the_web_ones() -> None:
         "BANNER_SHOW",
         "BANNER_FACE_X",
         "BANNER_FACE_Y",
+        "BANNER_OVERLAP",
     ):
         match = re.search(rf"export const {name} = ([\d.]+);", crop)
         assert match is not None, name

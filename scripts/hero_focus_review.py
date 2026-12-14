@@ -11,7 +11,7 @@ entries: the page starts from the table's current ones).
 
 The "Banner" section at the top shows the real deck banner for any hero, with sliders
 for the four values every hero shares (zoom, how much of the art shows, where the face
-sits across and down). "Copy banner values" copies them as the constants of
+sits across and down). The art is on the left and the title starts inside its right edge. "Copy banner values" copies them as the constants of
 ``web/src/frame/heroCrop.ts``; paste them there.
 
 The previews use ``PORTRAIT_ZOOM`` and the ``BANNER_*`` values of
@@ -50,6 +50,7 @@ BANNER_ZOOM = 1.5
 BANNER_SHOW = 0.85
 BANNER_FACE_X = 0.55
 BANNER_FACE_Y = 0.45
+BANNER_OVERLAP = 0.15
 """The banner's height in px and its shared art values, as in ``heroCrop.ts``."""
 
 
@@ -81,6 +82,8 @@ function drawBanner() {
   const f = points[i] || heroes[i].focus;
   art.style.backgroundImage = "url('" + heroes[i].image + "')";
   art.style.width = Math.round(w * v.show) + 'px';
+  document.getElementById('btitle').style.marginLeft =
+    Math.round(w * v.show * (1 - banner.overlap)) + 'px';
   art.style.backgroundSize = 'auto ' + Math.round(h) + 'px';
   art.style.backgroundPosition =
     centerPercent(f[0], 1 / v.show, v.fx) + '%% ' + centerPercent(f[1], v.zoom, v.fy) + '%%';
@@ -154,10 +157,10 @@ body { font: 14px/1.4 'Segoe UI', sans-serif; background: #14161b; color: #eceef
 .p { width: 64px; height: 64px; border-radius: 50%%; border: 2px solid #e0a548; flex: none; box-sizing: border-box; }
 small { color: #9aa2b1; }
 .banner { position: relative; height: %(banner_height)spx; overflow: hidden; background: #14161b;
-  border: 1px solid #333844; margin: 8px 0; display: flex; align-items: center; padding: 0 20px; }
-.banner #bart { position: absolute; top: 0; right: 0; bottom: 0; background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 45%%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 45%%); }
+  border: 1px solid #333844; margin: 8px 0; display: flex; align-items: center; padding: 0; }
+.banner #bart { position: absolute; top: 0; left: 0; bottom: 0; background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, #000 55%%, transparent 100%%);
+  mask-image: linear-gradient(90deg, #000 55%%, transparent 100%%); }
 .banner b { position: relative; font: 600 34px Georgia, serif; }
 .sliders { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 12px; }
 .sliders label { display: flex; gap: 6px; align-items: center; }
@@ -185,6 +188,7 @@ def build_page(heroes: list[HeroEntry]) -> str:
         "show": BANNER_SHOW,
         "fx": BANNER_FACE_X,
         "fy": BANNER_FACE_Y,
+        "overlap": BANNER_OVERLAP,
     }
 
     def slider(key: str, low: float, high: float, label: str) -> str:

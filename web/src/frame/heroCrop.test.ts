@@ -4,9 +4,12 @@ import {
   BANNER_FACE_X,
   BANNER_FACE_Y,
   BANNER_HEIGHT,
+  BANNER_OVERLAP,
   BANNER_SHOW,
   BANNER_ZOOM,
+  bannerArtWidth,
   bannerCrop,
+  bannerTextStart,
   centerPercent,
   PORTRAIT_ZOOM,
   portraitCrop,
@@ -64,6 +67,13 @@ describe("bannerCrop", () => {
       .map((part) => Number.parseFloat(part));
     expect(landing(0.6, 1 / BANNER_SHOW, x as number)).toBeCloseTo(BANNER_FACE_X);
     expect(landing(0.5, BANNER_ZOOM, y as number)).toBeCloseTo(BANNER_FACE_Y);
+  });
+
+  test("starts the text inside the art's right edge, by 10 to 20% of it", () => {
+    const overlap = 1 - bannerTextStart() / bannerArtWidth();
+    expect(overlap).toBeGreaterThanOrEqual(0.1);
+    expect(overlap).toBeLessThanOrEqual(0.2);
+    expect(BANNER_OVERLAP).toBeCloseTo(overlap, 1);
   });
 
   test("never draws the art larger than its own pixels", () => {

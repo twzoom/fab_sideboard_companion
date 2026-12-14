@@ -34,6 +34,9 @@ export const BANNER_FACE_X = 0.55;
 /** Where in the banner, from its top, the face is put, as a fraction. */
 export const BANNER_FACE_Y = 0.45;
 
+/** How much of the art's width the title overlaps, as a fraction (owner decision: 10 to 20%). */
+export const BANNER_OVERLAP = 0.15;
+
 /** Height over width of the art. */
 export const ART_RATIO = 314 / 422;
 
@@ -60,12 +63,21 @@ export function portraitCrop(focus: Focus): CSSProperties {
   };
 }
 
-/** The banner's art layer: pinned to the right, sized by the banner's height, face in place. */
+/** The width in px of the banner's art layer: the art's own width, as much of it as shows. */
+export function bannerArtWidth(): number {
+  return Math.round(((BANNER_ZOOM * BANNER_HEIGHT) / ART_RATIO) * BANNER_SHOW);
+}
+
+/** Where the banner's text starts, in px: just inside the art's right edge. */
+export function bannerTextStart(): number {
+  return Math.round(bannerArtWidth() * (1 - BANNER_OVERLAP));
+}
+
+/** The banner's art layer: pinned to the left, sized by the banner's height, face in place. */
 export function bannerCrop(focus: Focus): CSSProperties {
   const height = BANNER_ZOOM * BANNER_HEIGHT;
-  const width = height / ART_RATIO;
   return {
-    width: `${Math.round(width * BANNER_SHOW)}px`,
+    width: `${bannerArtWidth()}px`,
     backgroundSize: `auto ${Math.round(height)}px`,
     backgroundPosition: `${centerPercent(focus.x, 1 / BANNER_SHOW, BANNER_FACE_X)}% ${centerPercent(
       focus.y,

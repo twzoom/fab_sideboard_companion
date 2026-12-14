@@ -92,10 +92,10 @@ document.querySelectorAll('.sliders input, #bhero').forEach((el) =>
   el.addEventListener('input', drawBanner));
 document.getElementById('bcopy').addEventListener('click', () => {
   const g = (k) => Number(document.getElementById('b' + k).value).toFixed(2);
-  const text = 'export const BANNER_ZOOM = ' + g('zoom') + ';\n' +
-    'export const BANNER_SHOW = ' + g('show') + ';\n' +
-    'export const BANNER_FACE_X = ' + g('fx') + ';\n' +
-    'export const BANNER_FACE_Y = ' + g('fy') + ';\n';
+  const text = 'export const BANNER_ZOOM = ' + g('zoom') + ';\\n' +
+    'export const BANNER_SHOW = ' + g('show') + ';\\n' +
+    'export const BANNER_FACE_X = ' + g('fx') + ';\\n' +
+    'export const BANNER_FACE_Y = ' + g('fy') + ';\\n';
   navigator.clipboard.writeText(text).then(() => {
     document.getElementById('bdone').textContent = 'copied';
   });

@@ -116,3 +116,11 @@ def test_banner_values_equal_the_web_ones() -> None:
         match = re.search(rf"export const {name} = ([\d.]+);", crop)
         assert match is not None, name
         assert float(match.group(1)) == getattr(review, name), name
+
+
+def test_page_script_keeps_its_newline_escapes() -> None:
+    """A raw newline inside a JS string is a syntax error that kills every handler."""
+    heroes = [review.HeroEntry("Kano", "file:///kano.webp", hero_focus.DEFAULT_FOCUS)]
+    script = re.search(r"<script>(.*)</script>", review.build_page(heroes), re.DOTALL)
+    assert script is not None
+    assert "+ ';\\n' +" in script.group(1)

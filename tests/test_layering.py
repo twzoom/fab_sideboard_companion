@@ -132,6 +132,7 @@ STREAMLIT_PLACES = (
     ".github",
     ".claude/workflow.md",
     ".claude/workflow.toml",
+    "AGENTS.md",
     "CLAUDE.md",
     "pyproject.toml",
     "uv.lock",

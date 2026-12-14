@@ -55,5 +55,5 @@ into the worktree's `data/cards/`, then `uv --directory .claude/worktrees/<n> sy
 
 ## Review checks
 
-- Correctness: pitch 0 is falsy, the counting rules, deterministic resolution (`CLAUDE.md`, domain essentials).
+- Correctness: pitch 0 is falsy, the counting rules, deterministic resolution (`AGENTS.md`, domain essentials).
 - The comments and docstrings of the changed code and its test folder still hold.

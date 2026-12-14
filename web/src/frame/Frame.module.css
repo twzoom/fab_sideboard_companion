@@ -41,10 +41,44 @@
   flex: none;
   align-items: center;
   gap: 18px;
-  height: 84px;
+  position: relative;
+  height: 110px;
   padding: 0 20px;
+  overflow: hidden;
+  container-type: inline-size;
   background: linear-gradient(100deg, var(--hero-color) 0, var(--mantine-color-dark-6) 60%);
   border-bottom: 1px solid var(--mantine-color-dark-4);
+}
+
+/* The hero's art behind the banner. `bannerCrop` (heroCrop.ts) sets the size and the across
+   position; down, the face goes to the band's middle: the art is 130cqw wide (BANNER_ZOOM) and
+   314/422 as high as wide (ART_RATIO), and its top never moves below the band's top. */
+.art {
+  --art-height: calc(130cqw * 314 / 422);
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-position-y: clamp(
+    calc(110px - var(--art-height)),
+    calc(55px - var(--focus-y) * var(--art-height)),
+    0px
+  );
+}
+
+/* Dark from the left, where the text is, so it stays readable over any art. */
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgb(20 22 27 / 96%) 0,
+    rgb(20 22 27 / 80%) 45%,
+    rgb(20 22 27 / 25%) 100%
+  );
+}
+
+.header > :not(.art, .shade) {
+  position: relative;
 }
 
 .row {
@@ -122,4 +156,17 @@
   flex-direction: column;
   padding: 0;
   overflow: hidden;
+}
+
+/* A portrait with art: the face crop from `portraitCrop` (heroCrop.ts) fills the circle. */
+.portrait {
+  box-sizing: border-box;
+  border: 2px solid var(--mantine-color-amber-5);
+  background-repeat: no-repeat;
+}
+
+/* The banner's portrait is larger than the lists'. */
+.header .face {
+  width: 72px;
+  height: 72px;
 }

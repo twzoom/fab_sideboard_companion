@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.fetch.hero_art import ART_DIR
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -89,3 +91,19 @@ def test_copy_failure_fails_with_one_line(
 
     monkeypatch.setattr(copy_card_data.shutil, "copytree", copytree)
     assert run(root, tmp_path / "wt") == (1, "", "card data: copying failed: disk full")
+
+
+def test_copies_the_hero_art_when_there_is_some(
+    root: Path, tmp_path: Path, run: Callable[[Path, Path], tuple[int, str, str]]
+) -> None:
+    art = root / "data" / "cards" / copy_card_data.HERO_ART
+    art.mkdir()
+    (art / "kano-1234abcd.webp").write_bytes(b"art")
+    wt = tmp_path / "wt"
+    assert run(root, wt)[0] == 0
+    copied = wt / "data" / "cards" / copy_card_data.HERO_ART / "kano-1234abcd.webp"
+    assert copied.read_bytes() == b"art"
+
+
+def test_the_art_folder_is_the_fetch_scripts() -> None:
+    assert copy_card_data.HERO_ART == ART_DIR

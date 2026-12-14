@@ -65,15 +65,16 @@
   );
 }
 
-/* Dark from the left, where the text is, so it stays readable over any art. */
+/* The art fades out completely into the page's own background on the left, where the text is, and
+   shows at full strength on the right (owner decision). The page color follows the theme. */
 .shade {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgb(20 22 27 / 96%) 0,
-    rgb(20 22 27 / 80%) 45%,
-    rgb(20 22 27 / 25%) 100%
+    var(--mantine-color-body) 0,
+    var(--mantine-color-body) 30%,
+    transparent 100%
   );
 }
 

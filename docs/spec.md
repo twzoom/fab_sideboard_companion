@@ -217,6 +217,14 @@ every change saves at once). It is refused when it equals
 "Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
 is a card-data mistake for the same card: both count as one hero.
 
+### Hero art
+
+A hero's face is shown as a round portrait on each matchup (list, grid, editor) and the deck list, and the deck's hero
+art lies behind the deck banner (faded out completely into the page background on the left, at full strength on the right, in the theme's colors). The art is Legend Story Studios'
+and its artists' and is credited in the About dialog; the card data update downloads it to the user's machine. A hero
+without art (not downloaded, or the update failed for it) shows its initials as before. The printed PDF has no art.
+`docs/card_data.md` ("Hero art") says how it is fetched and cropped.
+
 ## Deck import \& sync
 
 Decks come in through Fabrary's exports, not its API (see Fabrary integration). The **card list txt** carries the deck

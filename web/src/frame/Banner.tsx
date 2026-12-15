@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import classes from "./Frame.module.css";
 import { heroColor, initials } from "./hero";
 import { useHeroArt } from "./heroArt";
-import { BANNER_HEIGHT, bannerCrop, bannerTextStart, portraitCrop } from "./heroCrop";
+import { BANNER_HEIGHT, bannerCrop, bannerTextStart, portraitCrop, SCENE_WIDTH } from "./heroCrop";
 
 /** The CSS variable of a hero's color; without a hero, the app's own. */
 export function heroStyle(hero?: string): CSSProperties {
@@ -36,16 +36,23 @@ export function Face({ hero }: { hero: string }) {
 }
 
 interface Props {
-  title: string;
+  title: ReactNode;
   subtitle: string;
   hero?: string;
+  /** An image for the whole banner instead of a hero's art (the decks page's own). */
+  scene?: string;
+  /** Buttons in a strip below; with it the banner has its own rounded border (a list's). */
+  footer?: ReactNode;
   children?: ReactNode;
 }
 
-/** The colored band above a page's row: a deck's, or the deck list's. */
-export function Banner({ title, subtitle, hero, children }: Props) {
+/**
+ * The colored band of a deck's page, and of each deck in the deck list (`footer`), or the deck
+ * list's own (`scene`). One component, so a change to the look shows in all of them.
+ */
+export function Banner({ title, subtitle, hero, scene, footer, children }: Props) {
   const art = useHeroArt(hero);
-  return (
+  const header = (
     <header
       className={classes.header}
       style={
@@ -53,10 +60,20 @@ export function Banner({ title, subtitle, hero, children }: Props) {
           ...heroStyle(hero),
           "--banner-height": `${BANNER_HEIGHT}px`,
           "--text-start": `${bannerTextStart()}px`,
+          "--scene-width": `${SCENE_WIDTH}px`,
         } as CSSProperties
       }
       data-art={art !== null ? "" : undefined}
+      data-scene={scene !== undefined ? "" : undefined}
     >
+      {scene !== undefined && (
+        <div
+          className={classes.scene}
+          style={{ backgroundImage: `url("${scene}")` }}
+          data-banner-scene
+          aria-hidden
+        />
+      )}
       {art !== null && (
         <div
           className={classes.art}
@@ -75,5 +92,12 @@ export function Banner({ title, subtitle, hero, children }: Props) {
         {children}
       </div>
     </header>
+  );
+  if (footer === undefined) return header;
+  return (
+    <div className={classes.framed}>
+      {header}
+      <div className={classes.footer}>{footer}</div>
+    </div>
   );
 }

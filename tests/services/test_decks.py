@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardError
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, PdfSplitMode
 from fab_sideboard_companion.formats.validate import (
     CARDS_UNRELEASED,
@@ -176,3 +176,34 @@ def test_deck_view_shows_a_missing_card_as_an_error(
         "sample-1 and are left out."
     )
     assert view.zones != whole.zones
+
+
+def test_list_decks_counts_the_main_deck_by_pitch(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    (row,) = services.list_decks()
+    main = next(
+        zone for zone in services.deck_view(deck_id).zones if zone.label == "Main"
+    )
+    expected = [0, 0, 0, 0]
+    for line in main.lines:
+        expected[line.key.pitch] += line.count
+    assert sum(expected) > 0
+    assert row.pitch_counts == tuple(expected)
+
+
+def test_list_decks_without_pitch_counts_for_an_unreadable_deck(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+    text_export: Callable[..., str],
+) -> None:
+    import_new(text_export())
+
+    def unreadable(*_args: object) -> None:
+        msg = "Sink Below (red)"
+        raise UnknownCardError(msg, [])
+
+    monkeypatch.setattr(repo, "load_latest", unreadable)
+    (row,) = services.list_decks()
+    assert row.pitch_counts == ()

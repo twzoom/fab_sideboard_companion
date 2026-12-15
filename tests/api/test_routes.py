@@ -38,6 +38,7 @@ def test_decks_lists_the_saved_decks(
         "format",
         "modified",
         "review_pending",
+        "pitch_counts",
     }
     assert rows[0]["hero"] == DORINTHEA
     assert rows[0]["format"] == "CC"

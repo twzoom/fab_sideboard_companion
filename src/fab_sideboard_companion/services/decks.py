@@ -27,19 +27,27 @@ from fab_sideboard_companion.store.resolution import (
 )
 
 if TYPE_CHECKING:
+    from sqlmodel import Session
+
     from fab_sideboard_companion.domain.enums import (
         Format,
         PdfSplitMode,
     )
     from fab_sideboard_companion.domain.flags import Flag
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
+    from fab_sideboard_companion.store.models import Deck
 
 
 # --- Decks --------------------------------------------------------------------
 
 
 def list_decks() -> list[DeckSummary]:
-    """Return the saved decks, most recently modified first (``list_decks``)."""
+    """Return the saved decks, most recently modified first (``list_decks``).
+
+    Each row reads its deck's latest version for the pitch counts, so the cost grows with
+    the number of decks.
+    """
+    cards = _cards()
     with _session() as session:
         return [
             DeckSummary(
@@ -49,9 +57,19 @@ def list_decks() -> list[DeckSummary]:
                 deck.format,
                 deck_views.format_modified(deck.modified_at, now=_now()),
                 pending.load_pending(session, deck) is not None,
+                _pitch_counts(session, deck, cards),
             )
             for deck in repo.list_decks(session)
         ]
+
+
+def _pitch_counts(session: Session, deck: Deck, cards: CardDatabase) -> tuple[int, ...]:
+    """Return the deck's main-deck pitch counts, ``()`` when it can't be read."""
+    try:
+        stored = repo.load_latest(session, deck, cards)
+    except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        return ()
+    return deck_views.pitch_counts(stored.decklist)
 
 
 def deck_view(deck_id: int) -> DeckView:

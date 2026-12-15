@@ -219,11 +219,18 @@ is a card-data mistake for the same card: both count as one hero.
 
 ### Hero art
 
-A hero's face is shown as a round portrait on each matchup (list, grid, editor) and the deck list, and the deck's hero
+A hero's face is shown as a round portrait on each matchup (list, grid, editor), and the deck's hero
 art fills the left of the deck banner (fading into the page background on its right edge, in the theme's colors) and the banner's text starts inside that edge, overlapping 10 to 20% of the art. The art is Legend Story Studios'
 and its artists' and is credited in the About dialog; the card data update downloads it to the user's machine. A hero
 without art (not downloaded, or the update failed for it) shows its initials as before. The printed PDF has no art.
 `docs/card_data.md` ("Hero art") says how it is fetched and cropped.
+
+The deck list shows each deck as that same banner (one component, so a change to its look applies to both): rounded
+borders, the hero art, name, subtitle and the main deck's pitch color bar, at the deck page's height (owner decision),
+with the deck's buttons in a strip below. The decks page's own top banner shows one dedicated image (owner-provided; the app
+is dark only, so one image) instead of hero art: it starts at the left edge at the banner's height, in a narrower window
+its middle shows, and its edges (sides, top and bottom, also where the image ends or is cut) fade into the page. The
+text is never faded.
 
 ## Deck import \& sync
 

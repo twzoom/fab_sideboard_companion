@@ -195,6 +195,14 @@ def zone_lists(decklist: DeckList, cards: CardDatabase) -> tuple[ZoneList, ...]:
     return tuple(found)
 
 
+def pitch_counts(decklist: DeckList) -> tuple[int, ...]:
+    """Return the main deck's copies by pitch: index 0 is pitchless, 1 red, 2 yellow, 3 blue."""
+    counts = [0, 0, 0, 0]
+    for key, count in decklist.main.items():
+        counts[key.pitch] += count
+    return tuple(counts)
+
+
 # --- Default loadout ----------------------------------------------------------
 
 

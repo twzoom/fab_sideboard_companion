@@ -636,6 +636,10 @@ export type DeckSummaryOut = {
      * Review Pending
      */
     review_pending: boolean;
+    /**
+     * Pitch Counts
+     */
+    pitch_counts: Array<number>;
 };
 
 /**

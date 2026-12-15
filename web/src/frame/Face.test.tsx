@@ -1,55 +1,48 @@
-import { screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
+import { createQueryClient } from "../api";
+import { client } from "../client/client.gen";
 import { ANSWERS, openApp } from "../testing/app";
+import { Face } from "./Banner";
 
 const FANG = "Fang, Dracai of Blades";
 const ART = [{ hero: FANG, x: 0.3, y: 0.4 }];
 
-function portraits(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>("[data-art]")];
+function banners(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("header[data-art]")];
 }
 
 describe("a hero's portrait", () => {
+  function showFace(art: unknown) {
+    client.setConfig({
+      fetch: async () => (art instanceof Response ? art : Response.json(art)),
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Face hero={FANG} />
+      </QueryClientProvider>,
+    );
+  }
+
   test("shows the art, centered on the face, when the hero has some", async () => {
-    openApp("/decks", { ...ANSWERS, "/api/heroes/art": ART });
-    await screen.findByText("Fang aggro");
-    await waitFor(() => expect(portraits()).toHaveLength(1));
-    const [portrait] = portraits();
+    showFace(ART);
+    await waitFor(() => expect(document.querySelector("[data-art]")).not.toBeNull());
+    const portrait = document.querySelector<HTMLElement>("[data-art]");
     expect(portrait?.style.backgroundImage).toContain(
       `/api/heroes/art/${encodeURIComponent(FANG)}`,
     );
     expect(portrait?.style.backgroundSize).toBe("240% auto");
-    // The other deck's hero has none: its initials stay.
-    expect(screen.getByText("IR")).toBeVisible();
     expect(screen.queryByText("FA")).toBeNull();
   });
 
   test.each([
-    ["has no art for the hero", { "/api/heroes/art": [] }],
-    ["does not know the list", {}],
-    ["fails", { "/api/heroes/art": () => new Response("no", { status: 500 }) }],
-  ])("keeps the initials when the API %s", async (_name, extra) => {
-    openApp("/decks", { ...ANSWERS, ...extra });
+    ["has no art for the hero", []],
+    ["fails", new Response("no", { status: 500 })],
+  ])("keeps the initials when the API %s", async (_name, answer) => {
+    showFace(answer);
     expect(await screen.findByText("FA")).toBeVisible();
-    expect(screen.getByText("IR")).toBeVisible();
-    expect(portraits()).toHaveLength(0);
-  });
-
-  test("keeps the initials while the list loads", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    openApp("/decks", {
-      ...ANSWERS,
-      "/api/heroes/art": async () => {
-        await held;
-        return ART;
-      },
-    });
-    expect(await screen.findByText("FA")).toBeVisible();
-    release();
-    await waitFor(() => expect(portraits()).toHaveLength(1));
+    expect(document.querySelector("[data-art]")).toBeNull();
   });
 });
 
@@ -65,16 +58,48 @@ describe("the deck banner", () => {
     expect(art?.style.backgroundSize).toBe("auto 248px");
   });
 
-  test("is plain without art, and the deck list's banner never has any", async () => {
+  test("is plain without art", async () => {
     openApp("/decks/1/deck", { ...ANSWERS, "/api/heroes/art": [] });
     await screen.findByRole("heading", { name: "Fang aggro" });
     expect(document.querySelector("[data-banner-art]")).toBeNull();
   });
+});
 
-  test("the deck list's banner has no art", async () => {
+describe("the deck list's banners", () => {
+  test("are the deck page's banner: art where the hero has some, plain elsewhere", async () => {
     openApp("/decks", { ...ANSWERS, "/api/heroes/art": ART });
-    await screen.findByText("Fang aggro");
-    await waitFor(() => expect(portraits()).toHaveLength(1));
-    expect(document.querySelector("[data-banner-art]")).toBeNull();
+    await screen.findByRole("heading", { name: "Fang aggro" });
+    await waitFor(() => expect(banners()).toHaveLength(1));
+    const [withArt] = banners();
+    expect(withArt?.querySelector<HTMLElement>("[data-banner-art]")?.style.backgroundSize).toBe(
+      "auto 248px",
+    );
+    // Ira has none: the same banner, plain. The decks page's own banner is not one of the decks.
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      "Decks",
+      "Fang aggro",
+      "Blitz Ira",
+    ]);
+    expect(document.querySelectorAll("header")).toHaveLength(3);
+  });
+
+  test("keep the buttons below the text and the pitch bar", async () => {
+    openApp("/decks");
+    const heading = await screen.findByRole("heading", { name: "Fang aggro" });
+    const banner = heading.closest("header") as HTMLElement;
+    const buttons = screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement;
+    expect(banner.contains(buttons)).toBe(false);
+    expect(banner.parentElement?.contains(buttons)).toBe(true);
+    expect(within(banner).getByRole("img", { name: "3 red, 2 yellow, 1 blue" })).toBeVisible();
+  });
+
+  test("the decks page's top banner has the scene", async () => {
+    openApp("/decks");
+    await screen.findByRole("heading", { name: "Decks" });
+    expect(document.querySelectorAll("[data-banner-scene]")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Decks" }).closest("header")).toHaveAttribute(
+      "data-scene",
+    );
   });
 });

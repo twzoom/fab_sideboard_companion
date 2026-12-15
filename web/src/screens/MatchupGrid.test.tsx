@@ -408,3 +408,9 @@ test("Show all main deck cards can be undone with Show fewer", async () => {
   expect(screen.queryByText("Card 11")).toBeNull();
   expect(screen.getByRole("button", { name: "Show all 4 more main deck cards" })).toBeVisible();
 });
+
+test("a column header keeps the full name as its tooltip", async () => {
+  openApp(PATH, api().answers);
+  const header = await screen.findByRole("columnheader", { name: /Dorinthea/ });
+  expect(within(header).getByTitle("Dorinthea")).toBeVisible();
+});

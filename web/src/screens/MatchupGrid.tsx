@@ -329,7 +329,9 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
               {data.columns.map((column, col) => (
                 <th key={ids[col]} scope="col" className={classes.head}>
                   <Face hero={column.plan.hero} />
-                  <span className={classes.headName}>{column.label}</span>
+                  <span className={classes.headName} title={column.label}>
+                    {column.label}
+                  </span>
                   <span data-short={column.deck_size === data.deck_target ? undefined : "true"}>
                     {column.deck_size}
                   </span>

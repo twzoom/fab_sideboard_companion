@@ -29,6 +29,12 @@ def served(monkeypatch: pytest.MonkeyPatch) -> Served:
     return fake
 
 
+@pytest.fixture
+def free_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pretend the port is free: the app may be running on this machine."""
+    monkeypatch.setattr(cli, "port_is_free", lambda _port: True)
+
+
 class _Thread:
     """Stands in for ``threading.Thread``: records the port it would watch."""
 
@@ -51,6 +57,7 @@ def _opens(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return _Thread.ports
 
 
+@pytest.mark.usefixtures("free_port")
 def test_it_serves_on_the_port_and_opens_the_browser(
     served: Served, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -60,6 +67,7 @@ def test_it_serves_on_the_port_and_opens_the_browser(
     assert opened == [8123]
 
 
+@pytest.mark.usefixtures("free_port")
 def test_no_browser_opens_nothing(
     served: Served, monkeypatch: pytest.MonkeyPatch
 ) -> None:

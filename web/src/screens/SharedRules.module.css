@@ -13,8 +13,8 @@
 
 .side {
   padding: 18px;
-  background: var(--mantine-color-dark-6);
-  border-left: 1px solid var(--mantine-color-dark-4);
+  background: var(--app-surface);
+  border-left: 1px solid var(--app-border);
 }
 
 .suggestion {
@@ -22,7 +22,7 @@
   margin-bottom: 8px;
   border: 1px solid var(--mantine-color-blue-8);
   border-radius: 6px;
-  background: var(--mantine-color-dark-7);
+  background: var(--app-sunken);
 }
 
 .rule {
@@ -31,17 +31,17 @@
   gap: 10px;
   padding: 9px 10px;
   margin-bottom: 6px;
-  border: 1px solid var(--mantine-color-dark-4);
+  border: 1px solid var(--app-border);
   border-radius: 6px;
-  background: var(--mantine-color-dark-6);
+  background: var(--app-surface);
 }
 
 .group {
   padding: 8px 10px;
   margin-bottom: 8px;
-  border: 1px solid var(--mantine-color-dark-4);
+  border: 1px solid var(--app-border);
   border-radius: 6px;
-  background: var(--mantine-color-dark-7);
+  background: var(--app-sunken);
 }
 
 .hint {
@@ -51,7 +51,7 @@
 .entry {
   padding: 10px 12px;
   margin-bottom: 8px;
-  border: 1px solid var(--mantine-color-dark-4);
+  border: 1px solid var(--app-border);
   border-radius: 6px;
 }
 

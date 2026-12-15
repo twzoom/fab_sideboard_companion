@@ -242,3 +242,13 @@ test("a saved setting refetches what is behind the panel", async () => {
   await userEvent.click(await within(panel).findByRole("switch", { name: /Show unreleased/ }));
   await waitFor(() => expect(decks).toBeGreaterThan(before));
 });
+
+test("the color scheme follows the system until chosen, and is remembered", async () => {
+  const { answers } = settingsAnswers();
+  openApp("/decks", answers);
+  const panel = await openSettings();
+  expect(within(panel).getByRole("radio", { name: "System" })).toBeChecked();
+  await userEvent.click(within(panel).getByText("Light"));
+  expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", "light");
+  expect(localStorage.getItem("mantine-color-scheme-value")).toBe("light");
+});

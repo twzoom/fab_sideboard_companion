@@ -95,7 +95,7 @@ export function CardDataBlock({
       {summary !== null && (
         <div
           style={{
-            border: "1px solid var(--mantine-color-dark-4)",
+            border: "1px solid var(--app-border)",
             borderRadius: 8,
             padding: 12,
             marginTop: 12,

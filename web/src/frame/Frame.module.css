@@ -8,7 +8,7 @@
 .banner {
   flex: none;
   padding: 6px 20px;
-  background: #2c2719;
+  background: var(--app-notice);
   font-size: 13px;
 }
 
@@ -18,7 +18,7 @@
   align-items: center;
   gap: 10px;
   padding: 6px 20px;
-  background: var(--mantine-color-dark-9);
+  background: var(--app-chrome);
 }
 
 .right {
@@ -45,8 +45,12 @@
   height: var(--banner-height, 165px);
   padding: 0 20px;
   overflow: hidden;
-  background: linear-gradient(100deg, var(--hero-color) 0, var(--mantine-color-dark-6) 60%);
-  border-bottom: 1px solid var(--mantine-color-dark-4);
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, white var(--hero-tint-mix), var(--hero-color)) 0,
+    var(--app-surface) 60%
+  );
+  border-bottom: 1px solid var(--app-border);
 }
 
 /* The hero's art, pinned to the left, the text right of it, overlapping its faded right edge
@@ -92,13 +96,13 @@
 .header[data-scene] {
   background: var(--mantine-color-body);
   padding-left: 20px;
-  text-shadow: 0 0 8px #000;
+  text-shadow: 0 0 8px var(--app-shadow);
 }
 
 /* A banner in a list: its own rounded border, with its buttons in a strip below. */
 .framed {
   overflow: hidden;
-  border: 1px solid var(--mantine-color-dark-4);
+  border: 1px solid var(--app-border);
   border-radius: 10px;
 }
 
@@ -112,8 +116,8 @@
   align-items: center;
   gap: 8px;
   padding: 10px 20px;
-  background: var(--mantine-color-dark-6);
-  border-top: 1px solid var(--mantine-color-dark-4);
+  background: var(--app-surface);
+  border-top: 1px solid var(--app-border);
 }
 
 .row {
@@ -123,8 +127,8 @@
   gap: 10px;
   min-height: 48px;
   padding-right: 20px;
-  background: var(--mantine-color-dark-6);
-  border-bottom: 1px solid var(--mantine-color-dark-4);
+  background: var(--app-surface);
+  border-bottom: 1px solid var(--app-border);
 }
 
 .rowText {
@@ -184,6 +188,7 @@
   margin-top: 6px;
   overflow: hidden;
   border-radius: 4px;
+  outline: 1px solid var(--app-border);
 }
 
 .fill {

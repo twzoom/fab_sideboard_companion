@@ -26,8 +26,8 @@
 
 .list {
   padding: 8px 0;
-  background: var(--mantine-color-dark-6);
-  border-right: 1px solid var(--mantine-color-dark-4);
+  background: var(--app-surface);
+  border-right: 1px solid var(--app-border);
 }
 
 .plan {
@@ -36,7 +36,7 @@
 
 .paper {
   padding: 20px;
-  border-left: 1px solid var(--mantine-color-dark-4);
+  border-left: 1px solid var(--app-border);
 }
 
 .find {
@@ -67,7 +67,7 @@
 
 .hero:hover,
 .hero[data-open="true"] {
-  background: var(--mantine-color-dark-5);
+  background: var(--app-hover);
 }
 
 .hero[data-open="true"] {
@@ -161,7 +161,7 @@
 }
 
 .row:hover {
-  background: var(--mantine-color-dark-5);
+  background: var(--app-hover);
 }
 
 .name {
@@ -189,12 +189,12 @@
 }
 
 .row [data-change="in"] {
-  color: #6fcf97;
+  color: var(--app-good);
   font-weight: 600;
 }
 
 .row [data-change="out"] {
-  color: #f08a8a;
+  color: var(--app-bad);
   font-weight: 600;
 }
 

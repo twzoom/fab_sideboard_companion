@@ -1,4 +1,4 @@
-import { Text, Title } from "@mantine/core";
+import { Text, Title, useComputedColorScheme } from "@mantine/core";
 import type { CSSProperties, ReactNode } from "react";
 import classes from "./Frame.module.css";
 import { heroColor, initials } from "./hero";
@@ -39,8 +39,8 @@ interface Props {
   title: ReactNode;
   subtitle: string;
   hero?: string;
-  /** An image for the whole banner instead of a hero's art (the decks page's own). */
-  scene?: string;
+  /** An image per scheme for the whole banner instead of a hero's art (the decks page's own). */
+  scene?: { dark: string; light: string };
   /** Buttons in a strip below; with it the banner has its own rounded border (a list's). */
   footer?: ReactNode;
   children?: ReactNode;
@@ -51,6 +51,7 @@ interface Props {
  * list's own (`scene`). One component, so a change to the look shows in all of them.
  */
 export function Banner({ title, subtitle, hero, scene, footer, children }: Props) {
+  const scheme = useComputedColorScheme("dark", { getInitialValueInEffect: false });
   const art = useHeroArt(hero);
   const header = (
     <header
@@ -69,7 +70,7 @@ export function Banner({ title, subtitle, hero, scene, footer, children }: Props
       {scene !== undefined && (
         <div
           className={classes.scene}
-          style={{ backgroundImage: `url("${scene}")` }}
+          style={{ backgroundImage: `url("${scene[scheme]}")` }}
           data-banner-scene
           aria-hidden
         />

@@ -13,7 +13,7 @@ interface Props {
 
 export function App({ queryClient, router, env = "default" }: Props) {
   return (
-    <MantineProvider theme={theme} forceColorScheme="dark" env={env}>
+    <MantineProvider theme={theme} defaultColorScheme="auto" env={env}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>

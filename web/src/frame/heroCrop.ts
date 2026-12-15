@@ -16,6 +16,16 @@ export const PORTRAIT_ZOOM = 2.4;
 /** The banner's height in px (`.header` in `Frame.module.css` reads it as `--banner-height`). */
 export const BANNER_HEIGHT = 165;
 
+/** The decks page's scene image: its pixel size (`decksBanner.jpg`). */
+const SCENE_SIZE = { width: 2816, height: 352 };
+
+/**
+ * The width in px of the scene at the banner's height. The scene starts at the banner's left edge
+ * and ends here; in a narrower window its middle shows (it is centered in its layer), with the
+ * edges faded at the cuts. The image is never stretched past this.
+ */
+export const SCENE_WIDTH = Math.round((BANNER_HEIGHT * SCENE_SIZE.width) / SCENE_SIZE.height);
+
 /**
  * The banner art is sized by the banner's height, never by the window's width, so it stays sharp
  * at any window size. These four values are the same for every hero; the "Banner" section of the

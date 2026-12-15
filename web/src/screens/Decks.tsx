@@ -9,9 +9,11 @@ import {
   deleteDeckMutation,
 } from "../client/@tanstack/react-query.gen";
 import type { DeckSummaryOut } from "../client/types.gen";
-import { Banner, Face, heroStyle } from "../frame/Banner";
+import { Banner } from "../frame/Banner";
+import decksScene from "../frame/decksBanner.jpg";
 import frame from "../frame/Frame.module.css";
 import { LinkButton } from "../frame/links";
+import { PitchBar } from "../frame/PitchBar";
 import { DECK_TABS } from "../frame/tabs";
 import classes from "./Decks.module.css";
 import { ImportBox } from "./ImportBox";
@@ -31,6 +33,7 @@ export function Decks() {
   return (
     <>
       <Banner
+        scene={decksScene}
         title={first ? "Welcome" : "Decks"}
         subtitle={
           first
@@ -64,23 +67,37 @@ function DeckRow({ deck }: { deck: DeckSummaryOut }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: decksQueryKey() }),
   });
   return (
-    <div className={classes.deck} style={heroStyle(deck.hero)}>
-      <Face hero={deck.hero} />
-      <Link to="/decks/$deckId/matchups" params={params} className={classes.name}>
-        <b>{deck.name}</b>
-        <Text size="sm" c="dimmed">
-          {deck.hero}, {FORMAT_NAMES[deck.format]}
-        </Text>
-      </Link>
-      {deck.review_pending && <Badge color="amber">Update to review</Badge>}
-      {DECK_TABS.map((tab) => (
-        <LinkButton key={tab.to} to={tab.to} params={params} variant="default" size="xs">
-          {tab.label}
-        </LinkButton>
-      ))}
-      <Button variant="subtle" color="red" size="xs" onClick={() => setAsking(true)}>
-        Delete
-      </Button>
+    <div className={classes.deck}>
+      <Banner
+        title={
+          <Link to="/decks/$deckId/matchups" params={params} className={classes.name}>
+            {deck.name}
+          </Link>
+        }
+        subtitle={`${deck.hero}, ${FORMAT_NAMES[deck.format]}`}
+        hero={deck.hero}
+        footer={
+          <>
+            {deck.review_pending && <Badge color="amber">Update to review</Badge>}
+            {DECK_TABS.map((tab) => (
+              <LinkButton key={tab.to} to={tab.to} params={params} variant="default" size="xs">
+                {tab.label}
+              </LinkButton>
+            ))}
+            <Button
+              variant="subtle"
+              color="red"
+              size="xs"
+              ml="auto"
+              onClick={() => setAsking(true)}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <PitchBar counts={deck.pitch_counts} />
+      </Banner>
       <Modal opened={asking} onClose={() => setAsking(false)} title={`Delete ${deck.name}?`}>
         <Text size="sm">
           This deletes the deck with its versions and matchups. It can't be undone.

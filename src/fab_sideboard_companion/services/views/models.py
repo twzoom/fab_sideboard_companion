@@ -93,6 +93,8 @@ class DeckSummary:
     """When the deck changed, as the picker shows it (``deck_views.format_modified``)."""
     review_pending: bool = False
     """The deck has a staged sync waiting for its review."""
+    pitch_counts: tuple[int, ...] = ()
+    """Copies in the main deck by pitch (index 0 to 3), for the color bar; ``()``: unreadable."""
 
 
 @dataclass(frozen=True)

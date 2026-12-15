@@ -9,14 +9,25 @@ export const PITCH_COLORS = [
   { name: "blue", color: "#2f9fe0" },
 ];
 
-/** The colors of the main deck's cards (the zone `ZONE_TITLES` calls "Main"). */
-export function PitchBar({ zones }: { zones: ZoneOut[] }) {
+/** The main deck's copies by pitch, from its zones (the zone `ZONE_TITLES` calls "Main"). */
+export function mainPitchCounts(zones: ZoneOut[]): number[] | undefined {
   const main = zones.find((zone) => zone.label === "Main");
-  if (main === undefined) return null;
-  const parts = PITCH_COLORS.map(({ name, color }, pitch) => {
-    const cards = main.lines.filter((line) => line.key.pitch === pitch);
-    return { name, color, count: cards.reduce((sum, line) => sum + line.count, 0) };
-  }).filter((part) => part.count > 0);
+  if (main === undefined) return undefined;
+  return PITCH_COLORS.map((_, pitch) =>
+    main.lines
+      .filter((line) => line.key.pitch === pitch)
+      .reduce((sum, line) => sum + line.count, 0),
+  );
+}
+
+/** The colors of the main deck's cards, `counts` by pitch (none: no bar). */
+export function PitchBar({ counts }: { counts: number[] | undefined }) {
+  if (counts === undefined || counts.length === 0) return null;
+  const parts = PITCH_COLORS.map(({ name, color }, pitch) => ({
+    name,
+    color,
+    count: counts[pitch] ?? 0,
+  })).filter((part) => part.count > 0);
   const label = parts.map((part) => `${part.count} ${part.name}`).join(", ");
   return (
     <div className={classes.pitchBar} role="img" aria-label={label} title={label}>

@@ -66,6 +66,7 @@ class DeckSummaryOut(_Out):
     format: Format
     modified: str
     review_pending: bool
+    pitch_counts: list[int]
 
 
 class MetricOut(_Out):

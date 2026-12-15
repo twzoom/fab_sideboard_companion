@@ -7669,6 +7669,13 @@
           "review_pending": {
             "type": "boolean",
             "title": "Review Pending"
+          },
+          "pitch_counts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Pitch Counts"
           }
         },
         "type": "object",
@@ -7678,7 +7685,8 @@
           "hero",
           "format",
           "modified",
-          "review_pending"
+          "review_pending",
+          "pitch_counts"
         ],
         "title": "DeckSummaryOut",
         "description": "One deck of the deck list (``DeckSummary``)."

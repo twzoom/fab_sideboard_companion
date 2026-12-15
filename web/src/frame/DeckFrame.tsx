@@ -10,7 +10,7 @@ import { Banner } from "./Banner";
 import classes from "./Frame.module.css";
 import { LinkButton } from "./links";
 import { PendingBanner } from "./PendingBanner";
-import { PitchBar } from "./PitchBar";
+import { mainPitchCounts, PitchBar } from "./PitchBar";
 import { useScrollMemory } from "./scrollMemory";
 import { DECK_TABS, useDeckTab } from "./tabs";
 
@@ -48,7 +48,7 @@ function OpenDeck({ deckId }: { deckId: string }) {
         subtitle={`${deck.hero}, ${FORMAT_NAMES[deck.format]}`}
         hero={deck.hero}
       >
-        <PitchBar zones={deck.zones} />
+        <PitchBar counts={mainPitchCounts(deck.zones)} />
       </Banner>
       <div className={classes.row}>
         <nav className={classes.tabs} aria-label="Deck pages">

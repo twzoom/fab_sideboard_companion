@@ -42,7 +42,11 @@ if TYPE_CHECKING:
 
 
 def list_decks() -> list[DeckSummary]:
-    """Return the saved decks, most recently modified first (``list_decks``)."""
+    """Return the saved decks, most recently modified first (``list_decks``).
+
+    Each row reads its deck's latest version for the pitch counts, so the cost grows with
+    the number of decks.
+    """
     cards = _cards()
     with _session() as session:
         return [

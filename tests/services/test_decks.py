@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.cards.database import CardDatabase, UnknownCardError
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, PdfSplitMode
 from fab_sideboard_companion.formats.validate import (
     CARDS_UNRELEASED,
@@ -191,3 +191,19 @@ def test_list_decks_counts_the_main_deck_by_pitch(
         expected[line.key.pitch] += line.count
     assert sum(expected) > 0
     assert row.pitch_counts == tuple(expected)
+
+
+def test_list_decks_without_pitch_counts_for_an_unreadable_deck(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+    text_export: Callable[..., str],
+) -> None:
+    import_new(text_export())
+
+    def unreadable(*_args: object) -> None:
+        msg = "Sink Below (red)"
+        raise UnknownCardError(msg, [])
+
+    monkeypatch.setattr(repo, "load_latest", unreadable)
+    (row,) = services.list_decks()
+    assert row.pitch_counts == ()

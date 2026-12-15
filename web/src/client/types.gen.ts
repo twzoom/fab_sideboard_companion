@@ -25,6 +25,78 @@ export type AboutOut = {
 };
 
 /**
+ * AliasIn
+ *
+ * Add an alias to a hero.
+ */
+export type AliasIn = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Alias
+     */
+    alias: string;
+};
+
+/**
+ * AliasRowOut
+ *
+ * A hero's aliases; ``in_card_data`` is false for a hero gone from the data.
+ */
+export type AliasRowOut = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Aliases
+     */
+    aliases: Array<string>;
+    /**
+     * Selected
+     */
+    selected: string | null;
+    /**
+     * In Card Data
+     */
+    in_card_data: boolean;
+};
+
+/**
+ * AliasSelectionIn
+ *
+ * Select a hero's alias as its display name; ``alias`` null unselects it.
+ */
+export type AliasSelectionIn = {
+    /**
+     * Hero
+     */
+    hero: string;
+    /**
+     * Alias
+     */
+    alias: string | null;
+};
+
+/**
+ * AliasesOut
+ *
+ * The aliases and the heroes that can still get one.
+ */
+export type AliasesOut = {
+    /**
+     * Rows
+     */
+    rows: Array<AliasRowOut>;
+    /**
+     * Options
+     */
+    options: Array<string>;
+};
+
+/**
  * ApplyIn
  *
  * Apply a previewed suggestion; ``keep`` are the matchups to leave as they are.
@@ -1852,58 +1924,6 @@ export type NewFlagOut = {
      * Message
      */
     message: string;
-};
-
-/**
- * NicknameIn
- *
- * Add or replace a hero's nickname.
- */
-export type NicknameIn = {
-    /**
-     * Hero
-     */
-    hero: string;
-    /**
-     * Nickname
-     */
-    nickname: string;
-};
-
-/**
- * NicknameRowOut
- *
- * One stored nickname; ``in_card_data`` is false for a hero gone from the data.
- */
-export type NicknameRowOut = {
-    /**
-     * Hero
-     */
-    hero: string;
-    /**
-     * Nickname
-     */
-    nickname: string;
-    /**
-     * In Card Data
-     */
-    in_card_data: boolean;
-};
-
-/**
- * NicknamesOut
- *
- * The nicknames and the heroes that can still get one.
- */
-export type NicknamesOut = {
-    /**
-     * Rows
-     */
-    rows: Array<NicknameRowOut>;
-    /**
-     * Options
-     */
-    options: Array<string>;
 };
 
 /**
@@ -6819,7 +6839,7 @@ export type SaveSettingsResponses = {
 
 export type SaveSettingsResponse = SaveSettingsResponses[keyof SaveSettingsResponses];
 
-export type RemoveNicknameData = {
+export type RemoveAliasData = {
     body?: never;
     path?: never;
     query: {
@@ -6827,11 +6847,15 @@ export type RemoveNicknameData = {
          * Hero
          */
         hero: string;
+        /**
+         * Alias
+         */
+        alias: string;
     };
-    url: '/api/nicknames';
+    url: '/api/aliases';
 };
 
-export type RemoveNicknameErrors = {
+export type RemoveAliasErrors = {
     /**
      * Not found
      */
@@ -6850,25 +6874,25 @@ export type RemoveNicknameErrors = {
     503: ErrorOut;
 };
 
-export type RemoveNicknameError = RemoveNicknameErrors[keyof RemoveNicknameErrors];
+export type RemoveAliasError = RemoveAliasErrors[keyof RemoveAliasErrors];
 
-export type RemoveNicknameResponses = {
+export type RemoveAliasResponses = {
     /**
      * Successful Response
      */
-    200: NicknamesOut;
+    200: AliasesOut;
 };
 
-export type RemoveNicknameResponse = RemoveNicknameResponses[keyof RemoveNicknameResponses];
+export type RemoveAliasResponse = RemoveAliasResponses[keyof RemoveAliasResponses];
 
-export type NicknamesData = {
+export type AliasesData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/nicknames';
+    url: '/api/aliases';
 };
 
-export type NicknamesErrors = {
+export type AliasesErrors = {
     /**
      * Not found
      */
@@ -6887,25 +6911,25 @@ export type NicknamesErrors = {
     503: ErrorOut;
 };
 
-export type NicknamesError = NicknamesErrors[keyof NicknamesErrors];
+export type AliasesError = AliasesErrors[keyof AliasesErrors];
 
-export type NicknamesResponses = {
+export type AliasesResponses = {
     /**
      * Successful Response
      */
-    200: NicknamesOut;
+    200: AliasesOut;
 };
 
-export type NicknamesResponse = NicknamesResponses[keyof NicknamesResponses];
+export type AliasesResponse = AliasesResponses[keyof AliasesResponses];
 
-export type SaveNicknameData = {
-    body: NicknameIn;
+export type AddAliasData = {
+    body: AliasIn;
     path?: never;
     query?: never;
-    url: '/api/nicknames';
+    url: '/api/aliases';
 };
 
-export type SaveNicknameErrors = {
+export type AddAliasErrors = {
     /**
      * Not found
      */
@@ -6924,16 +6948,53 @@ export type SaveNicknameErrors = {
     503: ErrorOut;
 };
 
-export type SaveNicknameError = SaveNicknameErrors[keyof SaveNicknameErrors];
+export type AddAliasError = AddAliasErrors[keyof AddAliasErrors];
 
-export type SaveNicknameResponses = {
+export type AddAliasResponses = {
     /**
      * Successful Response
      */
-    200: NicknamesOut;
+    200: AliasesOut;
 };
 
-export type SaveNicknameResponse = SaveNicknameResponses[keyof SaveNicknameResponses];
+export type AddAliasResponse = AddAliasResponses[keyof AddAliasResponses];
+
+export type SelectAliasData = {
+    body: AliasSelectionIn;
+    path?: never;
+    query?: never;
+    url: '/api/aliases/selected';
+};
+
+export type SelectAliasErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type SelectAliasError = SelectAliasErrors[keyof SelectAliasErrors];
+
+export type SelectAliasResponses = {
+    /**
+     * Successful Response
+     */
+    200: AliasesOut;
+};
+
+export type SelectAliasResponse = SelectAliasResponses[keyof SelectAliasResponses];
 
 export type CardDataData = {
     body?: never;

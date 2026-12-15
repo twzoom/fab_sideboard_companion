@@ -1423,3 +1423,86 @@ def test_0021_refuses_a_rule_of_another_version(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="version 1, not 2"):
         command.upgrade(config, "0021")
     db.dispose_engines()
+
+
+def _setting(path: Path, name: str) -> str | None:
+    with closing(sqlite3.connect(path)) as connection:
+        row = connection.execute(
+            "SELECT value FROM appsetting WHERE name = ?", (name,)
+        ).fetchone()
+    return None if row is None else row[0]
+
+
+def test_0023_turns_nicknames_into_selected_aliases(tmp_path: Path) -> None:
+    """0023: each nickname becomes the one selected alias; the downgrade keeps those."""
+    target = tmp_path / "aliases.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0022")
+    nicknames = {"Arakni, Marionette": "Mario", "Kano, Dracai of Aether": "Wiz"}
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO appsetting (name, value) VALUES ('hero_nicknames', ?)",
+            (json.dumps({"nicknames": nicknames}),),
+        )
+        connection.commit()
+    command.upgrade(config, "0023")
+    assert _setting(target, "hero_nicknames") is None
+    assert json.loads(_setting(target, "hero_aliases") or "") == {
+        "aliases": {hero: [nick] for hero, nick in nicknames.items()},
+        "selected": nicknames,
+    }
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "UPDATE appsetting SET value = ? WHERE name = 'hero_aliases'",
+            (
+                json.dumps(
+                    {
+                        "aliases": {"Kano, Dracai of Aether": ["Wiz", "Wizard"]},
+                        "selected": {"Kano, Dracai of Aether": "Wizard"},
+                    }
+                ),
+            ),
+        )
+        connection.commit()
+    command.downgrade(config, "0022")
+    assert _setting(target, "hero_aliases") is None
+    assert json.loads(_setting(target, "hero_nicknames") or "") == {
+        "nicknames": {"Kano, Dracai of Aether": "Wizard"}
+    }
+
+
+def test_0023_leaves_no_setting_and_drops_an_unreadable_one(tmp_path: Path) -> None:
+    """0023: no row stays no row (the defaults apply); junk is dropped."""
+    target = tmp_path / "none.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0022")
+    command.upgrade(config, "0023")
+    assert _count(target, "appsetting") == 0
+    command.downgrade(config, "0022")
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO appsetting (name, value) VALUES ('hero_nicknames', 'junk')"
+        )
+        connection.commit()
+    command.upgrade(config, "0023")
+    assert _count(target, "appsetting") == 0
+
+
+def test_0023_skips_only_the_nicknames_the_new_rules_refuse(tmp_path: Path) -> None:
+    """0023: "Mirror" and a loosely repeated nickname go; the others stay."""
+    target = tmp_path / "skips.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0022")
+    nicknames = {"A": "Mirror", "B": "Jo-Jo", "C": "jo jo", "D": "Fine"}
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO appsetting (name, value) VALUES ('hero_nicknames', ?)",
+            (json.dumps({"nicknames": nicknames}),),
+        )
+        connection.commit()
+    command.upgrade(config, "0023")
+    kept = {"B": "Jo-Jo", "D": "Fine"}
+    assert json.loads(_setting(target, "hero_aliases") or "") == {
+        "aliases": {hero: [nick] for hero, nick in kept.items()},
+        "selected": kept,
+    }

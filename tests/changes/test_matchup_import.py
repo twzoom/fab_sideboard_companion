@@ -30,7 +30,7 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
-from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases
 from fab_sideboard_companion.domain.loadout import NeedsChoice
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rule_pairs import ItemKind, kind_of
@@ -384,8 +384,8 @@ def test_first_and_second_become_variants(session: Session, db: CardDatabase) ->
         assert sum(matchup.is_enabled(r) for r in rules) == 1
 
 
-def test_stored_nicknames_map_names(session: Session, db: CardDatabase) -> None:
-    repo.set_hero_nicknames(session, HeroNicknames({str(BRAVO.name): "Brav"}))
+def test_stored_aliases_map_names(session: Session, db: CardDatabase) -> None:
+    repo.set_hero_aliases(session, HeroAliases.selecting({str(BRAVO.name): "Brav"}))
     deck_id = make_deck(session, db)
     result = run(
         session, db, deck_id, block("Brav: Anthony", *SWAP), block("Brav: Luke", *SWAP)
@@ -572,3 +572,25 @@ def test_sage_deck_import(session: Session, pinned_card_db: CardDatabase) -> Non
     for rule in deck_rules(session, deck_id):
         assert rule.hero in matchups
         assert rule.priority == 0
+
+
+def test_mirror_maps_to_the_decks_own_hero(session: Session, db: CardDatabase) -> None:
+    deck_id = make_deck(session, db)
+    result = run(
+        session, db, deck_id, block("Mirror: Anthony", *SWAP), block("Mirror", *SWAP)
+    )
+    assert result.created == (
+        PlanKey(DORINTHEA, PlanKind.CUSTOM, "Anthony"),
+        PlanKey(DORINTHEA),
+    )
+    assert "mirror" not in repo.get_hero_aliases(session).to_json().casefold()
+
+
+def test_a_non_selected_alias_maps_names(session: Session, db: CardDatabase) -> None:
+    aliases = HeroAliases(
+        {str(BRAVO.name): ("Showman", "Brav")}, {str(BRAVO.name): "Showman"}
+    )
+    repo.set_hero_aliases(session, aliases)
+    deck_id = make_deck(session, db)
+    result = run(session, db, deck_id, block("Brav", *SWAP))
+    assert result.created == (PlanKey(BRAVO),)

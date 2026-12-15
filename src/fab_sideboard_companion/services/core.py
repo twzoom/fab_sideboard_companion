@@ -36,7 +36,7 @@ from fab_sideboard_companion.services.fetch_runner import (
     run_pango_setup as _run_pango_setup,
 )
 from fab_sideboard_companion.services.options import AppOptions
-from fab_sideboard_companion.services.views import card_update_views, nickname_views
+from fab_sideboard_companion.services.views import alias_views, card_update_views
 from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Engine
     from sqlmodel import Session
 
-    from fab_sideboard_companion.domain.hero_names import HeroNicknames
+    from fab_sideboard_companion.domain.hero_names import HeroAliases
     from fab_sideboard_companion.domain.pitch_warning import PitchWarningSettings
     from fab_sideboard_companion.pdf.settings import PdfSettings
 
@@ -383,10 +383,10 @@ def set_pitch_warning(settings: PitchWarningSettings) -> None:
         session.commit()
 
 
-def hero_nicknames() -> HeroNicknames:
-    """Return the app-wide hero nicknames (stored in the database)."""
+def hero_aliases() -> HeroAliases:
+    """Return the app-wide hero aliases (stored in the database)."""
     with _session() as session:
-        return repo.get_hero_nicknames(session)
+        return repo.get_hero_aliases(session)
 
 
 def _hero_names() -> set[str]:
@@ -398,30 +398,43 @@ def _hero_names() -> set[str]:
     }
 
 
-def nicknames_view() -> nickname_views.NicknamesView:
-    """Return the "Hero nicknames" page's rows and hero options."""
-    return nickname_views.nicknames_view(hero_nicknames(), _hero_names())
+def aliases_view() -> alias_views.AliasesView:
+    """Return the "Hero aliases" page's rows and hero options."""
+    return alias_views.aliases_view(hero_aliases(), _hero_names())
 
 
-def set_hero_nickname(hero: str, nickname: str) -> None:
-    """Add or replace a hero's nickname.
+def add_hero_alias(hero: str, alias: str) -> None:
+    """Add an alias to a hero (one it has is left as it is).
 
     Raises:
-        NicknameError: the nickname is refused (``HeroNicknames.with_nickname``).
+        AliasError: the alias is refused (``HeroAliases.with_alias``).
 
     """
     heroes = _hero_names()
     with _session() as session:
-        changed = repo.get_hero_nicknames(session).with_nickname(hero, nickname, heroes)
-        repo.set_hero_nicknames(session, changed)
+        changed = repo.get_hero_aliases(session).with_alias(hero, alias, heroes)
+        repo.set_hero_aliases(session, changed)
         session.commit()
 
 
-def remove_hero_nickname(hero: str) -> None:
-    """Remove a hero's nickname (it may have none)."""
+def remove_hero_alias(hero: str, alias: str) -> None:
+    """Remove a hero's alias (it may not have it); a selected one is unselected."""
     with _session() as session:
-        changed = repo.get_hero_nicknames(session).without(hero)
-        repo.set_hero_nicknames(session, changed)
+        changed = repo.get_hero_aliases(session).without_alias(hero, alias)
+        repo.set_hero_aliases(session, changed)
+        session.commit()
+
+
+def select_hero_alias(hero: str, alias: str | None) -> None:
+    """Select a hero's alias as its display name; ``None`` unselects it.
+
+    Raises:
+        AliasError: the hero does not have the alias.
+
+    """
+    with _session() as session:
+        changed = repo.get_hero_aliases(session).with_selected(hero, alias)
+        repo.set_hero_aliases(session, changed)
         session.commit()
 
 

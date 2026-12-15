@@ -15,7 +15,7 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.flags import Flag
-from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases, HeroNamer
 from fab_sideboard_companion.domain.loadout import (
     DerivedLoadout,
     Loadout,
@@ -293,8 +293,8 @@ def _hero(name: str, release_date: dt.date | None) -> Card:
     )
 
 
-def _namer(heroes: list[Card], nicknames: dict[str, str] | None = None) -> HeroNamer:
-    return HeroNamer(heroes, HeroNicknames(nicknames or {}), TODAY)
+def _namer(heroes: list[Card], aliases: dict[str, str] | None = None) -> HeroNamer:
+    return HeroNamer(heroes, HeroAliases.selecting(aliases or {}), TODAY)
 
 
 def test_split_by_release() -> None:

@@ -7,7 +7,7 @@ hero-specific rules in the caller's transaction (never commits);
 Rules (spec "Matchup import from Fabrary", owner decisions):
 
 * A matchup name maps to a plan when it starts with one legal hero's full
-  name, nickname (the app-wide ones) or short name, else a class or talent,
+  name, alias (the app-wide ones) or short name, else a class or talent,
   and the rest reads as a plan as written (``map_matchup_names``). Names
   reaching one plan: the first in PDF order takes it. Every other name (an
   unclear one, several heroes, a later name reaching a taken plan) becomes a
@@ -175,7 +175,8 @@ def _plans(
     mapping = map_matchup_names(
         [matchups[i].name for i in open_indexes],
         database.heroes(deck.format),
-        nicknames=repo.get_hero_nicknames(session),
+        aliases=repo.get_hero_aliases(session),
+        mirror=deck.hero_key,
     )
     reached = {open_indexes[j]: plan for j, plan in (*mapping.mapped, *mapping.shared)}
     found: dict[int, PlanKey] = {}

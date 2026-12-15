@@ -9,9 +9,9 @@ It runs the real pipeline: the redacted exports of Deck 1 in
 ``tests/fixtures/fabrary/`` (card list txt, then decklist registration pdf for
 the sideboard) go into a fresh database in a temporary folder, deleted at the
 end (never the user's database). The matchups, notes, rules, statistic list and
-one hero nickname (``SAMPLE_NICKNAME``) are made up.
+one hero alias (``SAMPLE_ALIAS``) are made up.
 
-Heroes are labeled as in the app's export: the prefilled nicknames and the made-up
+Heroes are labeled as in the app's export: the prefilled aliases and the made-up
 one, else the short name, else (an ambiguous short name) the full name.
 """
 
@@ -42,7 +42,7 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
-    DEFAULT_HERO_NICKNAMES,
+    DEFAULT_HERO_ALIASES,
     HeroNamer,
 )
 from fab_sideboard_companion.domain.loadout import NeedsChoice
@@ -127,8 +127,8 @@ STAT_TAGS = (
 )
 """The sample deck's statistics: a loadout total, a keyword, its ways, a role tag."""
 
-SAMPLE_NICKNAME = "Big Stage"
-"""A made-up nickname for one sample opponent without a prefilled one."""
+SAMPLE_ALIAS = "Big Stage"
+"""A made-up alias for one sample opponent without a prefilled one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -377,27 +377,29 @@ def add_stat_tags(session: Session, cards: CardDatabase, deck_id: int) -> None:
     session.commit()
 
 
-def nickname_hero(cards: CardDatabase) -> str:
-    """Return the sample opponent that gets ``SAMPLE_NICKNAME``.
+def alias_hero(cards: CardDatabase) -> str:
+    """Return the sample opponent that gets ``SAMPLE_ALIAS``.
 
-    The first one without a prefilled nickname, so the card data's bans and
+    The first one without a prefilled alias, so the card data's bans and
     Living Legend moves only change who it is.
     """
     opponents = cards.heroes(Format.CC)[: len(PLANS)]
     return next(
         hero.key.name
         for hero in opponents
-        if DEFAULT_HERO_NICKNAMES.nickname(hero.key.name) is None
+        if DEFAULT_HERO_ALIASES.selected_alias(hero.key.name) is None
     )
 
 
-def add_nickname(session: Session, cards: CardDatabase) -> None:
-    """Add ``SAMPLE_NICKNAME`` to the prefilled nicknames; commit."""
+def add_alias(session: Session, cards: CardDatabase) -> None:
+    """Add ``SAMPLE_ALIAS`` (selected) to the prefilled aliases; commit."""
     heroes = {card.key.name for card in cards if card.is_hero}
-    nicknames = repo.get_hero_nicknames(session)
-    repo.set_hero_nicknames(
+    aliases = repo.get_hero_aliases(session)
+    repo.set_hero_aliases(
         session,
-        nicknames.with_nickname(nickname_hero(cards), SAMPLE_NICKNAME, heroes),
+        aliases.with_alias(alias_hero(cards), SAMPLE_ALIAS, heroes).with_selected(
+            alias_hero(cards), SAMPLE_ALIAS
+        ),
     )
     session.commit()
 
@@ -412,11 +414,11 @@ def sample_sheets(
         add_matchups(session, cards, deck_id)
         add_stat_tags(session, cards, deck_id)
         acknowledge_warnings(session, cards, deck_id, today)
-        add_nickname(session, cards)
+        add_alias(session, cards)
         deck = repo.get_deck(session, deck_id)
         decklist = repo.latest_version(session, deck, cards)
         namer = HeroNamer(
-            cards.heroes(deck.format), repo.get_hero_nicknames(session), today
+            cards.heroes(deck.format), repo.get_hero_aliases(session), today
         )
         sheets = build_sheets(
             resolve_all(session, deck_id, cards, today=today),

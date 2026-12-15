@@ -67,7 +67,7 @@ def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports
         if message is not None:
             raise ImportFailedError(message)
         inputs.append(dropped.data)
-    return parse_export_inputs(_cards(), *inputs, nicknames=core.hero_nicknames())
+    return parse_export_inputs(_cards(), *inputs, aliases=core.hero_aliases())
 
 
 def parse_items(items: Sequence[ImportItem]) -> ParsedExports:
@@ -86,7 +86,7 @@ def parse_items(items: Sequence[ImportItem]) -> ParsedExports:
         _cards(),
         *(item.data for item in items),
         pdf_file_name=pdf_file_name,
-        nicknames=core.hero_nicknames(),
+        aliases=core.hero_aliases(),
     )
 
 

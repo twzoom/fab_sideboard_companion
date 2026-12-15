@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
-from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases, HeroNamer
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule, Side
 from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
@@ -50,7 +50,7 @@ def test_reason_texts() -> None:
 
 
 def test_matchups_sorted_by_label_with_the_first_reason_prefilled() -> None:
-    namer = HeroNamer([], HeroNicknames({}), dt.date(2026, 12, 3))
+    namer = HeroNamer([], HeroAliases({}), dt.date(2026, 12, 3))
     first = deck_swap(ins={NEW: 2})
     second = deck_swap(ins={NEW: 1})
     matches = [

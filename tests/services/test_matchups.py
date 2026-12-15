@@ -17,7 +17,7 @@ from fab_sideboard_companion.domain.enums import (
     Pitch,
     TurnOrder,
 )
-from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.services.matchups import (
@@ -399,7 +399,7 @@ def test_matchups_tab_shows_labels(
     monkeypatch.setattr(services.core, "library", lambda: library)
     deck_id = _clean_deck_in(library)
     with get_session(engine) as session:
-        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
+        repo.set_hero_aliases(session, HeroAliases.selecting({BRAVO_NAME: "Showman"}))
         session.commit()
 
     before = _tab(deck_id)
@@ -424,14 +424,14 @@ def test_matchup_page_title_uses_label(
 ) -> None:
     create_matchup(clean_deck, BRAVO_NAME)
     with get_session(clean_library.engine) as session:
-        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: "Showman"}))
+        repo.set_hero_aliases(session, HeroAliases.selecting({BRAVO_NAME: "Showman"}))
         session.commit()
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert page is not None
     assert (page.title, page.plan.hero.name) == ("Gravy vs. Showman", BRAVO_NAME)
     assert (page.label, page.full_name) == ("Showman", BRAVO_NAME)
     with get_session(clean_library.engine) as session:
-        repo.set_hero_nicknames(session, HeroNicknames({BRAVO_NAME: BRAVO_NAME}))
+        repo.set_hero_aliases(session, HeroAliases.selecting({BRAVO_NAME: BRAVO_NAME}))
         session.commit()
     same = services.matchup_page(clean_deck, pk(BRAVO_NAME))
     assert same is not None

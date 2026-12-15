@@ -16,8 +16,8 @@ import {
   settingsQueryKey,
 } from "../client/@tanstack/react-query.gen";
 import type { ColorWarningModel, SettingsModel } from "../client/types.gen";
+import { AliasesBlock } from "./AliasesBlock";
 import { CardDataBlock } from "./CardDataBlock";
-import { NicknamesBlock } from "./NicknamesBlock";
 import type { CardUpdate } from "./useCardUpdate";
 
 type Color = "red" | "yellow" | "blue";
@@ -33,7 +33,7 @@ interface Props {
   update: CardUpdate;
 }
 
-/** The app-wide settings, card data and hero nicknames; every change saves at once. */
+/** The app-wide settings, card data and hero aliases; every change saves at once. */
 export function SettingsPanel({ opened, onClose, update }: Props) {
   return (
     <Drawer
@@ -46,7 +46,7 @@ export function SettingsPanel({ opened, onClose, update }: Props) {
     >
       <Settings />
       <CardDataBlock update={update} onNavigate={onClose} />
-      <NicknamesBlock />
+      <AliasesBlock />
     </Drawer>
   );
 }

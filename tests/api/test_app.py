@@ -28,11 +28,12 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/settings": {"get": "settings", "put": "save_settings"},
         "/api/heroes/art": {"get": "hero_art"},
         "/api/heroes/art/{hero}": {"get": "hero_art_image"},
-        "/api/nicknames": {
-            "get": "nicknames",
-            "put": "save_nickname",
-            "delete": "remove_nickname",
+        "/api/aliases": {
+            "get": "aliases",
+            "post": "add_alias",
+            "delete": "remove_alias",
         },
+        "/api/aliases/selected": {"put": "select_alias"},
         "/api/card-data": {"get": "card_data"},
         "/api/card-data/update": {"post": "update_card_data"},
         "/api/card-data/progress": {"get": "card_data_progress"},

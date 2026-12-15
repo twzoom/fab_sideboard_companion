@@ -96,7 +96,7 @@ command = ["npm", "--prefix", "web", "run", "check"]
     "tests/services/views/test_export_views.py",
     "tests/services/views/test_matchup_views.py",
     "tests/services/views/test_new_card_views.py",
-    "tests/services/views/test_nickname_views.py",
+    "tests/services/views/test_alias_views.py",
     "tests/services/views/test_rule_views.py",
     "tests/services/views/test_suggestion_views.py",
     "tests/services/views/test_tag_views.py",

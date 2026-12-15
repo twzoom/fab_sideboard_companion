@@ -15,8 +15,8 @@ from fab_sideboard_companion.domain.enums import (
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
-    DEFAULT_HERO_NICKNAMES,
-    HeroNicknames,
+    DEFAULT_HERO_ALIASES,
+    HeroAliases,
 )
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.domain.matchup import (
@@ -45,6 +45,7 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     PlanGuess,
     draft_matchup,
     map_matchup_names,
+    read_plan,
     rule_name,
     suggest_plan,
     suggest_target,
@@ -77,7 +78,7 @@ HERO_NAMES = (
 HEROES = tuple(make_card(name, Pitch.WHITE) for name in HERO_NAMES)
 
 
-NO_NICKNAMES = HeroNicknames({})
+NO_ALIASES = HeroAliases({})
 
 
 def key(name: str) -> CardKey:
@@ -91,18 +92,18 @@ def plain(name: str) -> PlanKey:
 def map_names(
     names: Sequence[str],
     heroes: Sequence[Card],
-    nicknames: HeroNicknames = NO_NICKNAMES,
+    aliases: HeroAliases = NO_ALIASES,
 ) -> HeroMapping:
-    return map_matchup_names(names, heroes, nicknames=nicknames)
+    return map_matchup_names(names, heroes, aliases=aliases)
 
 
 def suggest(
     name: str,
     heroes: Sequence[Card],
     every: Sequence[Card] = (),
-    nicknames: HeroNicknames = NO_NICKNAMES,
+    aliases: HeroAliases = NO_ALIASES,
 ) -> PlanGuess:
-    return suggest_plan(name, heroes, every, nicknames=nicknames)
+    return suggest_plan(name, heroes, every, aliases=aliases)
 
 
 def test_full_name_maps() -> None:
@@ -180,19 +181,19 @@ def test_two_names_one_hero_both_asked(names: list[str]) -> None:
 MARIONETTE = key("Arakni, Marionette")
 
 
-def test_map_names_by_nickname() -> None:
-    nicknames = DEFAULT_HERO_NICKNAMES
-    mapping = map_names(["Mario: Anthony"], HEROES, nicknames)
+def test_map_names_by_alias() -> None:
+    aliases = DEFAULT_HERO_ALIASES
+    mapping = map_names(["Mario: Anthony"], HEROES, aliases)
     assert mapping.mapped == ((0, PlanKey(MARIONETTE, PlanKind.CUSTOM, "Anthony")),)
     assert map_names(["Mario: Anthony"], HEROES) == HeroMapping(unmapped=(0,))
 
 
 def test_map_names_by_plan_slot() -> None:
     names = ["Mario: Anthony", "Mario: John Z", "Mario: Luke"]
-    mapping = map_names(names, HEROES, DEFAULT_HERO_NICKNAMES)
+    mapping = map_names(names, HEROES, DEFAULT_HERO_ALIASES)
     assert [plan.name for _, plan in mapping.mapped] == ["Anthony", "John Z", "Luke"]
     assert mapping.unmapped == ()
-    twice = map_names(["Mario", "Mario matchup"], HEROES, DEFAULT_HERO_NICKNAMES)
+    twice = map_names(["Mario", "Mario matchup"], HEROES, DEFAULT_HERO_ALIASES)
     plan = PlanKey(MARIONETTE)
     assert twice == HeroMapping(unmapped=(0, 1), shared=((0, plan), (1, plan)))
 
@@ -827,21 +828,21 @@ def test_suggest_plan_shared_short_name() -> None:
     assert suggest("Arakni first", HEROES).kind is PlanKind.FIRST
 
 
-def test_suggest_plan_by_nickname() -> None:
-    nicknames = DEFAULT_HERO_NICKNAMES
-    guess = suggest("Mario: Anthony", HEROES, nicknames=nicknames)
+def test_suggest_plan_by_alias() -> None:
+    aliases = DEFAULT_HERO_ALIASES
+    guess = suggest("Mario: Anthony", HEROES, aliases=aliases)
     assert guess.heroes == (key("Arakni, Marionette"),)
     assert (guess.kind, guess.name, guess.exact) == (PlanKind.CUSTOM, "Anthony", True)
     assert suggest("Mario: Anthony", HEROES).heroes == ()
 
 
-def test_a_full_name_beats_a_nickname_beats_a_short_name() -> None:
+def test_a_full_name_beats_a_alias_beats_a_short_name() -> None:
     heroes = (*HEROES, make_card("Mario", Pitch.WHITE))
-    nicknames = HeroNicknames({"Arakni, Huntsman": "Betsy"})
-    assert suggest("Mario", heroes, nicknames=DEFAULT_HERO_NICKNAMES).heroes == (
+    aliases = HeroAliases.selecting({"Arakni, Huntsman": "Betsy"})
+    assert suggest("Mario", heroes, aliases=DEFAULT_HERO_ALIASES).heroes == (
         key("Mario"),
     )
-    assert suggest("Betsy", HEROES, nicknames=nicknames).heroes == (
+    assert suggest("Betsy", HEROES, aliases=aliases).heroes == (
         key("Arakni, Huntsman"),
     )
 
@@ -996,3 +997,43 @@ def test_a_shared_name_listed_twice_is_named_once() -> None:
     assert [(item.text, item.problem) for item in guess.listed] == [
         ("arakni", ListProblem.SHARED)
     ]
+
+
+def test_every_alias_maps_not_only_the_selected_one() -> None:
+    aliases = HeroAliases(
+        {"Arakni, Marionette": ("Mario", "Marionette")}, {"Arakni, Marionette": "Mario"}
+    )
+    for name in ("Mario", "marionette"):
+        assert suggest(name, HEROES, aliases=aliases).heroes == (MARIONETTE,)
+
+
+def test_an_alias_reaching_several_heroes_gives_no_hero() -> None:
+    # The two spellings of one card are two cards sharing their hero's alias.
+    spelled = (
+        make_card("Arakni, 5L!p3d 7hRu 7h3 cR4X", Pitch.WHITE),
+        make_card("Arakni, 5L!p3d 7hRu 73h cR4X", Pitch.WHITE),
+    )
+    guess = suggest("Slippy", spelled, aliases=DEFAULT_HERO_ALIASES)
+    assert guess.heroes == ()
+    assert [item.problem for item in guess.listed] == [ListProblem.SHARED]
+
+
+def test_mirror_is_the_given_hero() -> None:
+    dori = key("Dorinthea Ironsong")
+    guess = suggest_plan("Mirror: Anthony", HEROES, aliases=NO_ALIASES, mirror=dori)
+    assert guess.heroes == (dori,)
+    assert (guess.kind, guess.name) == (PlanKind.CUSTOM, "Anthony")
+    assert suggest_plan("mirror", HEROES, aliases=NO_ALIASES, mirror=dori).heroes == (
+        dori,
+    )
+    assert read_plan("Mirror", HEROES, aliases=NO_ALIASES, mirror=dori) == plain(
+        "Dorinthea Ironsong"
+    )
+
+
+def test_mirror_needs_a_hero_of_the_list() -> None:
+    outside = key("Not In This List")
+    assert suggest_plan("Mirror", HEROES, aliases=NO_ALIASES).heroes == ()
+    assert (
+        suggest_plan("Mirror", HEROES, aliases=NO_ALIASES, mirror=outside).heroes == ()
+    )

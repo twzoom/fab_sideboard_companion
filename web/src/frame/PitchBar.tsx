@@ -3,7 +3,7 @@ import classes from "./Frame.module.css";
 
 /** By pitch: 0 is a pitchless card. */
 export const PITCH_COLORS = [
-  { name: "pitchless", color: "#b8bdc7" },
+  { name: "pitchless", color: "var(--app-pitchless)" },
   { name: "red", color: "#e0343c" },
   { name: "yellow", color: "#f3dd2f" },
   { name: "blue", color: "#2f9fe0" },

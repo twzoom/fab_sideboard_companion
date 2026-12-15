@@ -115,3 +115,16 @@ describe("the decks page's banner art follows the color scheme", () => {
     );
   });
 });
+
+describe("the banner's text stays out of the faded scene layer in both color schemes", () => {
+  test.each(["dark", "light"])("%s", async (scheme) => {
+    localStorage.setItem("mantine-color-scheme-value", scheme);
+    openApp("/decks");
+    await screen.findByRole("heading", { name: "Decks" });
+    expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", scheme);
+    const heading = screen.getAllByRole("heading", { level: 1 })[0] as HTMLElement;
+    expect(heading.closest("header")?.querySelector("[data-banner-scene]")?.contains(heading)).toBe(
+      false,
+    );
+  });
+});

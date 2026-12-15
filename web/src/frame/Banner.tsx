@@ -51,7 +51,7 @@ interface Props {
  * list's own (`scene`). One component, so a change to the look shows in all of them.
  */
 export function Banner({ title, subtitle, hero, scene, footer, children }: Props) {
-  const scheme = useComputedColorScheme("dark");
+  const scheme = useComputedColorScheme("dark", { getInitialValueInEffect: false });
   const art = useHeroArt(hero);
   const header = (
     <header

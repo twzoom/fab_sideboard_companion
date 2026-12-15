@@ -10,7 +10,7 @@ from fab_sideboard_companion.changes.loadout_pick import pick_default
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
-from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.importers.fabrary.deck import (
     MAX_ROTATED_HEROES,
@@ -343,11 +343,11 @@ def inferred(
     names: list[str],
     *,
     fmt: Format | None = None,
-    nicknames: HeroNicknames | None = None,
+    aliases: HeroAliases | None = None,
 ) -> tuple[Format | None, tuple[Format, ...]]:
     """Return the format and options of a PDF-only import with matchups of ``names``."""
     pdf = pdf_export(*(matchup(name, 40) for name in names))
-    deck = deck_from_exports(database, pdf=pdf, fmt=fmt, nicknames=nicknames)
+    deck = deck_from_exports(database, pdf=pdf, fmt=fmt, aliases=aliases)
     return deck.format, deck.format_options
 
 
@@ -392,12 +392,12 @@ def test_pdf_only_format_hero_list_counts_each_hero(card_db: CardDatabase) -> No
     assert inferred(with_rotated(card_db), names) == (Format.LL, ())
 
 
-def test_pdf_only_format_reads_nicknames(card_db: CardDatabase) -> None:
+def test_pdf_only_format_reads_aliases(card_db: CardDatabase) -> None:
     database = with_rotated(card_db)
     names = ["Zed", *ROTATED[1:4]]
-    nicknames = HeroNicknames({"Zeta Rot": "Zed"})
+    aliases = HeroAliases.selecting({"Zeta Rot": "Zed"})
     assert inferred(database, names) == (Format.CC, ())
-    assert inferred(database, names, nicknames=nicknames) == (Format.LL, ())
+    assert inferred(database, names, aliases=aliases) == (Format.LL, ())
 
 
 def test_pdf_only_format_without_matchups_stays_open(card_db: CardDatabase) -> None:

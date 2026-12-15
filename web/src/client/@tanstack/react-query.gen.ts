@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { about, acknowledgeFlag, acknowledgePair, addGroup, addPdfStat, applyReview, applySuggestion, archiveHeroes, cancelEdit, cancelUpdate, cardData, cardDataProgress, checkImport, chooseReviewAll, chooseReviewCore, chooseReviewFix, chooseReviewMatchup, confirmUpdate, createMatchups, createTarget, createVariant, deck, deckEdit, deckPdf, deckReview, decks, deckTags, deleteDeck, deleteDialog, deleteMatchup, deleteSharedRule, discardReview, dismissCardUpdate, dismissNewCard, dismissNewCardForMatchup, editSharedRule, heroArt, heroArtImage, icons, importDeck, installPdfSupport, leaveEmpty, matchup, matchupGrid, matchupNewCards, matchups, moveCopy, movePdfStat, moveRankedCard, moveSharedRule, newCards, nicknames, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, previewSuggestion, printView, removeNickname, removePdfStat, renameDeck, renameGroup, renameVariant, resetPdfSettings, resetRow, saveEdit, saveNickname, savePdfSettings, saveSettings, setCardCore, setCardTags, setGroupHeroes, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSharedRuleOn, setSplitMode, settings, setTurnOrder, setUpdateSplit, sharedRuleReach, sharedRules, shareSwap, stageUpdate, status, takeQuietUpdate, targetOptions, toggleItem, updateCardData, variantOptions, withdrawFlag, withdrawPair } from '../sdk.gen';
-import type { AboutData, AboutResponse, AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddGroupData, AddGroupError, AddGroupResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, ApplyReviewData, ApplyReviewError, ApplyReviewResponse, ApplySuggestionData, ApplySuggestionError, ApplySuggestionResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CancelUpdateData, CancelUpdateError, CancelUpdateResponse, CardDataData, CardDataProgressData, CardDataProgressResponse, CardDataResponse, CheckImportData, CheckImportError, CheckImportResponse, ChooseReviewAllData, ChooseReviewAllError, ChooseReviewAllResponse, ChooseReviewCoreData, ChooseReviewCoreError, ChooseReviewCoreResponse, ChooseReviewFixData, ChooseReviewFixError, ChooseReviewFixResponse, ChooseReviewMatchupData, ChooseReviewMatchupError, ChooseReviewMatchupResponse, ConfirmUpdateData, ConfirmUpdateError, ConfirmUpdateResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, CreateTargetData, CreateTargetError, CreateTargetResponse, CreateVariantData, CreateVariantError, CreateVariantResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DeckReviewData, DeckReviewError, DeckReviewResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, DeleteDialogData, DeleteDialogError, DeleteDialogResponse, DeleteMatchupData, DeleteMatchupError, DeleteMatchupResponse, DeleteSharedRuleData, DeleteSharedRuleError, DeleteSharedRuleResponse, DiscardReviewData, DiscardReviewError, DiscardReviewResponse, DismissCardUpdateData, DismissCardUpdateResponse, DismissNewCardData, DismissNewCardError, DismissNewCardForMatchupData, DismissNewCardForMatchupError, DismissNewCardForMatchupResponse, DismissNewCardResponse, EditSharedRuleData, EditSharedRuleError, EditSharedRuleResponse, HeroArtData, HeroArtError, HeroArtImageData, HeroArtImageError, HeroArtResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, InstallPdfSupportData, InstallPdfSupportResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupNewCardsData, MatchupNewCardsError, MatchupNewCardsResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, MoveSharedRuleData, MoveSharedRuleError, MoveSharedRuleResponse, NewCardsData, NewCardsError, NewCardsResponse, NicknamesData, NicknamesError, NicknamesResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PreviewSuggestionData, PreviewSuggestionError, PreviewSuggestionResponse, PrintViewData, PrintViewError, PrintViewResponse, RemoveNicknameData, RemoveNicknameError, RemoveNicknameResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, RenameGroupData, RenameGroupError, RenameGroupResponse, RenameVariantData, RenameVariantError, RenameVariantResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SaveNicknameData, SaveNicknameError, SaveNicknameResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SaveSettingsData, SaveSettingsError, SaveSettingsResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetGroupHeroesData, SetGroupHeroesError, SetGroupHeroesResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSharedRuleOnData, SetSharedRuleOnError, SetSharedRuleOnResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SettingsData, SettingsError, SettingsResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, SetUpdateSplitData, SetUpdateSplitError, SetUpdateSplitResponse, SharedRuleReachData, SharedRuleReachError, SharedRuleReachResponse, SharedRulesData, SharedRulesError, SharedRulesResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StageUpdateData, StageUpdateError, StageUpdateResponse, StatusData, StatusResponse, TakeQuietUpdateData, TakeQuietUpdateResponse, TargetOptionsData, TargetOptionsError, TargetOptionsResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, UpdateCardDataData, UpdateCardDataResponse, VariantOptionsData, VariantOptionsError, VariantOptionsResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
+import { about, acknowledgeFlag, acknowledgePair, addAlias, addGroup, addPdfStat, aliases, applyReview, applySuggestion, archiveHeroes, cancelEdit, cancelUpdate, cardData, cardDataProgress, checkImport, chooseReviewAll, chooseReviewCore, chooseReviewFix, chooseReviewMatchup, confirmUpdate, createMatchups, createTarget, createVariant, deck, deckEdit, deckPdf, deckReview, decks, deckTags, deleteDeck, deleteDialog, deleteMatchup, deleteSharedRule, discardReview, dismissCardUpdate, dismissNewCard, dismissNewCardForMatchup, editSharedRule, heroArt, heroArtImage, icons, importDeck, installPdfSupport, leaveEmpty, matchup, matchupGrid, matchupNewCards, matchups, moveCopy, movePdfStat, moveRankedCard, moveSharedRule, newCards, type Options, pdfPreview, pdfSettings, pdfStats, pickHero, previewSuggestion, printView, removeAlias, removePdfStat, renameDeck, renameGroup, renameVariant, resetPdfSettings, resetRow, saveEdit, savePdfSettings, saveSettings, selectAlias, setCardCore, setCardTags, setGroupHeroes, setPlanCopies, setPlanEquipment, setPlanNote, setPlanTurnOrder, setSharedRuleOn, setSplitMode, settings, setTurnOrder, setUpdateSplit, sharedRuleReach, sharedRules, shareSwap, stageUpdate, status, takeQuietUpdate, targetOptions, toggleItem, updateCardData, variantOptions, withdrawFlag, withdrawPair } from '../sdk.gen';
+import type { AboutData, AboutResponse, AcknowledgeFlagData, AcknowledgeFlagError, AcknowledgeFlagResponse, AcknowledgePairData, AcknowledgePairError, AcknowledgePairResponse, AddAliasData, AddAliasError, AddAliasResponse, AddGroupData, AddGroupError, AddGroupResponse, AddPdfStatData, AddPdfStatError, AddPdfStatResponse, AliasesData, AliasesError, AliasesResponse, ApplyReviewData, ApplyReviewError, ApplyReviewResponse, ApplySuggestionData, ApplySuggestionError, ApplySuggestionResponse, ArchiveHeroesData, ArchiveHeroesError, ArchiveHeroesResponse, CancelEditData, CancelEditError, CancelEditResponse, CancelUpdateData, CancelUpdateError, CancelUpdateResponse, CardDataData, CardDataProgressData, CardDataProgressResponse, CardDataResponse, CheckImportData, CheckImportError, CheckImportResponse, ChooseReviewAllData, ChooseReviewAllError, ChooseReviewAllResponse, ChooseReviewCoreData, ChooseReviewCoreError, ChooseReviewCoreResponse, ChooseReviewFixData, ChooseReviewFixError, ChooseReviewFixResponse, ChooseReviewMatchupData, ChooseReviewMatchupError, ChooseReviewMatchupResponse, ConfirmUpdateData, ConfirmUpdateError, ConfirmUpdateResponse, CreateMatchupsData, CreateMatchupsError, CreateMatchupsResponse, CreateTargetData, CreateTargetError, CreateTargetResponse, CreateVariantData, CreateVariantError, CreateVariantResponse, DeckData, DeckEditData, DeckEditError, DeckEditResponse, DeckError, DeckPdfData, DeckPdfError, DeckPdfResponse, DeckResponse, DeckReviewData, DeckReviewError, DeckReviewResponse, DecksData, DecksError, DecksResponse, DeckTagsData, DeckTagsError, DeckTagsResponse, DeleteDeckData, DeleteDeckError, DeleteDeckResponse, DeleteDialogData, DeleteDialogError, DeleteDialogResponse, DeleteMatchupData, DeleteMatchupError, DeleteMatchupResponse, DeleteSharedRuleData, DeleteSharedRuleError, DeleteSharedRuleResponse, DiscardReviewData, DiscardReviewError, DiscardReviewResponse, DismissCardUpdateData, DismissCardUpdateResponse, DismissNewCardData, DismissNewCardError, DismissNewCardForMatchupData, DismissNewCardForMatchupError, DismissNewCardForMatchupResponse, DismissNewCardResponse, EditSharedRuleData, EditSharedRuleError, EditSharedRuleResponse, HeroArtData, HeroArtError, HeroArtImageData, HeroArtImageError, HeroArtResponse, IconsData, IconsResponse, ImportDeckData, ImportDeckError, ImportDeckResponse, InstallPdfSupportData, InstallPdfSupportResponse, LeaveEmptyData, LeaveEmptyError, LeaveEmptyResponse, MatchupData, MatchupError, MatchupGridData, MatchupGridError, MatchupGridResponse, MatchupNewCardsData, MatchupNewCardsError, MatchupNewCardsResponse, MatchupResponse, MatchupsData, MatchupsError, MatchupsResponse, MoveCopyData, MoveCopyError, MoveCopyResponse, MovePdfStatData, MovePdfStatError, MovePdfStatResponse, MoveRankedCardData, MoveRankedCardError, MoveRankedCardResponse, MoveSharedRuleData, MoveSharedRuleError, MoveSharedRuleResponse, NewCardsData, NewCardsError, NewCardsResponse, PdfPreviewData, PdfPreviewError, PdfPreviewResponse, PdfSettingsData, PdfSettingsError, PdfSettingsResponse, PdfStatsData, PdfStatsError, PdfStatsResponse, PickHeroData, PickHeroError, PickHeroResponse, PreviewSuggestionData, PreviewSuggestionError, PreviewSuggestionResponse, PrintViewData, PrintViewError, PrintViewResponse, RemoveAliasData, RemoveAliasError, RemoveAliasResponse, RemovePdfStatData, RemovePdfStatError, RemovePdfStatResponse, RenameDeckData, RenameDeckError, RenameDeckResponse, RenameGroupData, RenameGroupError, RenameGroupResponse, RenameVariantData, RenameVariantError, RenameVariantResponse, ResetPdfSettingsData, ResetPdfSettingsError, ResetPdfSettingsResponse, ResetRowData, ResetRowError, ResetRowResponse, SaveEditData, SaveEditError, SaveEditResponse, SavePdfSettingsData, SavePdfSettingsError, SavePdfSettingsResponse, SaveSettingsData, SaveSettingsError, SaveSettingsResponse, SelectAliasData, SelectAliasError, SelectAliasResponse, SetCardCoreData, SetCardCoreError, SetCardCoreResponse, SetCardTagsData, SetCardTagsError, SetCardTagsResponse, SetGroupHeroesData, SetGroupHeroesError, SetGroupHeroesResponse, SetPlanCopiesData, SetPlanCopiesError, SetPlanCopiesResponse, SetPlanEquipmentData, SetPlanEquipmentError, SetPlanEquipmentResponse, SetPlanNoteData, SetPlanNoteError, SetPlanNoteResponse, SetPlanTurnOrderData, SetPlanTurnOrderError, SetPlanTurnOrderResponse, SetSharedRuleOnData, SetSharedRuleOnError, SetSharedRuleOnResponse, SetSplitModeData, SetSplitModeError, SetSplitModeResponse, SettingsData, SettingsError, SettingsResponse, SetTurnOrderData, SetTurnOrderError, SetTurnOrderResponse, SetUpdateSplitData, SetUpdateSplitError, SetUpdateSplitResponse, SharedRuleReachData, SharedRuleReachError, SharedRuleReachResponse, SharedRulesData, SharedRulesError, SharedRulesResponse, ShareSwapData, ShareSwapError, ShareSwapResponse, StageUpdateData, StageUpdateError, StageUpdateResponse, StatusData, StatusResponse, TakeQuietUpdateData, TakeQuietUpdateResponse, TargetOptionsData, TargetOptionsError, TargetOptionsResponse, ToggleItemData, ToggleItemError, ToggleItemResponse, UpdateCardDataData, UpdateCardDataResponse, VariantOptionsData, VariantOptionsError, VariantOptionsResponse, WithdrawFlagData, WithdrawFlagError, WithdrawFlagResponse, WithdrawPairData, WithdrawPairError, WithdrawPairResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -1640,14 +1640,14 @@ export const saveSettingsMutation = (options?: Partial<Options<SaveSettingsData>
 };
 
 /**
- * Remove Nickname
+ * Remove Alias
  *
- * Remove a hero's nickname (the name is in the query: names have commas).
+ * Remove a hero's alias (names are in the query: they have commas).
  */
-export const removeNicknameMutation = (options?: Partial<Options<RemoveNicknameData>>): UseMutationOptions<RemoveNicknameResponse, RemoveNicknameError, Options<RemoveNicknameData>> => {
-    const mutationOptions: UseMutationOptions<RemoveNicknameResponse, RemoveNicknameError, Options<RemoveNicknameData>> = {
+export const removeAliasMutation = (options?: Partial<Options<RemoveAliasData>>): UseMutationOptions<RemoveAliasResponse, RemoveAliasError, Options<RemoveAliasData>> => {
+    const mutationOptions: UseMutationOptions<RemoveAliasResponse, RemoveAliasError, Options<RemoveAliasData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await removeNickname({
+            const { data } = await removeAlias({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1658,16 +1658,16 @@ export const removeNicknameMutation = (options?: Partial<Options<RemoveNicknameD
     return mutationOptions;
 };
 
-export const nicknamesQueryKey = (options?: Options<NicknamesData>) => createQueryKey('nicknames', options);
+export const aliasesQueryKey = (options?: Options<AliasesData>) => createQueryKey('aliases', options);
 
 /**
- * Nicknames
+ * Aliases
  *
- * Return the hero nicknames and the heroes that can still get one.
+ * Return the heroes with aliases and the heroes that can get one.
  */
-export const nicknamesOptions = (options?: Options<NicknamesData>) => queryOptions<NicknamesResponse, NicknamesError, NicknamesResponse, ReturnType<typeof nicknamesQueryKey>>({
+export const aliasesOptions = (options?: Options<AliasesData>) => queryOptions<AliasesResponse, AliasesError, AliasesResponse, ReturnType<typeof aliasesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await nicknames({
+        const { data } = await aliases({
             ...options,
             ...queryKey[0],
             signal,
@@ -1675,18 +1675,37 @@ export const nicknamesOptions = (options?: Options<NicknamesData>) => queryOptio
         });
         return data;
     },
-    queryKey: nicknamesQueryKey(options)
+    queryKey: aliasesQueryKey(options)
 });
 
 /**
- * Save Nickname
+ * Add Alias
  *
- * Add or replace a hero's nickname; a refused one is a 422.
+ * Add an alias to a hero (one it has is kept); a refused one is a 422.
  */
-export const saveNicknameMutation = (options?: Partial<Options<SaveNicknameData>>): UseMutationOptions<SaveNicknameResponse, SaveNicknameError, Options<SaveNicknameData>> => {
-    const mutationOptions: UseMutationOptions<SaveNicknameResponse, SaveNicknameError, Options<SaveNicknameData>> = {
+export const addAliasMutation = (options?: Partial<Options<AddAliasData>>): UseMutationOptions<AddAliasResponse, AddAliasError, Options<AddAliasData>> => {
+    const mutationOptions: UseMutationOptions<AddAliasResponse, AddAliasError, Options<AddAliasData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await saveNickname({
+            const { data } = await addAlias({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Select Alias
+ *
+ * Select a hero's alias as its display name, ``null`` unselects it (422 if unknown).
+ */
+export const selectAliasMutation = (options?: Partial<Options<SelectAliasData>>): UseMutationOptions<SelectAliasResponse, SelectAliasError, Options<SelectAliasData>> => {
+    const mutationOptions: UseMutationOptions<SelectAliasResponse, SelectAliasError, Options<SelectAliasData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await selectAlias({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

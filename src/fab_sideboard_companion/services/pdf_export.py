@@ -58,8 +58,8 @@ class _Printed(NamedTuple):
 
 
 def _hero_namer(session: Session, fmt: Format, cards: CardDatabase) -> HeroNamer:
-    """Return today's labels for the heroes of ``fmt``, with the stored nicknames."""
-    return HeroNamer(cards.heroes(fmt), repo.get_hero_nicknames(session), core.today())
+    """Return today's labels for the heroes of ``fmt``, with the stored aliases."""
+    return HeroNamer(cards.heroes(fmt), repo.get_hero_aliases(session), core.today())
 
 
 def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | None:

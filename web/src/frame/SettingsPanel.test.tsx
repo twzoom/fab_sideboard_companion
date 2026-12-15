@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type {
   AboutOut,
+  AliasesOut,
+  AliasRowOut,
   CardDataOut,
   FetchOutcomeOut,
-  NicknamesOut,
   SettingsModel,
 } from "../client/types.gen";
 import { ANSWERS, type Answers, openApp } from "../testing/app";
@@ -19,9 +20,16 @@ const SETTINGS: SettingsModel = {
   blue: { enabled: true, threshold: 2 },
 };
 
-const NICKNAMES: NicknamesOut = {
-  rows: [{ hero: "Dorinthea Ironsong", nickname: "Dori", in_card_data: true }],
-  options: ["Fang, Dracai of Blades"],
+const DORI: AliasRowOut = {
+  hero: "Dorinthea Ironsong",
+  aliases: ["Dori", "Dorinthea I"],
+  selected: "Dori",
+  in_card_data: true,
+};
+
+const ALIASES: AliasesOut = {
+  rows: [DORI],
+  options: ["Dorinthea Ironsong", "Fang, Dracai of Blades"],
 };
 
 const SUMMARY: CardDataOut = {
@@ -46,15 +54,23 @@ const ABOUT: AboutOut = {
 
 interface Calls {
   saves: SettingsModel[];
-  nicknames: unknown[];
-  removed: string[];
+  added: unknown[];
+  selected: unknown[];
+  removed: unknown[];
   updates: number;
   dismissed: number;
 }
 
 function settingsAnswers(overrides: Answers = {}) {
-  const calls: Calls = { saves: [], nicknames: [], removed: [], updates: 0, dismissed: 0 };
-  let nicknames = NICKNAMES;
+  const calls: Calls = {
+    saves: [],
+    added: [],
+    selected: [],
+    removed: [],
+    updates: 0,
+    dismissed: 0,
+  };
+  let aliases = ALIASES;
   const answers: Answers = {
     ...ANSWERS,
     "/api/about": ABOUT,
@@ -66,21 +82,22 @@ function settingsAnswers(overrides: Answers = {}) {
       }
       return SETTINGS;
     },
-    "/api/nicknames": async (request: Request) => {
-      if (request.method === "PUT") {
-        const body = (await request.json()) as { hero: string; nickname: string };
-        calls.nicknames.push(body);
-        nicknames = {
-          rows: [...nicknames.rows, { ...body, in_card_data: true }],
-          options: nicknames.options.filter((hero) => hero !== body.hero),
-        };
+    "/api/aliases": async (request: Request) => {
+      if (request.method === "POST") {
+        const body = (await request.json()) as { hero: string; alias: string };
+        calls.added.push(body);
       }
       if (request.method === "DELETE") {
-        const hero = new URL(request.url).searchParams.get("hero") ?? "";
-        calls.removed.push(hero);
-        nicknames = { ...nicknames, rows: nicknames.rows.filter((row) => row.hero !== hero) };
+        const params = new URL(request.url).searchParams;
+        calls.removed.push({ hero: params.get("hero"), alias: params.get("alias") });
       }
-      return nicknames;
+      return aliases;
+    },
+    "/api/aliases/selected": async (request: Request) => {
+      const body = (await request.json()) as { hero: string; alias: string | null };
+      calls.selected.push(body);
+      aliases = { ...aliases, rows: [{ ...DORI, selected: body.alias }] };
+      return aliases;
     },
     "/api/card-data": { version: "vault-1", summary: null } satisfies CardDataOut,
     "/api/card-data/update": () => {
@@ -125,38 +142,64 @@ test("a changed threshold is saved and an empty one is not", async () => {
   expect(calls.saves.every((save) => save.red.threshold >= 1)).toBe(true);
 });
 
-test("adds and removes a nickname", async () => {
+test("adds an alias", async () => {
   const { answers, calls } = settingsAnswers();
   openApp("/decks", answers);
   const panel = await openSettings();
-  expect(await within(panel).findByText("Dorinthea Ironsong")).toBeVisible();
-  await userEvent.click(within(panel).getByRole("button", { name: "Remove" }));
-  await waitFor(() => expect(calls.removed).toEqual(["Dorinthea Ironsong"]));
+  expect(await within(panel).findByRole("checkbox", { name: /Show Dori as/ })).toBeVisible();
   await userEvent.click(within(panel).getByRole("combobox", { name: "Hero" }));
   await userEvent.click(await screen.findByRole("option", { name: "Fang, Dracai of Blades" }));
-  await userEvent.type(within(panel).getByRole("textbox", { name: "Nickname" }), "Fang");
+  await userEvent.type(within(panel).getByRole("textbox", { name: "Alias" }), "Fang");
   await userEvent.click(within(panel).getByRole("button", { name: "Add" }));
   await waitFor(() =>
-    expect(calls.nicknames).toEqual([{ hero: "Fang, Dracai of Blades", nickname: "Fang" }]),
+    expect(calls.added).toEqual([{ hero: "Fang, Dracai of Blades", alias: "Fang" }]),
   );
 });
 
-test("a refused nickname shows the API's message", async () => {
+test("selects, unselects and removes an alias, each saving at once", async () => {
+  const { answers, calls } = settingsAnswers();
+  openApp("/decks", answers);
+  const panel = await openSettings();
+  const second = await within(panel).findByRole("checkbox", {
+    name: "Show Dorinthea I as the name of Dorinthea Ironsong",
+  });
+  const first = within(panel).getByRole("checkbox", {
+    name: "Show Dori as the name of Dorinthea Ironsong",
+  });
+  expect(first).toBeChecked();
+  expect(second).not.toBeChecked();
+  await userEvent.click(second);
+  await waitFor(() =>
+    expect(calls.selected).toEqual([{ hero: "Dorinthea Ironsong", alias: "Dorinthea I" }]),
+  );
+  await userEvent.click(second);
+  await waitFor(() =>
+    expect(calls.selected.at(-1)).toEqual({ hero: "Dorinthea Ironsong", alias: null }),
+  );
+  await userEvent.click(
+    within(panel).getByRole("button", { name: "Remove Dori from Dorinthea Ironsong" }),
+  );
+  await waitFor(() =>
+    expect(calls.removed).toEqual([{ hero: "Dorinthea Ironsong", alias: "Dori" }]),
+  );
+});
+
+test("a refused alias shows the API's message", async () => {
   const { answers } = settingsAnswers({
-    "/api/nicknames": async (request: Request) =>
-      request.method === "PUT"
+    "/api/aliases": async (request: Request) =>
+      request.method === "POST"
         ? Response.json(
-            { error: { code: "refused", message: "A nickname must not be empty." } },
+            { error: { code: "refused", message: "An alias must not be empty." } },
             { status: 422 },
           )
-        : NICKNAMES,
+        : ALIASES,
   });
   openApp("/decks", answers);
   const panel = await openSettings();
   await userEvent.click(await within(panel).findByRole("combobox", { name: "Hero" }));
   await userEvent.click(await screen.findByRole("option", { name: "Fang, Dracai of Blades" }));
   await userEvent.click(within(panel).getByRole("button", { name: "Add" }));
-  expect(await within(panel).findByText("A nickname must not be empty.")).toBeVisible();
+  expect(await within(panel).findByText("An alias must not be empty.")).toBeVisible();
 });
 
 test("the update shows its progress, then the summary until it is dismissed", async () => {

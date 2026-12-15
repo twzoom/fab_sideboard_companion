@@ -1,4 +1,4 @@
-"""Tests of the core services: settings, startup, the test database, card data, nicknames."""
+"""Tests of the core services: settings, startup, the test database, card data, aliases."""
 
 import datetime as dt
 import hashlib
@@ -24,8 +24,8 @@ from fab_sideboard_companion.cards.database import (
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.hero_names import (
-    DEFAULT_HERO_NICKNAMES,
-    NicknameError,
+    DEFAULT_HERO_ALIASES,
+    AliasError,
 )
 from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.services.options import AppOptions
@@ -107,44 +107,53 @@ def test_test_folder_is_removed_at_exit(
     assert sibling.exists()
 
 
-# --- Hero nicknames ------------------------------------------------------------------
+# --- Hero aliases ------------------------------------------------------------------
 
 
-def test_hero_nicknames_default(library: services.core.Library) -> None:
-    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+def test_hero_aliases_default(library: services.core.Library) -> None:
+    assert services.core.hero_aliases() == DEFAULT_HERO_ALIASES
 
 
-def test_set_hero_nickname_saves(clean_library: services.core.Library) -> None:
-    services.set_hero_nickname(BRAVO_NAME, " Showman ")
+def test_add_and_select_hero_alias(clean_library: services.core.Library) -> None:
+    services.add_hero_alias(BRAVO_NAME, " Showman ")
+    services.add_hero_alias(BRAVO_NAME, "Brav")
+    services.select_hero_alias(BRAVO_NAME, "Brav")
 
-    assert services.core.hero_nicknames().nickname(BRAVO_NAME) == "Showman"
-    view = services.nicknames_view()
+    stored = services.core.hero_aliases()
+    assert stored.aliases(BRAVO_NAME) == ("Showman", "Brav")
+    view = services.aliases_view()
     row = next(row for row in view.rows if row.hero == BRAVO_NAME)
-    assert (row.nickname, row.in_card_data) == ("Showman", True)
-    assert BRAVO_NAME not in view.options
-    assert DORI_NAME in view.options
+    assert (row.aliases, row.selected, row.in_card_data) == (
+        ("Showman", "Brav"),
+        "Brav",
+        True,
+    )
+    services.select_hero_alias(BRAVO_NAME, None)
+    assert services.core.hero_aliases().selected_alias(BRAVO_NAME) is None
+    services.remove_hero_alias(BRAVO_NAME, "Showman")
+    assert services.core.hero_aliases().aliases(BRAVO_NAME) == ("Brav",)
 
 
-@pytest.mark.parametrize("taken", ["mario", BRAVO_NAME, "Bravo"])
-def test_set_hero_nickname_refuses_taken(
+@pytest.mark.parametrize("taken", ["mario", BRAVO_NAME, "Bravo", "Mirror"])
+def test_add_hero_alias_refuses_taken(
     clean_library: services.core.Library, taken: str
 ) -> None:
-    with pytest.raises(NicknameError):
-        services.set_hero_nickname(DORI_NAME, taken)
+    with pytest.raises(AliasError):
+        services.add_hero_alias(DORI_NAME, taken)
 
-    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES
+    assert services.core.hero_aliases() == DEFAULT_HERO_ALIASES
 
 
-def test_remove_prefilled_nickname_stays_removed(
+def test_remove_prefilled_alias_stays_removed(
     library: services.core.Library,
 ) -> None:
-    services.remove_hero_nickname("Arakni, Marionette")
+    services.remove_hero_alias("Arakni, Marionette", "Mario")
 
-    assert services.core.hero_nicknames() == DEFAULT_HERO_NICKNAMES.without(
-        "Arakni, Marionette"
+    assert services.core.hero_aliases() == DEFAULT_HERO_ALIASES.without_alias(
+        "Arakni, Marionette", "Mario"
     )
-    rows = services.nicknames_view().rows
-    assert [row.nickname for row in rows] == ["Slippy", "Huntsman"]
+    rows = services.aliases_view().rows
+    assert [row.selected for row in rows] == ["Slippy", "Huntsman"]
 
 
 # --- Card data updates --------------------------------------------------------

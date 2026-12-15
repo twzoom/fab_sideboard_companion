@@ -1,19 +1,19 @@
-"""Tests for hero short names, nicknames and labels."""
+"""Tests for hero short names, aliases and labels."""
 
 import datetime as dt
 from collections.abc import MutableMapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.hero_names import (
-    DEFAULT_HERO_NICKNAMES,
-    DEFAULT_NICKNAMES,
-    MAX_NICKNAME_LENGTH,
+    DEFAULT_ALIASES,
+    DEFAULT_HERO_ALIASES,
+    MAX_ALIAS_LENGTH,
+    AliasError,
+    HeroAliases,
     HeroNamer,
-    HeroNicknames,
-    NicknameError,
     canonical_hero,
     short_name,
 )
@@ -37,7 +37,7 @@ HEROES = (
     "Bravo, Showstopper",
     "Kano",
 )
-NO_NICKNAMES = HeroNicknames({})
+NO_ALIASES = HeroAliases({})
 
 
 def hero(name: str, release_date: dt.date | None = dt.date(2020, 1, 1)) -> Card:
@@ -46,8 +46,8 @@ def hero(name: str, release_date: dt.date | None = dt.date(2020, 1, 1)) -> Card:
     )
 
 
-def namer(*heroes: Card, nicknames: HeroNicknames = NO_NICKNAMES) -> HeroNamer:
-    return HeroNamer(heroes, nicknames, TODAY)
+def namer(*heroes: Card, aliases: HeroAliases = NO_ALIASES) -> HeroNamer:
+    return HeroNamer(heroes, aliases, TODAY)
 
 
 @pytest.mark.parametrize(
@@ -77,34 +77,70 @@ def test_short_name(full_name: str, short: str) -> None:
 
 
 def test_defaults() -> None:
-    assert DEFAULT_HERO_NICKNAMES.by_hero == DEFAULT_NICKNAMES
-    assert DEFAULT_HERO_NICKNAMES.nickname("Arakni, Marionette") == "Mario"
-    assert DEFAULT_HERO_NICKNAMES.nickname("Arakni, Huntsman") == "Huntsman"
-    assert DEFAULT_HERO_NICKNAMES.nickname(SLIPPY_ALIAS) == "Slippy"
-    assert DEFAULT_HERO_NICKNAMES.nickname("Kano") is None
+    assert DEFAULT_HERO_ALIASES.selected == DEFAULT_ALIASES
+    assert DEFAULT_HERO_ALIASES.aliases("Arakni, Marionette") == ("Mario",)
+    assert DEFAULT_HERO_ALIASES.selected_alias("Arakni, Huntsman") == "Huntsman"
+    assert DEFAULT_HERO_ALIASES.selected_alias(SLIPPY_ALIAS) == "Slippy"
+    assert DEFAULT_HERO_ALIASES.selected_alias("Kano") is None
 
 
-def test_by_hero_is_read_only_and_hashable() -> None:
-    source = {"Kano": "Wizard", "Bravo": "Show"}
-    nicknames = HeroNicknames(source)
-    source["Kano"] = "Changed"
-    assert not isinstance(nicknames.by_hero, MutableMapping)
-    assert nicknames.nickname("Kano") == "Wizard"
-    reordered = HeroNicknames({"Bravo": "Show", "Kano": "Wizard"})
-    assert hash(nicknames) == hash(reordered)
+def test_maps_are_read_only_and_hashable() -> None:
+    source = {"Kano": ("Wizard",), "Bravo": ("Show",)}
+    aliases = HeroAliases(source, {"Kano": "Wizard"})
+    source["Kano"] = ("Changed",)
+    assert not isinstance(aliases.by_hero, MutableMapping)
+    assert not isinstance(aliases.selected, MutableMapping)
+    assert aliases.aliases("Kano") == ("Wizard",)
+    reordered = HeroAliases(
+        {"Bravo": ("Show",), "Kano": ("Wizard",)}, {"Kano": "Wizard"}
+    )
+    assert hash(aliases) == hash(reordered)
 
 
-def test_with_nickname_adds_and_replaces() -> None:
-    added = NO_NICKNAMES.with_nickname("Kano", "  Wizard  ", HEROES)
-    assert added.by_hero == {"Kano": "Wizard"}
-    replaced = added.with_nickname("Kano", "wizard", HEROES)
-    assert replaced.by_hero == {"Kano": "wizard"}
-    assert added.by_hero == {"Kano": "Wizard"}
-    assert NO_NICKNAMES.by_hero == {}
+def test_a_text_instead_of_a_list_is_a_type_error() -> None:
+    wrong: Any = {"Kano": "Wizard"}
+    with pytest.raises(TypeError, match="list"):
+        HeroAliases(wrong)
+
+
+def test_with_alias_adds_many_and_keeps_the_first() -> None:
+    added = NO_ALIASES.with_alias("Kano", "  Wizard  ", HEROES)
+    more = added.with_alias("Kano", "Kano the Wise", HEROES)
+    assert more.aliases("Kano") == ("Wizard", "Kano the Wise")
+    assert more.selected == {}
+    # An alias the hero has (loosely) is left as it is.
+    assert more.with_alias("Kano", "wizard", HEROES) == more
+    assert added.aliases("Kano") == ("Wizard",)
+    assert NO_ALIASES.by_hero == {}
+
+
+def test_selection() -> None:
+    aliases = (
+        NO_ALIASES.with_alias("Kano", "Wizard", HEROES)
+        .with_alias("Kano", "Wiz", HEROES)
+        .with_selected("Kano", "Wizard")
+    )
+    assert aliases.selected_alias("Kano") == "Wizard"
+    other = aliases.with_selected("Kano", "wiz")
+    assert other.selected == {"Kano": "Wiz"}
+    assert other.with_selected("Kano", None).selected == {}
+    with pytest.raises(AliasError, match="not an alias"):
+        aliases.with_selected("Kano", "Nope")
+    with pytest.raises(AliasError, match="not an alias"):
+        aliases.with_selected("Bravo", "Wizard")
+
+
+def test_selection_must_be_one_of_the_aliases() -> None:
+    with pytest.raises(AliasError, match="not an alias"):
+        HeroAliases({"Kano": ("Wiz",)}, {"Kano": "Other"})
+    with pytest.raises(AliasError, match="not an alias"):
+        HeroAliases({"Kano": ("Wiz",)}, {"Bravo": "Wiz"})
+    with pytest.raises(AliasError, match="no aliases"):
+        HeroAliases({"Kano": ()})
 
 
 @pytest.mark.parametrize(
-    ("target", "nickname"),
+    ("target", "alias"),
     [
         ("Kano", "Mario"),
         ("Kano", "mARIO"),
@@ -114,22 +150,45 @@ def test_with_nickname_adds_and_replaces() -> None:
         ("Kano", "AZALEA"),
         ("Bravo, Showstopper", "Bravo"),
         ("Arakni, Huntsman", "arakni"),
-        # A nickname of a hero gone from the card data, and its names.
+        # An alias of a hero gone from the card data, and its names.
         ("Kano", "Old Timer"),
         ("Kano", "Gone, Long Ago"),
         ("Kano", "gone"),
+        # A second alias of the other hero counts too (not only the selected).
+        ("Kano", "Marionette"),
     ],
 )
-def test_nickname_refused_when_taken(target: str, nickname: str) -> None:
-    nicknames = HeroNicknames(
-        {"Arakni, Marionette": "Mario", "Gone, Long Ago": "Old Timer"}
+def test_alias_refused_when_taken(target: str, alias: str) -> None:
+    aliases = HeroAliases(
+        {
+            "Arakni, Marionette": ("Mario", "Marionette"),
+            "Gone, Long Ago": ("Old Timer",),
+        },
+        {"Arakni, Marionette": "Mario"},
     )
-    with pytest.raises(NicknameError, match=r"already|name"):
-        nicknames.with_nickname(target, nickname, HEROES)
+    with pytest.raises(AliasError, match=r"already|name"):
+        aliases.with_alias(target, alias, HEROES)
+
+
+@pytest.mark.parametrize("text", ["mirror", "Mirror", " MIRROR "])
+def test_mirror_is_built_in_and_never_stored(text: str) -> None:
+    with pytest.raises(AliasError, match="built in"):
+        NO_ALIASES.with_alias("Kano", text, HEROES)
+    with pytest.raises(AliasError, match="built in"):
+        HeroAliases({"Kano": (text,)})
+    assert "mirror" not in DEFAULT_HERO_ALIASES.to_json().casefold()
+
+
+def test_loosely_equal_aliases_of_two_heroes_are_refused() -> None:
+    aliases = NO_ALIASES.with_alias("Kano", "Jo-Jo", HEROES)
+    with pytest.raises(AliasError, match="already"):
+        aliases.with_alias("Bravo", "jo jo", HEROES)
+    with pytest.raises(AliasError, match="alias of"):
+        HeroAliases({"Kano": ("Jo-Jo",), "Bravo": ("jo jo",)})
 
 
 @pytest.mark.parametrize(
-    ("target", "nickname"),
+    ("target", "alias"),
     [
         ("Azalea, Ace in the Hole", "Azalea"),
         ("Azalea, Ace in the Hole", "Azalea, Ace in the Hole"),
@@ -137,52 +196,62 @@ def test_nickname_refused_when_taken(target: str, nickname: str) -> None:
         ("Kano", "Kano"),
     ],
 )
-def test_own_names_allowed(target: str, nickname: str) -> None:
-    changed = NO_NICKNAMES.with_nickname(target, nickname, HEROES)
-    assert changed.nickname(target) == nickname
+def test_own_names_allowed(target: str, alias: str) -> None:
+    changed = NO_ALIASES.with_alias(target, alias, HEROES)
+    assert changed.aliases(target) == (alias,)
 
 
 @pytest.mark.parametrize(
-    "nickname", ["", "   ", "x" * (MAX_NICKNAME_LENGTH + 1), "Wiz\nard", "a\rb"]
+    "alias", ["", "   ", "x" * (MAX_ALIAS_LENGTH + 1), "Wiz\nard", "a\rb"]
 )
-def test_nickname_text_rules(nickname: str) -> None:
-    with pytest.raises(NicknameError, match="nickname"):
-        NO_NICKNAMES.with_nickname("Kano", nickname, HEROES)
+def test_alias_text_rules(alias: str) -> None:
+    with pytest.raises(AliasError, match="alias"):
+        NO_ALIASES.with_alias("Kano", alias, HEROES)
 
 
-def test_nickname_longest_allowed() -> None:
-    longest = "x" * MAX_NICKNAME_LENGTH
-    changed = NO_NICKNAMES.with_nickname("Kano", f" {longest}\n", HEROES)
-    assert changed.nickname("Kano") == longest
+def test_alias_longest_allowed() -> None:
+    longest = "x" * MAX_ALIAS_LENGTH
+    changed = NO_ALIASES.with_alias("Kano", f" {longest}\n", HEROES)
+    assert changed.aliases("Kano") == (longest,)
 
 
-def test_alias_counts_as_one_hero() -> None:
-    changed = NO_NICKNAMES.with_nickname(SLIPPY_ALIAS, "Slips", HEROES)
-    assert changed.by_hero == {SLIPPY: "Slips"}
-    assert changed.nickname(SLIPPY) == "Slips"
+def test_spelling_counts_as_one_hero() -> None:
+    changed = NO_ALIASES.with_alias(SLIPPY_ALIAS, "Slips", HEROES)
+    assert changed.by_hero == {SLIPPY: ("Slips",)}
+    assert changed.aliases(SLIPPY) == ("Slips",)
     both = (*HEROES, SLIPPY_ALIAS)
-    # The alias's full name belongs to the same hero, so it refuses nothing.
-    own = changed.with_nickname(SLIPPY, SLIPPY_ALIAS, both)
-    assert own.nickname(SLIPPY_ALIAS) == SLIPPY_ALIAS
-    with pytest.raises(NicknameError):
-        changed.with_nickname("Kano", SLIPPY_ALIAS, both)
+    # The other spelling's full name belongs to the same hero: it refuses nothing.
+    own = changed.with_alias(SLIPPY, SLIPPY_ALIAS, both)
+    assert SLIPPY_ALIAS in own.aliases(SLIPPY)
+    with pytest.raises(AliasError):
+        changed.with_alias("Kano", SLIPPY_ALIAS, both)
     assert canonical_hero(SLIPPY_ALIAS) == SLIPPY
     assert canonical_hero("Kano") == "Kano"
 
 
-def test_without() -> None:
-    removed = DEFAULT_HERO_NICKNAMES.without(SLIPPY_ALIAS)
-    assert removed.nickname(SLIPPY) is None
-    assert removed.nickname("Arakni, Marionette") == "Mario"
-    assert removed.without("Kano") == removed
-    assert DEFAULT_HERO_NICKNAMES.nickname(SLIPPY) == "Slippy"
+def test_without_alias() -> None:
+    removed = DEFAULT_HERO_ALIASES.without_alias(SLIPPY_ALIAS, "slippy")
+    # The last alias drops the hero; the selection goes with it.
+    assert SLIPPY not in removed.by_hero
+    assert removed.selected_alias(SLIPPY) is None
+    assert removed.selected_alias("Arakni, Marionette") == "Mario"
+    assert removed.without_alias("Kano", "x") == removed
+    assert DEFAULT_HERO_ALIASES.selected_alias(SLIPPY) == "Slippy"
+
+
+def test_removing_the_selected_alias_unselects_it() -> None:
+    aliases = HeroAliases({"Kano": ("Wiz", "Wizard")}, {"Kano": "Wiz"})
+    assert aliases.without_alias("Kano", "Wiz").selected == {}
+    assert aliases.without_alias("Kano", "Wiz").aliases("Kano") == ("Wizard",)
+    assert aliases.without_alias("Kano", "Wizard").selected == {"Kano": "Wiz"}
 
 
 def test_json_round_trip() -> None:
-    for nicknames in (NO_NICKNAMES, DEFAULT_HERO_NICKNAMES):
-        assert HeroNicknames.from_json(nicknames.to_json()) == nicknames
-    stored = f'{{"nicknames": {{"{SLIPPY_ALIAS}": " Slips "}}}}'
-    assert HeroNicknames.from_json(stored).by_hero == {SLIPPY: "Slips"}
+    many = HeroAliases({"Kano": ("Wiz", "Wizard")}, {"Kano": "Wizard"})
+    for aliases in (NO_ALIASES, DEFAULT_HERO_ALIASES, many):
+        assert HeroAliases.from_json(aliases.to_json()) == aliases
+    stored = f'{{"aliases": {{"{SLIPPY_ALIAS}": [" Slips "]}}, "selected": {{}}}}'
+    assert HeroAliases.from_json(stored).by_hero == {SLIPPY: ("Slips",)}
 
 
 @pytest.mark.parametrize(
@@ -190,26 +259,40 @@ def test_json_round_trip() -> None:
     [
         "junk",
         "{}",
-        '{"nicknames": []}',
-        '{"nicknames": {"Kano": 1}}',
-        '{"nicknames": {}, "extra": 1}',
-        '{"nicknames": {"Kano": "  "}}',
-        f'{{"nicknames": {{"Kano": "{"x" * (MAX_NICKNAME_LENGTH + 1)}"}}}}',
-        f'{{"nicknames": {{"{SLIPPY}": "One", "{SLIPPY_ALIAS}": "Two"}}}}',
-        '{"nicknames": {"Kano": "Wiz", "Bravo": "WIZ"}}',
+        '{"aliases": {}}',
+        '{"aliases": [], "selected": {}}',
+        '{"aliases": {"Kano": "Wiz"}, "selected": {}}',
+        '{"aliases": {"Kano": [1]}, "selected": {}}',
+        '{"aliases": {}, "selected": {}, "extra": 1}',
+        '{"aliases": {"Kano": ["  "]}, "selected": {}}',
+        '{"aliases": {"Kano": []}, "selected": {}}',
+        '{"aliases": {"Kano": ["Wiz"]}, "selected": {"Kano": "Other"}}',
+        '{"aliases": {"Kano": ["Wiz", "wiz"]}, "selected": {}}',
+        '{"aliases": {"Kano": ["Wiz"], "Bravo": ["WIZ"]}, "selected": {}}',
+        '{"aliases": {"Kano": ["Mirror"]}, "selected": {}}',
+        f'{{"aliases": {{"Kano": ["{"x" * (MAX_ALIAS_LENGTH + 1)}"]}}, "selected": {{}}}}',
+        f'{{"aliases": {{"{SLIPPY}": ["One"], "{SLIPPY_ALIAS}": ["Two"]}}, "selected": {{}}}}',
     ],
 )
 def test_from_json_refuses(text: str) -> None:
     with pytest.raises(ValueError, match=r"."):
-        HeroNicknames.from_json(text)
+        HeroAliases.from_json(text)
 
 
-def test_label_uses_nickname() -> None:
-    nicknames = HeroNicknames({"Bravo, Showstopper": "Showie"})
+def test_label_uses_the_selected_alias() -> None:
+    aliases = HeroAliases(
+        {"Bravo, Showstopper": ("Showie", "Bravo S")}, {"Bravo, Showstopper": "Showie"}
+    )
     heroes = namer(
-        hero("Bravo"), hero("Bravo, Showstopper"), hero("Kano"), nicknames=nicknames
+        hero("Bravo"), hero("Bravo, Showstopper"), hero("Kano"), aliases=aliases
     )
     assert heroes.label("Bravo, Showstopper") == "Showie"
+
+
+def test_label_ignores_aliases_that_are_not_selected() -> None:
+    aliases = HeroAliases({"Bravo, Showstopper": ("Showie",)})
+    heroes = namer(hero("Bravo, Showstopper"), hero("Kano"), aliases=aliases)
+    assert heroes.label("Bravo, Showstopper") == "Bravo"
 
 
 def test_label_short_when_unique() -> None:
@@ -246,10 +329,16 @@ def test_unreleased_counts_all() -> None:
     assert heroes.label("Nova, First") == "Nova"
 
 
-def test_short_name_taken_by_nickname() -> None:
-    nicknames = HeroNicknames({"Kano": "azalea"})
-    heroes = namer(hero("Azalea, Ace in the Hole"), nicknames=nicknames)
+def test_short_name_taken_by_a_selected_alias() -> None:
+    aliases = HeroAliases.selecting({"Kano": "azalea"})
+    heroes = namer(hero("Azalea, Ace in the Hole"), aliases=aliases)
     assert heroes.label("Azalea, Ace in the Hole") == "Azalea, Ace in the Hole"
+
+
+def test_short_name_not_taken_by_an_alias_that_is_not_selected() -> None:
+    aliases = HeroAliases({"Kano": ("azalea",)})
+    heroes = namer(hero("Azalea, Ace in the Hole"), aliases=aliases)
+    assert heroes.label("Azalea, Ace in the Hole") == "Azalea"
 
 
 def test_unreleased_bare_name_may_equal_released_label() -> None:
@@ -259,25 +348,25 @@ def test_unreleased_bare_name_may_equal_released_label() -> None:
 
 
 def test_label_of_hero_not_in_list() -> None:
-    nicknames = HeroNicknames({"Kano": "Wiz"})
-    heroes = namer(hero("Azalea, New"), nicknames=nicknames)
+    aliases = HeroAliases.selecting({"Kano": "Wiz"})
+    heroes = namer(hero("Azalea, New"), aliases=aliases)
     assert heroes.label("Azalea, Ace in the Hole") == "Azalea, Ace in the Hole"
     assert heroes.label("Kano") == "Wiz"
 
 
-def test_alias_heroes_both_show_nickname() -> None:
-    heroes = namer(hero(SLIPPY), hero(SLIPPY_ALIAS), nicknames=DEFAULT_HERO_NICKNAMES)
+def test_both_spellings_show_the_alias() -> None:
+    heroes = namer(hero(SLIPPY), hero(SLIPPY_ALIAS), aliases=DEFAULT_HERO_ALIASES)
     assert heroes.label(SLIPPY) == "Slippy"
     assert heroes.label(SLIPPY_ALIAS) == "Slippy"
-    # Without a nickname the two spellings don't make each other ambiguous.
+    # Without an alias the two spellings don't make each other ambiguous.
     plain = namer(hero(SLIPPY), hero(SLIPPY_ALIAS))
     assert plain.label(SLIPPY) == "Arakni"
     assert plain.label(SLIPPY_ALIAS) == "Arakni"
 
 
 def test_sort_key() -> None:
-    nicknames = HeroNicknames({"Kano": "alpha"})
-    heroes = namer(hero("Azalea, New"), hero("Kano"), nicknames=nicknames)
+    aliases = HeroAliases.selecting({"Kano": "alpha"})
+    heroes = namer(hero("Azalea, New"), hero("Kano"), aliases=aliases)
     assert heroes.sort_key("Kano") == ("alpha", "alpha")
     assert sorted(["Azalea, New", "Kano"], key=heroes.sort_key) == [
         "Kano",

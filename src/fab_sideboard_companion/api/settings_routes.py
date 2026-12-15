@@ -1,7 +1,7 @@
-"""The settings routes: app-wide settings, hero nicknames, card data and About.
+"""The settings routes: app-wide settings, hero aliases, card data and About.
 
 The card data and About routes need no ready library (the update is what fixes
-missing card data); the settings and nickname routes do. Plain ``def`` routes;
+missing card data); the settings and alias routes do. Plain ``def`` routes;
 each ``operation_id`` is its function's name.
 """
 
@@ -13,13 +13,14 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.api.routes import decks_router, require_ready
 from fab_sideboard_companion.api.settings_schemas import (
     AboutOut,
+    AliasesOut,
+    AliasIn,
+    AliasSelectionIn,
     CappedListOut,
     CardDataOut,
     CardUpdateOut,
     FetchOutcomeOut,
     FlaggedDeckOut,
-    NicknameIn,
-    NicknamesOut,
     PdfSupportOut,
     ProgressOut,
     QuietOut,
@@ -61,30 +62,38 @@ def save_settings(body: SettingsModel) -> SettingsModel:
     return _settings()
 
 
-@settings_router.get(
-    "/nicknames", operation_id="nicknames", response_model=NicknamesOut
-)
-def nicknames() -> NicknamesOut:
-    """Return the hero nicknames and the heroes that can still get one."""
-    return NicknamesOut.model_validate(services.nicknames_view())
+@settings_router.get("/aliases", operation_id="aliases", response_model=AliasesOut)
+def aliases() -> AliasesOut:
+    """Return the heroes with aliases and the heroes that can get one."""
+    return AliasesOut.model_validate(services.aliases_view())
 
 
-@settings_router.put(
-    "/nicknames", operation_id="save_nickname", response_model=NicknamesOut
-)
-def save_nickname(body: NicknameIn) -> NicknamesOut:
-    """Add or replace a hero's nickname; a refused one is a 422."""
-    services.set_hero_nickname(body.hero, body.nickname)
-    return nicknames()
+@settings_router.post("/aliases", operation_id="add_alias", response_model=AliasesOut)
+def add_alias(body: AliasIn) -> AliasesOut:
+    """Add an alias to a hero (one it has is kept); a refused one is a 422."""
+    services.add_hero_alias(body.hero, body.alias)
+    return aliases()
 
 
 @settings_router.delete(
-    "/nicknames", operation_id="remove_nickname", response_model=NicknamesOut
+    "/aliases", operation_id="remove_alias", response_model=AliasesOut
 )
-def remove_nickname(hero: Annotated[str, Query(min_length=1)]) -> NicknamesOut:
-    """Remove a hero's nickname (the name is in the query: names have commas)."""
-    services.remove_hero_nickname(hero)
-    return nicknames()
+def remove_alias(
+    hero: Annotated[str, Query(min_length=1)],
+    alias: Annotated[str, Query(min_length=1)],
+) -> AliasesOut:
+    """Remove a hero's alias (names are in the query: they have commas)."""
+    services.remove_hero_alias(hero, alias)
+    return aliases()
+
+
+@settings_router.put(
+    "/aliases/selected", operation_id="select_alias", response_model=AliasesOut
+)
+def select_alias(body: AliasSelectionIn) -> AliasesOut:
+    """Select a hero's alias as its display name, ``null`` unselects it (422 if unknown)."""
+    services.select_hero_alias(body.hero, body.alias)
+    return aliases()
 
 
 def _summary() -> CardUpdateOut | None:

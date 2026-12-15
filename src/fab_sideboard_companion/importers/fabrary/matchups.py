@@ -2,7 +2,7 @@
 
 Fabrary's matchup names are free text ("Betsy", "Aggro", "Cindra First",
 "Mario: Anthony"). A name maps to a plan when it starts with the full name,
-nickname or short name of exactly one of the given heroes (the format's legal
+alias or short name of exactly one of the given heroes (the format's legal
 heroes), else with one of their classes or talents, and the rest reads as a
 plan as written: nothing, a turn-order word or a custom variant's name
 (``map_matchup_names``); every other name stays unmapped (owner decisions). Names
@@ -28,6 +28,7 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.cards.names import loose_name
 from fab_sideboard_companion.domain.cards import CardKey, type_targets
 from fab_sideboard_companion.domain.enums import EquipZone, Format, PlanKind
+from fab_sideboard_companion.domain.hero_names import MIRROR, canonical_hero
 from fab_sideboard_companion.domain.loadout import (
     Loadout,
     choice_conflicts,
@@ -59,7 +60,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.enums import TurnOrder
-    from fab_sideboard_companion.domain.hero_names import HeroNicknames
+    from fab_sideboard_companion.domain.hero_names import HeroAliases
     from fab_sideboard_companion.importers.fabrary.pdf import (
         FabraryMatchup,
         MatchupChange,
@@ -114,7 +115,8 @@ def map_matchup_names(
     names: Sequence[str],
     heroes: Sequence[Card],
     *,
-    nicknames: HeroNicknames,
+    aliases: HeroAliases,
+    mirror: CardKey | None = None,
 ) -> HeroMapping:
     """Map matchup names to plans (``read_plan``), each plan by one name only.
 
@@ -122,7 +124,7 @@ def map_matchup_names(
     twice) are all unmapped, so the user decides between them; names reaching
     different plans of one hero ("Cindra First", "Cindra 2nd") all map.
     """
-    found = [read_plan(name, heroes, nicknames=nicknames) for name in names]
+    found = [read_plan(name, heroes, aliases=aliases, mirror=mirror) for name in names]
     reached = Counter(plan.slot for plan in found if plan is not None)
     mapped = tuple(
         (index, plan)
@@ -336,30 +338,39 @@ def _name_ends(name: str, start: int) -> Iterator[int]:
 
 @dataclass(frozen=True, slots=True)
 class _HeroNames:
-    """Heroes by loosely compared full name, nickname and short name."""
+    """Heroes by loosely compared full name, alias and short name."""
 
     full: dict[str, set[CardKey]]
-    nick: dict[str, set[CardKey]]
+    alias: dict[str, set[CardKey]]
     short: dict[str, set[CardKey]]
 
     @classmethod
-    def of(cls, heroes: Iterable[Card], nicknames: HeroNicknames) -> _HeroNames:
+    def of(
+        cls,
+        heroes: Iterable[Card],
+        aliases: HeroAliases,
+        mirror: CardKey | None = None,
+    ) -> _HeroNames:
+        """Index ``heroes``; ``mirror`` (the open deck's hero) also answers "mirror"."""
         full: defaultdict[str, set[CardKey]] = defaultdict(set)
-        nick: defaultdict[str, set[CardKey]] = defaultdict(set)
+        alias: defaultdict[str, set[CardKey]] = defaultdict(set)
         short: defaultdict[str, set[CardKey]] = defaultdict(set)
+        own = None if mirror is None else canonical_hero(mirror.name)
         for hero in heroes:
             full[loose_name(hero.key.name)].add(hero.key)
-            if (nickname := nicknames.nickname(hero.key.name)) is not None:
-                nick[loose_name(nickname)].add(hero.key)
+            for written in aliases.aliases(hero.key.name):
+                alias[loose_name(written)].add(hero.key)
+            if own is not None and canonical_hero(hero.key.name) == own:
+                alias[MIRROR].add(hero.key)
             for known in short_names(hero.key.name):
                 short[loose_name(known)].add(hero.key)
-        return cls(dict(full), dict(nick), dict(short))
+        return cls(dict(full), dict(alias), dict(short))
 
     def get(self, loose: str) -> set[CardKey]:
-        """Return the heroes with this full name, else nickname, else short name."""
+        """Return the heroes with this full name, else alias, else short name."""
         return (
             self.full.get(loose)
-            or self.nick.get(loose)
+            or self.alias.get(loose)
             or self.short.get(loose)
             or set()
         )
@@ -443,18 +454,21 @@ def suggest_plan(
     heroes: Sequence[Card],
     every: Sequence[Card] = (),
     *,
-    nicknames: HeroNicknames,
+    aliases: HeroAliases,
+    mirror: CardKey | None = None,
 ) -> PlanGuess:
     """Guess the heroes and plan of a matchup name such as "Cindra First".
 
     ``heroes`` are the ones legal in the deck's format. The name must start
-    with a full name, nickname or short name (``short_names``) of them, ending
-    at a word boundary; the longest such start counts, a full name before a
-    nickname before a short name. A start several of them have gives no hero
+    with a full name, alias or short name (``short_names``) of them, ending
+    at a word boundary; the longest such start counts, a full name before an
+    alias before a short name. A start several of them have gives no hero
     and lists that name (``ListProblem.SHARED``, with the candidates). The
     rest picks the plan: nothing (or "matchup") the plain matchup,
     "first"/"second" (also "1st", "going first", ...) a built-in variant, else
     a custom variant named by it, cut to its longest allowed length.
+    "Mirror" is an alias of ``mirror``, the deck's own hero (when it is one of
+    ``heroes`` or ``every``).
 
     A name starting with several heroes joined by "and", "&", ",", "/" or "+"
     gives all of them (``PlanGuess.listed``), and the words after the list pick
@@ -462,9 +476,9 @@ def suggest_plan(
     ``heroes`` share, or a name only heroes of ``every`` (all hero cards)
     have, is listed without a hero.
     """
-    legal = _HeroNames.of(heroes, nicknames)
+    legal = _HeroNames.of(heroes, aliases, mirror)
     if (
-        guess := _suggest_list(name, legal, _HeroNames.of(every, nicknames))
+        guess := _suggest_list(name, legal, _HeroNames.of(every, aliases, mirror))
     ) is not None:
         return guess
     for end in _name_ends(name, 0):
@@ -515,14 +529,18 @@ def _target_plan(name: str, heroes: Sequence[Card]) -> PlanKey | None:
 
 
 def read_plan(
-    name: str, heroes: Sequence[Card], *, nicknames: HeroNicknames
+    name: str,
+    heroes: Sequence[Card],
+    *,
+    aliases: HeroAliases,
+    mirror: CardKey | None = None,
 ) -> PlanKey | None:
     """Return the plan a matchup name clearly stands for, else ``None``.
 
     One hero (``suggest_plan``, no list) whose rest reads exactly, else a
     class or talent of ``heroes`` whose rest reads exactly (owner decision).
     """
-    guess = suggest_plan(name, heroes, nicknames=nicknames)
+    guess = suggest_plan(name, heroes, aliases=aliases, mirror=mirror)
     if guess.listed or len(guess.heroes) > 1:
         return None
     if guess.heroes:

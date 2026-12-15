@@ -16,7 +16,7 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.hero_names import (
-    DEFAULT_HERO_NICKNAMES,
+    DEFAULT_HERO_ALIASES,
     HeroNamer,
 )
 from tests.factories import no_card_data
@@ -66,14 +66,14 @@ def test_main_renders_every_pitch_style(
     report = capsys.readouterr().out
     legal = pinned_card_db.heroes(Format.CC)
     heroes = legal[: len(render_sample_pdfs.PLANS)]
-    custom = render_sample_pdfs.SAMPLE_NICKNAME
-    nicknamed = render_sample_pdfs.nickname_hero(pinned_card_db)
-    assert nicknamed in {card.key.name for card in heroes}
+    custom = render_sample_pdfs.SAMPLE_ALIAS
+    aliased = render_sample_pdfs.alias_hero(pinned_card_db)
+    assert aliased in {card.key.name for card in heroes}
     namer = HeroNamer(
         legal,
-        DEFAULT_HERO_NICKNAMES.with_nickname(
-            nicknamed, custom, (card.key.name for card in legal)
-        ),
+        DEFAULT_HERO_ALIASES.with_alias(
+            aliased, custom, (card.key.name for card in legal)
+        ).with_selected(aliased, custom),
         dt.datetime.now().astimezone().date(),
     )
     for name in ("words.pdf", "dots.pdf", "number.pdf"):
@@ -86,9 +86,9 @@ def test_main_renders_every_pitch_style(
         # Headings are the app's labels. One may wrap: look for its first word.
         for hero in heroes:
             assert namer.label(hero.key.name).split()[0] in text
-        # The script's own nickname, and not the full name it replaces.
+        # The script's own alias, and not the full name it replaces.
         assert custom.split()[0] in text
-        assert nicknamed not in text
+        assert aliased not in text
         assert "Zyggy" in text  # the footer's hero, in full once it is not legal
     # The sample deck lives in its own temporary database.
     assert not Path(os.environ["FAB_SIDEBOARD_DB"]).exists()

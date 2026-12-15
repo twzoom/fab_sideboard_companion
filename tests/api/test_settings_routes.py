@@ -1,4 +1,4 @@
-"""Tests of the settings routes: settings, nicknames, card data and About."""
+"""Tests of the settings routes: settings, aliases, card data and About."""
 
 import subprocess
 from typing import TYPE_CHECKING
@@ -55,28 +55,30 @@ def test_settings_refuses_a_bad_threshold(
     assert client.get("/api/settings").json() == good
 
 
-def test_nicknames(client: TestClient, library: services.core.Library) -> None:
-    found = client.get("/api/nicknames").json()
+def test_aliases(client: TestClient, library: services.core.Library) -> None:
+    found = client.get("/api/aliases").json()
     assert found["options"]
     hero = found["options"][0]
-    saved = client.put("/api/nicknames", json={"hero": hero, "nickname": "Nick"})
+    saved = client.post("/api/aliases", json={"hero": hero, "alias": "Nick"})
     assert saved.status_code == 200
-    assert {"hero": hero, "nickname": "Nick", "in_card_data": True} in (
-        saved.json()["rows"]
-    )
-    assert hero not in saved.json()["options"]
-    gone = client.delete("/api/nicknames", params={"hero": hero})
+    row = {"hero": hero, "aliases": ["Nick"], "selected": None, "in_card_data": True}
+    assert row in saved.json()["rows"]
+    chosen = client.put("/api/aliases/selected", json={"hero": hero, "alias": "Nick"})
+    assert {**row, "selected": "Nick"} in chosen.json()["rows"]
+    unknown = client.put("/api/aliases/selected", json={"hero": hero, "alias": "No"})
+    assert unknown.status_code == 422
+    gone = client.delete("/api/aliases", params={"hero": hero, "alias": "Nick"})
     assert gone.json() == found
 
 
-def test_nickname_refused_is_422(
+def test_alias_refused_is_422(
     client: TestClient, library: services.core.Library
 ) -> None:
-    before = client.get("/api/nicknames").json()
+    before = client.get("/api/aliases").json()
     hero = before["options"][0]
-    refused = client.put("/api/nicknames", json={"hero": hero, "nickname": "  "})
+    refused = client.post("/api/aliases", json={"hero": hero, "alias": "  "})
     assert refused.status_code == 422
-    assert client.get("/api/nicknames").json() == before
+    assert client.get("/api/aliases").json() == before
 
 
 def _fake_fetch(monkeypatch: pytest.MonkeyPatch, code: int, after: str) -> None:
@@ -173,7 +175,7 @@ def test_routes_during_a_startup_problem(
     assert found.json()["summary"] is None
     for method, path in (
         ("get", "/api/settings"),
-        ("get", "/api/nicknames"),
+        ("get", "/api/aliases"),
         ("post", "/api/card-data/dismiss"),
         ("post", "/api/card-data/quiet"),
     ):

@@ -40,6 +40,12 @@ from fab_sideboard_companion.services.core import (
     PdfUnavailableError as PdfUnavailableError,
 )
 from fab_sideboard_companion.services.core import (
+    add_hero_alias as add_hero_alias,
+)
+from fab_sideboard_companion.services.core import (
+    aliases_view as aliases_view,
+)
+from fab_sideboard_companion.services.core import (
     apply_card_data as apply_card_data,
 )
 from fab_sideboard_companion.services.core import (
@@ -64,9 +70,6 @@ from fab_sideboard_companion.services.core import (
     load_card_data as load_card_data,
 )
 from fab_sideboard_companion.services.core import (
-    nicknames_view as nicknames_view,
-)
-from fab_sideboard_companion.services.core import (
     pdf_settings as pdf_settings,
 )
 from fab_sideboard_companion.services.core import (
@@ -76,7 +79,7 @@ from fab_sideboard_companion.services.core import (
     pitch_warning as pitch_warning,
 )
 from fab_sideboard_companion.services.core import (
-    remove_hero_nickname as remove_hero_nickname,
+    remove_hero_alias as remove_hero_alias,
 )
 from fab_sideboard_companion.services.core import (
     reset_pdf_settings as reset_pdf_settings,
@@ -85,10 +88,10 @@ from fab_sideboard_companion.services.core import (
     save_pdf_settings as save_pdf_settings,
 )
 from fab_sideboard_companion.services.core import (
-    set_auto_archive as set_auto_archive,
+    select_hero_alias as select_hero_alias,
 )
 from fab_sideboard_companion.services.core import (
-    set_hero_nickname as set_hero_nickname,
+    set_auto_archive as set_auto_archive,
 )
 from fab_sideboard_companion.services.core import (
     set_pitch_warning as set_pitch_warning,

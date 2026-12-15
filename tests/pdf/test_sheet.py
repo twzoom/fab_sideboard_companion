@@ -16,7 +16,7 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
-from fab_sideboard_companion.domain.hero_names import HeroNamer, HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases, HeroNamer
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
@@ -130,13 +130,13 @@ def test_illegal_and_banned_heroes_print() -> None:
 
 
 def _named(
-    names: tuple[str, ...], nicknames: Mapping[str, str] | None = None
+    names: tuple[str, ...], aliases: Mapping[str, str] | None = None
 ) -> tuple[str, ...]:
     """Return the headings of matchups against ``names``, labeled by a namer."""
     heroes = [make_card(name, Pitch.WHITE, types=frozenset({"hero"})) for name in names]
     namer = None
-    if nicknames is not None:
-        namer = HeroNamer(heroes, HeroNicknames(nicknames), TODAY)
+    if aliases is not None:
+        namer = HeroNamer(heroes, HeroAliases.selecting(aliases), TODAY)
     sheets = build_sheets(
         [result(Matchup(hero=card.key)) for card in heroes],
         deck_default=TurnOrder.FIRST,
@@ -158,8 +158,8 @@ def test_sheet_heading_uses_label() -> None:
 
 def test_sheets_sorted_by_label() -> None:
     heroes = ("Azalea, Ace", "Dash, Inventor", "Kano, Adept")
-    nicknames = {"Azalea, Ace": "zed", "Kano, Adept": "Bolt"}
-    assert _named(heroes, nicknames) == ("Bolt", "Dash", "zed")
+    aliases = {"Azalea, Ace": "zed", "Kano, Adept": "Bolt"}
+    assert _named(heroes, aliases) == ("Bolt", "Dash", "zed")
 
 
 def test_without_namer_full_names() -> None:
@@ -477,7 +477,7 @@ def test_target_sheets_mix_by_title_with_a_marker(*, with_namer: bool) -> None:
     matchups.append(Matchup(hero=wizard, kind=PlanKind.FIRST))
     results = [result(matchup) for matchup in matchups]
     db = CardDatabase({card.key: card for card in heroes})
-    namer = HeroNamer(heroes, HeroNicknames({}), TODAY) if with_namer else None
+    namer = HeroNamer(heroes, HeroAliases({}), TODAY) if with_namer else None
     sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=db, names=namer)
     assert [(s.hero, s.marker) for s in sheets] == [
         ("Aggro", "tag"),

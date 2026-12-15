@@ -156,7 +156,7 @@ the new one always among them (older ones are deleted where possible, else logge
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
 (`get_`/`set_pitch_display`, for the app's own screens; the PDF's pitch style is in its layout) and whether
 unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the pitch warning
-(`get_`/`set_pitch_warning`, `domain.pitch_warning`), hero nicknames (`get_`/`set_hero_nicknames`,
+(`get_`/`set_pitch_warning`, `domain.pitch_warning`), hero aliases (`get_`/`set_hero_aliases`,
 `domain.hero_names`) and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
@@ -277,11 +277,12 @@ asks the format with a 409 `format_needed` only when the hero's format is open; 
 deck and `GET /api/decks/{id}/pdf` returns its PDF with the saved settings.
 
 The Settings panel's routes: `GET`/`PUT /api/settings` (unreleased heroes, automatic archiving, pitch warning),
-`GET`/`PUT`/`DELETE /api/nicknames` (the hero of a delete is the `hero` query), `GET /api/card-data` (version and
+`GET`/`POST`/`DELETE /api/aliases` (a delete's `hero` and `alias` are queries) and `PUT /api/aliases/selected`
+(`alias` null unselects), `GET /api/card-data` (version and
 pending update summary), `POST /api/card-data/update` (one at a time: a second is a 409 `update_running`),
 `/dismiss` and `/quiet`, and `GET /api/about` (the Legend Story Studios notice and the icon credit). The card data
 routes need no ready library: with a startup problem `GET /api/card-data` answers no version and no summary, the update
-runs and `/api/about` answers; dismiss and quiet, like the settings and nickname routes, are refused with a 503.
+runs and `/api/about` answers; dismiss and quiet, like the settings and alias routes, are refused with a 503.
 
 The Print screen's routes: `GET`/`PUT`/`DELETE /api/pdf-settings` read, save and reset the print settings;
 `GET /api/decks/{id}/print` gives the counts (printing, needs attention, archived), why nothing can print and the PDF

@@ -202,20 +202,26 @@ opponent you only know that much about. "Go first" and "Go second" can't be targ
 
 ### Hero names
 
-An opponent hero is labeled by its nickname, else its short name, else its full name; stored data keeps hero identity
+An opponent hero is labeled by its selected alias, else its short name, else its full name; stored data keeps hero identity
 by full card name. The short name is the moniker (the part before the comma), or the first word of a comma-less name
 (Dorinthea, Dash, Kassai, Gravy); Data Doll MKII and Dr. Mortimer keep the whole name, and Professor Teklovossen is
 Teklovossen. It is ambiguous, so the full name shows, when another released hero legal in the deck's format shares it
 (unreleased heroes don't count against released ones, with no exception: an unreleased "Kassai" and a released
 "Kassai, ..." may both read "Kassai" until the release date; for an unreleased hero all others count) or when it is
-another hero's nickname. A hero not legal in the format, banned or gone from the card data is never shortened.
+another hero's selected alias. A hero not legal in the format, banned or gone from the card data is never shortened.
 
-Nicknames are app-wide: any hero can get one, and it can be changed or removed, on the "Hero nicknames" page (opened
-from the top bar's Settings panel, with or without an open deck;
-every change saves at once). It is refused when it equals
-(case-insensitive) another hero's nickname, full name or short name. Prefilled: "Arakni, Marionette" = Mario,
+Aliases are app-wide: a hero can have any number of them, added and removed on the "Hero aliases" page (opened from
+the top bar's Settings panel, with or without an open deck; every change saves at once). At most one alias per hero is
+selected (selecting another deselects the first; the selected one can be unselected): it is the hero's display name and
+replaces the short or full name wherever the hero is labeled, the PDF included. An alias is refused when it equals
+(case-insensitive, loosely compared like card names) another hero's alias, full name or short name, or "mirror"; no
+two heroes share an alias (owner decision). Prefilled, each selected: "Arakni, Marionette" = Mario,
 "Arakni, Huntsman" = Huntsman, "Arakni, 5L!p3d 7hRu 7h3 cR4X" = Slippy. The spelling "Arakni, 5L!p3d 7hRu 73h cR4X"
 is a card-data mistake for the same card: both count as one hero.
+
+The Fabrary matchup import matches a matchup name against every alias of a hero, selected or not, besides its full and
+short names. "Mirror" is a built-in alias of the open deck's own hero, in that import only: it is never stored, listed,
+selected, removed or shown (not a label, not in the PDF), and it follows the deck's hero.
 
 ### Hero art
 
@@ -265,7 +271,7 @@ a default loadout pick can only be discarded there: the web app doesn't offer th
   format (a SAGE-banned hero still means SAGE; a Living Legend means LL). A hero legal in CC and LL (every adult
   CC hero is) takes CC when the matchups name at most 3 distinct heroes that are LL only, else LL (owner decision: CC is
   by far the most popular format, and at most 3 heroes rotate in a single weekend; the matchup names are read as in
-  the matchup import, nicknames included; the deck's settings change it later); without matchups, or a CC-banned hero,
+  the matchup import, aliases included; the deck's settings change it later); without matchups, or a CC-banned hero,
   you pick. A hero legal in other combinations leaves you to pick one of those; a hero legal in none, any format (the deck then shows
   the legality errors). A sync into an existing deck keeps that deck's format. The PDF's file name is Fabrary's deck
   name ("<name> deck list.pdf"; the suffix is dropped in any case or spacing, with a browser's " (1)" after it): it
@@ -340,7 +346,7 @@ matchup that changes is reviewed first, the PDF split mode becomes *keep*), and 
   name is "Unnamed matchup". A hero, class or tag is picked for it later (see Matchup lifecycle). The result says what
   was imported and skipped.
 * Fabrary matchup names are free text: a hero, a class, an archetype ("Aggro", "Fatigue") or a custom name. A name that
-  starts with the full name, nickname or short name (moniker, or first word: "Zyggy") of exactly one hero legal in the
+  starts with the full name, an alias or the short name (moniker, or first word: "Zyggy") of exactly one hero legal in the
   format, or with a class or talent, maps to a plan, the rest picking it: nothing (or "matchup") the plain matchup, a
   turn-order word ("first", "2nd", "going 1st", "go second", ...) Going first or second, any other words a custom
   variant named by them ("Mario: Anthony" is the variant "Anthony" against Arakni, Marionette). Anything else (tags and

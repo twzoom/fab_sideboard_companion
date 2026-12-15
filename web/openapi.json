@@ -6388,18 +6388,18 @@
         }
       }
     },
-    "/api/nicknames": {
+    "/api/aliases": {
       "get": {
-        "summary": "Nicknames",
-        "description": "Return the hero nicknames and the heroes that can still get one.",
-        "operationId": "nicknames",
+        "summary": "Aliases",
+        "description": "Return the heroes with aliases and the heroes that can get one.",
+        "operationId": "aliases",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NicknamesOut"
+                  "$ref": "#/components/schemas/AliasesOut"
                 }
               }
             }
@@ -6446,16 +6446,16 @@
           }
         }
       },
-      "put": {
-        "summary": "Save Nickname",
-        "description": "Add or replace a hero's nickname; a refused one is a 422.",
-        "operationId": "save_nickname",
+      "post": {
+        "summary": "Add Alias",
+        "description": "Add an alias to a hero (one it has is kept); a refused one is a 422.",
+        "operationId": "add_alias",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NicknameIn"
+                "$ref": "#/components/schemas/AliasIn"
               }
             }
           }
@@ -6466,7 +6466,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NicknamesOut"
+                  "$ref": "#/components/schemas/AliasesOut"
                 }
               }
             }
@@ -6514,9 +6514,9 @@
         }
       },
       "delete": {
-        "summary": "Remove Nickname",
-        "description": "Remove a hero's nickname (the name is in the query: names have commas).",
-        "operationId": "remove_nickname",
+        "summary": "Remove Alias",
+        "description": "Remove a hero's alias (names are in the query: they have commas).",
+        "operationId": "remove_alias",
         "parameters": [
           {
             "name": "hero",
@@ -6527,6 +6527,16 @@
               "minLength": 1,
               "title": "Hero"
             }
+          },
+          {
+            "name": "alias",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Alias"
+            }
           }
         ],
         "responses": {
@@ -6535,7 +6545,76 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NicknamesOut"
+                  "$ref": "#/components/schemas/AliasesOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/aliases/selected": {
+      "put": {
+        "summary": "Select Alias",
+        "description": "Select a hero's alias as its display name, ``null`` unselects it (422 if unknown).",
+        "operationId": "select_alias",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AliasSelectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasesOut"
                 }
               }
             }
@@ -6741,6 +6820,123 @@
         ],
         "title": "AboutOut",
         "description": "The LSS notice, the credit for the heroes' art and the icon credit."
+      },
+      "AliasIn": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Hero"
+          },
+          "alias": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Alias"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hero",
+          "alias"
+        ],
+        "title": "AliasIn",
+        "description": "Add an alias to a hero."
+      },
+      "AliasRowOut": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "title": "Hero"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
+          },
+          "in_card_data": {
+            "type": "boolean",
+            "title": "In Card Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hero",
+          "aliases",
+          "selected",
+          "in_card_data"
+        ],
+        "title": "AliasRowOut",
+        "description": "A hero's aliases; ``in_card_data`` is false for a hero gone from the data."
+      },
+      "AliasSelectionIn": {
+        "properties": {
+          "hero": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Hero"
+          },
+          "alias": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alias"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hero",
+          "alias"
+        ],
+        "title": "AliasSelectionIn",
+        "description": "Select a hero's alias as its display name; ``alias`` null unselects it."
+      },
+      "AliasesOut": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AliasRowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "options"
+        ],
+        "title": "AliasesOut",
+        "description": "The aliases and the heroes that can still get one."
       },
       "ApplyIn": {
         "properties": {
@@ -9609,78 +9805,6 @@
         ],
         "title": "NewFlagOut",
         "description": "A flag the matchup gains."
-      },
-      "NicknameIn": {
-        "properties": {
-          "hero": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Hero"
-          },
-          "nickname": {
-            "type": "string",
-            "maxLength": 200,
-            "title": "Nickname"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "hero",
-          "nickname"
-        ],
-        "title": "NicknameIn",
-        "description": "Add or replace a hero's nickname."
-      },
-      "NicknameRowOut": {
-        "properties": {
-          "hero": {
-            "type": "string",
-            "title": "Hero"
-          },
-          "nickname": {
-            "type": "string",
-            "title": "Nickname"
-          },
-          "in_card_data": {
-            "type": "boolean",
-            "title": "In Card Data"
-          }
-        },
-        "type": "object",
-        "required": [
-          "hero",
-          "nickname",
-          "in_card_data"
-        ],
-        "title": "NicknameRowOut",
-        "description": "One stored nickname; ``in_card_data`` is false for a hero gone from the data."
-      },
-      "NicknamesOut": {
-        "properties": {
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/NicknameRowOut"
-            },
-            "type": "array",
-            "title": "Rows"
-          },
-          "options": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Options"
-          }
-        },
-        "type": "object",
-        "required": [
-          "rows",
-          "options"
-        ],
-        "title": "NicknamesOut",
-        "description": "The nicknames and the heroes that can still get one."
       },
       "NoteIn": {
         "properties": {

@@ -10,7 +10,7 @@ from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases
 from fab_sideboard_companion.domain.pitch_warning import (
     ColorWarning,
     PitchWarningSettings,
@@ -275,8 +275,8 @@ def test_export_pdf_prints_labels(
     create_matchup(clean_deck, DORI_NAME)
     own = clean_decklist(clean_library.cards).hero.name
     with get_session(clean_library.engine) as session:
-        repo.set_hero_nicknames(
-            session, HeroNicknames({BRAVO_NAME: "Showman", own: "Captain"})
+        repo.set_hero_aliases(
+            session, HeroAliases.selecting({BRAVO_NAME: "Showman", own: "Captain"})
         )
         session.commit()
     calls: list[tuple[list[str], str]] = []

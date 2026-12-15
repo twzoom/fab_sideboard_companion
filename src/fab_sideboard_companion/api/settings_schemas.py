@@ -1,4 +1,4 @@
-"""What the settings, nickname, card data and About routes send and take.
+"""What the settings, alias, card data and About routes send and take.
 
 Same rules as ``schemas.py`` (no default on a field sent, views never used as
 schemas). A pitch warning threshold below 1 is a 422 here, as in the library.
@@ -77,28 +77,38 @@ class SettingsModel(BaseModel):
         )
 
 
-class NicknameRowOut(_Out):
-    """One stored nickname; ``in_card_data`` is false for a hero gone from the data."""
+class AliasRowOut(_Out):
+    """A hero's aliases; ``in_card_data`` is false for a hero gone from the data."""
 
     hero: str
-    nickname: str
+    aliases: list[str]
+    selected: str | None
     in_card_data: bool
 
 
-class NicknamesOut(_Out):
-    """The nicknames and the heroes that can still get one."""
+class AliasesOut(_Out):
+    """The aliases and the heroes that can still get one."""
 
-    rows: list[NicknameRowOut]
+    rows: list[AliasRowOut]
     options: list[str]
 
 
-class NicknameIn(BaseModel):
-    """Add or replace a hero's nickname."""
+class AliasIn(BaseModel):
+    """Add an alias to a hero."""
 
     model_config = ConfigDict(extra="forbid")
 
     hero: Annotated[str, Field(min_length=1, max_length=200)]
-    nickname: Annotated[str, Field(max_length=200)]
+    alias: Annotated[str, Field(max_length=200)]
+
+
+class AliasSelectionIn(BaseModel):
+    """Select a hero's alias as its display name; ``alias`` null unselects it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hero: Annotated[str, Field(min_length=1, max_length=200)]
+    alias: Annotated[str, Field(max_length=200)] | None
 
 
 class CappedListOut(BaseModel):

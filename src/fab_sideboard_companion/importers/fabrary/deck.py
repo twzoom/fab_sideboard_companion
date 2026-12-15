@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, TypedDict, Unpack
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
-from fab_sideboard_companion.domain.hero_names import HeroNicknames
+from fab_sideboard_companion.domain.hero_names import HeroAliases
 from fab_sideboard_companion.domain.loadout import (
     NeedsChoice,
     derive_default,
@@ -110,10 +110,10 @@ class FormatChoice(TypedDict, total=False):
 
 
 class BuildChoice(FormatChoice, total=False):
-    """The optional keywords of ``deck_from_exports``: ``fmt`` and the nicknames."""
+    """The optional keywords of ``deck_from_exports``: ``fmt`` and the aliases."""
 
-    nicknames: HeroNicknames | None
-    """The app-wide hero nicknames, to read the matchup names that infer the
+    aliases: HeroAliases | None
+    """The app-wide hero aliases, to read the matchup names that infer the
     format (``inferred_format``); none when left out."""
 
 
@@ -623,14 +623,14 @@ def inferred_format(
     hero: Card,
     matchups: Iterable[FabraryMatchup],
     database: CardDatabase,
-    nicknames: HeroNicknames,
+    aliases: HeroAliases,
 ) -> Format | None:
     """Return the format the matchup heroes tell for a CC-or-LL hero, else ``None``.
 
     Only for a hero legal in exactly Classic Constructed and Living Legend and
     not banned in CC (a banned one keeps the picker), with at least one matchup.
     Each matchup name is read as in the matchup import (``suggest_plan``, over
-    the heroes legal in either format, ``nicknames`` included); the heroes it
+    the heroes legal in either format, ``aliases`` included); the heroes it
     resolves to count once however many matchups name them. A name that names
     no hero, or only a short name a CC and an LL-only hero share, counts nobody.
     At most ``MAX_ROTATED_HEROES`` heroes legal in Living Legend only: CC, else LL.
@@ -651,7 +651,7 @@ def inferred_format(
     named = {
         key
         for name in names
-        for key in suggest_plan(name, heroes, nicknames=nicknames).heroes
+        for key in suggest_plan(name, heroes, aliases=aliases).heroes
     }
     return Format.CC if len(named & rotated) <= MAX_ROTATED_HEROES else Format.LL
 
@@ -1075,9 +1075,9 @@ def deck_from_exports(
     name is the hero's and the deck link ``None``; the format is ``fmt`` (the
     sync target deck's, or the user's pick), else the one format the hero is
     legal in, ignoring bans (``hero_formats``), else (CC and LL) the format the
-    matchup heroes tell (``inferred_format``, with ``nicknames``), else open
+    matchup heroes tell (``inferred_format``, with ``aliases``), else open
     (``format`` is ``None``, ``format_options`` holds the choices). ``fmt`` is ignored with a
-    card list txt. ``nicknames`` (the app-wide ones; none when left out) are used
+    card list txt. ``aliases`` (the app-wide ones; none when left out) are used
     to read the matchup names. Nothing else in the build depends on the format, and no hero
     fails it for its legality.
 
@@ -1108,7 +1108,7 @@ def deck_from_exports(
     if pdf is not None:
         pdf = _real_change_keys(pdf, database)
     hero, totals = _resolve(database, text, pdf)
-    names = choice.get("nicknames") or HeroNicknames({})
+    names = choice.get("aliases") or HeroAliases({})
     matchups_read = pdf.matchups if pdf is not None else ()
     fmt, options = _format(
         hero,

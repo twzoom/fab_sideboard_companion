@@ -183,12 +183,14 @@ def test_list_decks_counts_the_main_deck_by_pitch(
 ) -> None:
     deck_id = import_new(text_export())
     (row,) = services.list_decks()
-    main = next(
-        zone for zone in services.deck_view(deck_id).zones if zone.label == "Main"
-    )
-    expected = [0, 0, 0, 0]
+    view = services.deck_view(deck_id)
+    main = next(zone for zone in view.zones if zone.label == "Main")
+    expected = [0, 0, 0, 0, 0, 0]
     for line in main.lines:
         expected[line.key.pitch] += line.count
+    expected[-1] = sum(
+        zone.total for zone in view.zones if zone.label.endswith("equipment")
+    )
     assert sum(expected) > 0
     assert row.pitch_counts == tuple(expected)
 

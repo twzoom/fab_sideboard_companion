@@ -40,7 +40,7 @@ export const FANG: DeckSummaryOut = {
   format: "CC",
   modified: "today",
   review_pending: false,
-  pitch_counts: [0, 3, 2, 1],
+  pitch_counts: [0, 3, 2, 1, 0, 0],
 };
 
 export const IRA: DeckSummaryOut = {

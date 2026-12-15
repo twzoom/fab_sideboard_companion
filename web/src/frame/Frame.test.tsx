@@ -63,7 +63,7 @@ describe("the deck's frame", () => {
     openApp("/decks/1/deck");
     expect(await screen.findByRole("heading", { name: "Fang aggro" })).toBeVisible();
     expect(screen.getByText("Fang, Dracai of Blades, Classic Constructed")).toBeVisible();
-    expect(screen.getByRole("img", { name: "2 pitchless, 3 red" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "0 pitch: 2, red: 3" })).toBeInTheDocument();
   });
 
   test("switching decks keeps the tab", async () => {

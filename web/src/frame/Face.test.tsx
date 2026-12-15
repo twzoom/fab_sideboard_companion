@@ -91,7 +91,7 @@ describe("the deck list's banners", () => {
     const buttons = screen.getAllByRole("button", { name: "Delete" })[0] as HTMLElement;
     expect(banner.contains(buttons)).toBe(false);
     expect(banner.parentElement?.contains(buttons)).toBe(true);
-    expect(within(banner).getByRole("img", { name: "3 red, 2 yellow, 1 blue" })).toBeVisible();
+    expect(within(banner).getByRole("img", { name: "red: 3, yellow: 2, blue: 1" })).toBeVisible();
   });
 
   test("the decks page's top banner has the scene", async () => {

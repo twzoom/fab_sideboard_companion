@@ -44,7 +44,7 @@ from fab_sideboard_companion.services.views.models import (
     SplitRow,
     WornState,
 )
-from tests.factories import SAMPLE_CARDS_CSV
+from tests.factories import SAMPLE_CARDS_CSV, make_card
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -133,6 +133,22 @@ def test_count_line(db: CardDatabase) -> None:
 
 
 # --- Decklist -------------------------------------------------------------------
+
+
+def test_pitch_counts_run_by_pitch_then_equipment(db: CardDatabase) -> None:
+    purple = make_card("Purple Test Card", Pitch.PURPLE, types=frozenset({"action"}))
+    with_purple = CardDatabase(
+        {card.key: card for card in db} | {purple.key: purple}, version=db.version
+    )
+    decklist = DeckList(
+        HERO,
+        with_purple,
+        main={SINK: 3, STEELBLADE: 2, purple.key: 1},
+        default_loadout={TALISHAR: 1, HEAD: 1},
+        side_cards={BLOOD: 2},
+        side_equipment={PARRY: 1},
+    )
+    assert deck_views.pitch_counts(decklist) == (0, 3, 2, 0, 1, 3)
 
 
 def test_zone_lists_skip_empty_zones_and_add_icons(db: CardDatabase) -> None:

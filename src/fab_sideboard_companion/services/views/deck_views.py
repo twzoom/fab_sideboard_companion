@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse
+from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
 from fab_sideboard_companion.domain.icons import HANDS, icon_for
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
@@ -196,10 +196,15 @@ def zone_lists(decklist: DeckList, cards: CardDatabase) -> tuple[ZoneList, ...]:
 
 
 def pitch_counts(decklist: DeckList) -> tuple[int, ...]:
-    """Return the main deck's copies by pitch: index 0 is pitchless, 1 red, 2 yellow, 3 blue."""
-    counts = [0, 0, 0, 0]
+    """Return the color bar's counts: the main deck's copies by pitch 0 to 4, then equipment.
+
+    Equipment is every loadout item and weapon, default loadout and sideboard
+    alike; deck equipment is a deck card and counts under its pitch.
+    """
+    counts = [0] * (len(Pitch) + 1)
     for key, count in decklist.main.items():
         counts[key.pitch] += count
+    counts[-1] = decklist.default_loadout.total() + decklist.side_equipment.total()
     return tuple(counts)
 
 

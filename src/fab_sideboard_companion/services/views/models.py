@@ -94,7 +94,7 @@ class DeckSummary:
     review_pending: bool = False
     """The deck has a staged sync waiting for its review."""
     pitch_counts: tuple[int, ...] = ()
-    """Copies in the main deck by pitch (index 0 to 3), for the color bar; ``()``: unreadable."""
+    """Color bar counts: main-deck copies by pitch 0 to 4, then equipment; ``()``: unreadable."""
 
 
 @dataclass(frozen=True)

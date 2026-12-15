@@ -1,4 +1,12 @@
-import { Drawer, NumberInput, Switch, Text, Title } from "@mantine/core";
+import {
+  Drawer,
+  NumberInput,
+  SegmentedControl,
+  Switch,
+  Text,
+  Title,
+  useMantineColorScheme,
+} from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorMessage } from "../api";
@@ -48,6 +56,7 @@ function Settings() {
   const { data } = useQuery(settingsOptions());
   const save = useMutation(saveSettingsMutation());
   const [problem, setProblem] = useState<string | null>(null);
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
   if (data === undefined) return null;
 
   /**
@@ -78,6 +87,19 @@ function Settings() {
   return (
     <section>
       <Text c="dimmed" size="xs" tt="uppercase" mt="md" mb={4}>
+        Color scheme
+      </Text>
+      <SegmentedControl
+        aria-label="Color scheme"
+        data={[
+          { value: "auto", label: "System" },
+          { value: "light", label: "Light" },
+          { value: "dark", label: "Dark" },
+        ]}
+        value={colorScheme}
+        onChange={(value) => setColorScheme(value as "auto" | "light" | "dark")}
+      />
+      <Text c="dimmed" size="xs" tt="uppercase" mt="lg" mb={4}>
         Display
       </Text>
       <Switch

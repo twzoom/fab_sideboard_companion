@@ -3,3 +3,35 @@ body,
 #root {
   height: 100%;
 }
+
+/* Surfaces, lines and signal colors of both schemes; the CSS modules use these, never a
+   fixed dark shade. Dark keeps Mantine's dark scale (theme.ts), light uses its grays. */
+:root[data-mantine-color-scheme="dark"] {
+  --app-chrome: var(--mantine-color-dark-9);
+  --app-sunken: var(--mantine-color-dark-7);
+  --app-surface: var(--mantine-color-dark-6);
+  --app-hover: var(--mantine-color-dark-5);
+  --app-border: var(--mantine-color-dark-4);
+  --app-border-strong: var(--mantine-color-dark-3);
+  --app-notice: #2c2719;
+  --app-good: #6fcf97;
+  --app-bad: #f08a8a;
+  --app-shadow: #000;
+  --app-popup-shadow: rgb(0 0 0 / 40%);
+  --hero-tint-mix: 0%;
+}
+
+:root[data-mantine-color-scheme="light"] {
+  --app-chrome: var(--mantine-color-gray-2);
+  --app-sunken: var(--mantine-color-gray-1);
+  --app-surface: var(--mantine-color-gray-0);
+  --app-hover: var(--mantine-color-gray-2);
+  --app-border: var(--mantine-color-gray-4);
+  --app-border-strong: var(--mantine-color-gray-5);
+  --app-notice: #fff3d6;
+  --app-good: #1f8a4c;
+  --app-bad: #c4373d;
+  --app-shadow: #fff;
+  --app-popup-shadow: rgb(0 0 0 / 15%);
+  --hero-tint-mix: 80%;
+}

@@ -20,8 +20,8 @@
 .grid th,
 .grid td {
   padding: 0;
-  border-right: 1px solid var(--mantine-color-dark-5);
-  border-bottom: 1px solid var(--mantine-color-dark-5);
+  border-right: 1px solid var(--app-hover);
+  border-bottom: 1px solid var(--app-hover);
 }
 
 .corner,
@@ -29,7 +29,7 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--mantine-color-dark-7);
+  background: var(--app-sunken);
 }
 
 .corner {
@@ -64,7 +64,7 @@
   min-width: 220px;
   height: 30px;
   padding: 0 8px;
-  background: var(--mantine-color-dark-7);
+  background: var(--app-sunken);
   font-weight: 400;
   text-align: left;
   white-space: nowrap;
@@ -118,20 +118,20 @@
 
 .cell:hover,
 .cell:focus-visible {
-  background: var(--mantine-color-dark-5);
+  background: var(--app-hover);
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
 }
 
 .grid td[data-change="in"] {
   background: rgb(111 207 151 / 14%);
-  color: #6fcf97;
+  color: var(--app-good);
   font-weight: 600;
 }
 
 .grid td[data-change="out"] {
   background: rgb(240 138 138 / 14%);
-  color: #f08a8a;
+  color: var(--app-bad);
   font-weight: 600;
 }
 
@@ -156,10 +156,10 @@
   align-items: center;
   gap: 6px;
   padding: 6px;
-  border: 1px solid var(--mantine-color-dark-3);
+  border: 1px solid var(--app-border-strong);
   border-radius: 6px;
-  background: var(--mantine-color-dark-6);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 40%);
+  background: var(--app-surface);
+  box-shadow: 0 4px 14px var(--app-popup-shadow);
   color: var(--mantine-color-text);
   font-weight: 400;
   white-space: nowrap;

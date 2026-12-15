@@ -13,8 +13,8 @@
 
 .settings {
   padding: 20px;
-  background: var(--mantine-color-dark-6);
-  border-right: 1px solid var(--mantine-color-dark-4);
+  background: var(--app-surface);
+  border-right: 1px solid var(--app-border);
 }
 
 .preview {
@@ -78,5 +78,5 @@
   right: 24px;
   padding: 4px 10px;
   border-radius: 4px;
-  background: var(--mantine-color-dark-7);
+  background: var(--app-sunken);
 }

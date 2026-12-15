@@ -103,3 +103,15 @@ describe("the deck list's banners", () => {
     );
   });
 });
+
+describe("the decks page's banner art follows the color scheme", () => {
+  test.each(["dark", "light"])("%s", async (scheme) => {
+    localStorage.setItem("mantine-color-scheme-value", scheme);
+    openApp("/decks");
+    await screen.findByRole("heading", { name: "Decks" });
+    const scene = document.querySelector<HTMLElement>("[data-banner-scene]");
+    expect(scene?.style.backgroundImage).toContain(
+      scheme === "light" ? "decksBannerLight" : "decksBanner.jpg",
+    );
+  });
+});

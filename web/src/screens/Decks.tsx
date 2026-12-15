@@ -10,7 +10,8 @@ import {
 } from "../client/@tanstack/react-query.gen";
 import type { DeckSummaryOut } from "../client/types.gen";
 import { Banner } from "../frame/Banner";
-import decksScene from "../frame/decksBanner.jpg";
+import decksDark from "../frame/decksBanner.jpg";
+import decksLight from "../frame/decksBannerLight.jpg";
 import frame from "../frame/Frame.module.css";
 import { LinkButton } from "../frame/links";
 import { PitchBar } from "../frame/PitchBar";
@@ -33,7 +34,7 @@ export function Decks() {
   return (
     <>
       <Banner
-        scene={decksScene}
+        scene={{ dark: decksDark, light: decksLight }}
         title={first ? "Welcome" : "Decks"}
         subtitle={
           first

@@ -37,3 +37,9 @@ body,
   --app-popup-shadow: rgb(0 0 0 / 15%);
   --hero-tint-mix: 80%;
 }
+
+/* Mantine's light dimmed gray is too pale on the light surfaces (owner decision: #767676). The
+   extra `html` outranks Mantine's own rule whatever the stylesheet order. */
+html:root[data-mantine-color-scheme="light"] {
+  --mantine-color-dimmed: #767676;
+}

@@ -17,6 +17,10 @@ from typing import TYPE_CHECKING, Any
 import sqlalchemy as sa
 from alembic import op
 
+from fab_sideboard_companion.cards.names import loose_name
+
+MIRROR = "mirror"  # ``domain.hero_names.MIRROR`` as of this revision
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -48,11 +52,20 @@ def _swap(old: str, new: str, convert: Callable[[Any], Any]) -> None:
 
 
 def _to_aliases(stored: dict[str, dict[str, str]]) -> dict[str, dict]:
-    nicknames = stored["nicknames"]
-    return {
-        "aliases": {hero: [nick] for hero, nick in nicknames.items()},
-        "selected": dict(nicknames),
-    }
+    """Keep every nickname the alias rules allow, so one bad entry loses only itself.
+
+    "mirror" is built in now, and a nickname loosely equal to an earlier hero's
+    would make the whole stored value unreadable.
+    """
+    kept: dict[str, str] = {}
+    taken = {MIRROR}
+    for hero, nick in stored["nicknames"].items():
+        loose = loose_name(nick)
+        if loose in taken:
+            continue
+        taken.add(loose)
+        kept[hero] = nick
+    return {"aliases": {hero: [nick] for hero, nick in kept.items()}, "selected": kept}
 
 
 def _to_nicknames(stored: dict[str, dict]) -> dict[str, dict[str, str]]:

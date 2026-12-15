@@ -1486,3 +1486,23 @@ def test_0023_leaves_no_setting_and_drops_an_unreadable_one(tmp_path: Path) -> N
         connection.commit()
     command.upgrade(config, "0023")
     assert _count(target, "appsetting") == 0
+
+
+def test_0023_skips_only_the_nicknames_the_new_rules_refuse(tmp_path: Path) -> None:
+    """0023: "Mirror" and a loosely repeated nickname go; the others stay."""
+    target = tmp_path / "skips.db"
+    config = db.alembic_config(target)
+    command.upgrade(config, "0022")
+    nicknames = {"A": "Mirror", "B": "Jo-Jo", "C": "jo jo", "D": "Fine"}
+    with closing(sqlite3.connect(target)) as connection:
+        connection.execute(
+            "INSERT INTO appsetting (name, value) VALUES ('hero_nicknames', ?)",
+            (json.dumps({"nicknames": nicknames}),),
+        )
+        connection.commit()
+    command.upgrade(config, "0023")
+    kept = {"B": "Jo-Jo", "D": "Fine"}
+    assert json.loads(_setting(target, "hero_aliases") or "") == {
+        "aliases": {hero: [nick] for hero, nick in kept.items()},
+        "selected": kept,
+    }

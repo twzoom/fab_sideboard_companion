@@ -9,7 +9,7 @@
   </head>
   <body>
     <script>
-      (() => {
+      (function () {
         var stored = localStorage.getItem("mantine-color-scheme-value");
         var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
         var scheme = stored === "light" || stored === "dark" ? stored : dark ? "dark" : "light";

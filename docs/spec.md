@@ -232,7 +232,8 @@ without art (not downloaded, or the update failed for it) shows its initials as 
 `docs/card_data.md` ("Hero art") says how it is fetched and cropped.
 
 The deck list shows each deck as that same banner (one component, so a change to its look applies to both): rounded
-borders, the hero art, name, subtitle and the main deck's pitch color bar, at the deck page's height (owner decision),
+borders, the hero art, name, subtitle and the color bar (the main deck's cards by pitch 0 to 4,
+then the loadout equipment and weapons; empty sections hidden), at the deck page's height (owner decision),
 with the deck's buttons in a strip below. The decks page's own top banner shows one dedicated image per color scheme
 (owner-provided) instead of hero art: it starts at the left edge at the banner's height, in a narrower window its
 middle shows, and its edges (sides, top and bottom, also where the image ends or is cut) fade into the page. The text

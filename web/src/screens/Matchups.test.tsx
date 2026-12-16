@@ -636,3 +636,33 @@ test("a new sideboard card suggested for the open plan shows as an info line wit
     expect(dismissed).toEqual([{ card: { name: "Anothos", pitch: 0 }, plan: plan("Dorinthea") }]),
   );
 });
+
+test("a Living Legend deck offers the missing heroes' matchups and creates them", async () => {
+  const before = tab({ living_legend_missing: 2 });
+  const after = tab({
+    rows: [row("Dorinthea"), row("Azalea"), row("Cindra")],
+    not_started: [],
+    living_legend_missing: 0,
+  });
+  const { answers, seen } = api();
+  let calls = 0;
+  open({
+    ...answers,
+    "/api/decks/1/matchups": () => (calls > 0 ? after : before),
+    "/api/decks/1/matchups/living-legends": () => {
+      calls += 1;
+      seen.push({ path: "living-legends", body: null });
+      return after;
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Create 2 matchups" }));
+  await waitFor(() => expect(seen).toHaveLength(1));
+  expect(await screen.findByText("Every Living Legend hero has a matchup.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create 0 matchups" })).toBeDisabled();
+});
+
+test("only a Living Legend deck shows the missing heroes box", async () => {
+  open(api().answers);
+  await screen.findByText("Dorinthea");
+  expect(screen.queryByText("Living Legend heroes without a matchup")).toBeNull();
+});

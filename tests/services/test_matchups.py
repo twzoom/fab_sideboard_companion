@@ -53,6 +53,7 @@ from tests.services.services_helpers import (
     _clean_deck_in,
     _general_ids,
     _hero_rule,
+    _living_legend_deck,
     _on,
     _sage_deck,
     _store,
@@ -643,3 +644,28 @@ def test_matchups_tab_with_a_hero_gone_from_the_card_data(
     assert page.flags is not None
     (flag,) = page.flags.open
     assert flag.message == f"{BRAVO_NAME} is not in the card data sample-1"
+
+
+def test_create_living_legend_matchups(
+    monkeypatch: pytest.MonkeyPatch, clean_library: services.core.Library
+) -> None:
+    deck_id = _living_legend_deck(
+        monkeypatch, clean_library, BRAVO_NAME, DORI_NAME, KANO_NAME
+    )
+    create_matchup(deck_id, KANO_NAME)
+    services.set_note(deck_id, pk(KANO_NAME), "Keep")
+    assert _tab(deck_id).living_legend_missing == 2
+    made = services.create_living_legend_matchups(deck_id)
+    assert sorted(made) == sorted([BRAVO_NAME, DORI_NAME])
+    tab = _tab(deck_id)
+    assert tab.living_legend_missing == 0
+    assert {row.plan.hero.name for row in tab.rows} >= {BRAVO_NAME, DORI_NAME}
+    assert _matchup(clean_library, deck_id, KANO_NAME).note == "Keep"
+    assert services.create_living_legend_matchups(deck_id) == []
+
+
+def test_living_legend_missing_is_none_outside_living_legend(
+    clean_library: services.core.Library, clean_deck: int
+) -> None:
+    assert _tab(clean_deck).living_legend_missing is None
+    assert services.create_living_legend_matchups(clean_deck) == []

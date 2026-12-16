@@ -128,6 +128,10 @@ heroes" (Settings, app-wide, default on) hides that list and does not affect exi
 either list never print on the PDF. Heroes a class or tag matchup covers are in neither (see Class and tag
 matchups).
 
+A Living Legend deck's Matchups list also offers **Create N matchups**: one empty matchup per Living Legend hero (the
+`living_legend` mark of the legality data) that has no matchup, archived ones included, and that no class or tag matchup
+covers. It never changes or deletes a matchup, and says so when none are missing.
+
 | Status          | Meaning                                                                                                   | On the PDF                                                                              |
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | Ready           | No errors, no unacknowledged warnings                                                                     | Printed                                                                                 |

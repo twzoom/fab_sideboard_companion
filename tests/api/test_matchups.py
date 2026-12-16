@@ -18,6 +18,7 @@ from tests.services.services_helpers import (
     DORI_NAME,
     _banned,
     _hero_draft,
+    _living_legend_deck,
     create_matchup,
 )
 
@@ -432,3 +433,27 @@ def test_delete_dialog_of_an_archived_plan(
     found = client.get(_url(deck, "matchup/delete-dialog"), params=PLAN).json()
     assert found["confirm"] == "Delete matchup"
     assert "goes back to Not started" in found["text"]
+
+
+def test_create_living_legend_matchups_route(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.core.Library,
+) -> None:
+    deck_id = _living_legend_deck(monkeypatch, clean_library, BRAVO_NAME, DORI_NAME)
+    tab = client.get(_url(deck_id, "matchups")).json()
+    assert tab["living_legend_missing"] == 2
+    found = client.post(_url(deck_id, "matchups/living-legends"))
+    assert found.status_code == 200
+    assert found.json()["living_legend_missing"] == 0
+    names = {row["plan"]["hero"] for row in found.json()["rows"]}
+    assert names == {BRAVO_NAME, DORI_NAME}
+    again = client.post(_url(deck_id, "matchups/living-legends"))
+    assert again.status_code == 200
+    assert len(again.json()["rows"]) == 2
+
+
+def test_living_legend_box_is_hidden_outside_living_legend(
+    client: TestClient, deck: int
+) -> None:
+    assert client.get(_url(deck, "matchups")).json()["living_legend_missing"] is None

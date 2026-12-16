@@ -9,7 +9,7 @@ from fab_sideboard_companion.cards.database import (
 from fab_sideboard_companion.changes import matchup_lifecycle
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
-from fab_sideboard_companion.domain.enums import NoticeKind
+from fab_sideboard_companion.domain.enums import Format, NoticeKind
 from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
@@ -355,6 +355,11 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         )
         to_archive = archive_rows(session, deck, cards, namer)
         target = rules_for(deck.format).min_match_deck
+        legends = (
+            len(matchup_lifecycle.missing_living_legends(session, deck, cards))
+            if deck.format is Format.LL
+            else None
+        )
     return matchup_views.MatchupsTabView(
         rows,
         released,
@@ -366,7 +371,27 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         covered=covering,
         archive_suggestions=to_archive,
         deck_target=target,
+        living_legend_missing=legends,
     )
+
+
+def create_living_legend_matchups(deck_id: int) -> list[str]:
+    """Create an empty matchup for each missing Living Legend hero.
+
+    Returns the heroes created; none on a deck of another format or when none
+    is missing. Existing matchups are never touched.
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    cards = _cards()
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        missing = matchup_lifecycle.missing_living_legends(session, deck, cards)
+        made = matchup_lifecycle.create_matchups(session, deck, missing, cards)
+        session.commit()
+    return [key.name for key in made]
 
 
 def _row(

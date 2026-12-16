@@ -1800,6 +1800,10 @@ export type MatchupsOut = {
      * Deck Target
      */
     deck_target: number;
+    /**
+     * Living Legend Missing
+     */
+    living_legend_missing: number | null;
 };
 
 /**
@@ -4875,6 +4879,48 @@ export type PickHeroResponses = {
 };
 
 export type PickHeroResponse = PickHeroResponses[keyof PickHeroResponses];
+
+export type CreateLivingLegendMatchupsData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups/living-legends';
+};
+
+export type CreateLivingLegendMatchupsErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type CreateLivingLegendMatchupsError = CreateLivingLegendMatchupsErrors[keyof CreateLivingLegendMatchupsErrors];
+
+export type CreateLivingLegendMatchupsResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupsOut;
+};
+
+export type CreateLivingLegendMatchupsResponse = CreateLivingLegendMatchupsResponses[keyof CreateLivingLegendMatchupsResponses];
 
 export type ArchiveHeroesData = {
     body: HeroesIn;

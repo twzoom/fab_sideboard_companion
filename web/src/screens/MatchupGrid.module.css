@@ -46,13 +46,17 @@
   vertical-align: top;
 }
 
+.head :global(span[aria-hidden]) {
+  margin-inline: auto;
+}
+
 .headName {
   display: block;
   overflow-wrap: anywhere;
 }
 
 .head [data-short] {
-  color: var(--mantine-color-yellow-5);
+  color: var(--app-warn);
 }
 
 .grid .card {

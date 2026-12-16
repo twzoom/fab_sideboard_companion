@@ -12,13 +12,7 @@ import {
 } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../api";
-import type {
-  CardCountOut,
-  EntryOut,
-  PreviewOut,
-  SideOut,
-  SuggestionOut,
-} from "../client/types.gen";
+import type { CardCountOut, EntryOut, OfferOut, PreviewOut, SideOut } from "../client/types.gen";
 import classes from "./SharedRules.module.css";
 import { planId } from "./useGridEdits";
 import { planRef } from "./usePlanEdits";
@@ -97,17 +91,17 @@ function Entry({
  */
 export function SuggestionPreview({
   deckId,
-  suggestion,
+  offer,
   edits,
   onClose,
 }: {
   deckId: number;
-  suggestion: SuggestionOut;
+  offer: OfferOut;
   edits: ReturnType<typeof useSharedRuleEdits>;
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
-  const [asked, setAsked] = useState(!suggestion.needs_name);
+  const [asked, setAsked] = useState(!offer.needs_name);
   const [preview, setPreview] = useState<PreviewOut | null>(null);
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [error, setError] = useState<unknown>(undefined);
@@ -115,7 +109,7 @@ export function SuggestionPreview({
   useEffect(() => {
     if (!asked) return;
     let live = true;
-    previewOf(deckId, suggestion.key, suggestion.needs_name ? name : null).then(
+    previewOf(deckId, offer.key, offer.needs_name ? name : null).then(
       (found) => {
         if (!live) return;
         setPreview(found);
@@ -126,13 +120,13 @@ export function SuggestionPreview({
       (failed: unknown) => {
         if (!live) return;
         setError(failed);
-        setAsked(!suggestion.needs_name);
+        setAsked(!offer.needs_name);
       },
     );
     return () => {
       live = false;
     };
-  }, [asked, deckId, suggestion.key, suggestion.needs_name, name]);
+  }, [asked, deckId, offer.key, offer.needs_name, name]);
 
   function apply() {
     if (preview === null) return;

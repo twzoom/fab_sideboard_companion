@@ -1944,6 +1944,32 @@ export type NoteIn = {
 };
 
 /**
+ * OfferOut
+ *
+ * One way to accept a suggestion: ``key`` names its pattern, for the preview.
+ *
+ * A dismissal stores ``dismiss_key``; either stored key hides the offer.
+ */
+export type OfferOut = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Dismiss Key
+     */
+    dismiss_key: string;
+    /**
+     * Text
+     */
+    text: Array<SpanOut>;
+    /**
+     * Needs Name
+     */
+    needs_name: boolean;
+};
+
+/**
  * OptionOut
  *
  * A choice: the stored ``name`` and the ``label`` shown.
@@ -3006,13 +3032,11 @@ export type StatusOut = {
 /**
  * SuggestionOut
  *
- * A rule suggestion (``SuggestionRow``): ``key`` names its pattern.
+ * An entry of the suggestions (``SuggestionEntry``).
+ *
+ * ``text`` is shown with two offers; a lone one shows its own.
  */
 export type SuggestionOut = {
-    /**
-     * Key
-     */
-    key: string;
     /**
      * Text
      */
@@ -3026,9 +3050,9 @@ export type SuggestionOut = {
      */
     hero_names: Array<string>;
     /**
-     * Needs Name
+     * Offers
      */
-    needs_name: boolean;
+    offers: Array<OfferOut>;
 };
 
 /**

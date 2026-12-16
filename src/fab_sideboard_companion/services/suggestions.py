@@ -37,6 +37,18 @@ def suggestions(deck_id: int) -> tuple[suggestion_views.SuggestionRow, ...]:
     return suggestion_views.suggestion_rows(found, namer, inputs.tags.role_tag_names)
 
 
+def suggestion_entries(
+    deck_id: int,
+) -> tuple[suggestion_views.SuggestionEntry, ...]:
+    """Return the deck's suggestions as the list shows them (``suggestions``).
+
+    Raises:
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    return suggestion_views.suggestion_entries(suggestions(deck_id))
+
+
 def apply_suggestion(deck_id: int, shown: Preview, keep: frozenset[PlanKey]) -> None:
     """Apply the previewed suggestion; ``keep`` are the matchups to keep as is.
 

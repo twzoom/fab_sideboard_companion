@@ -33,14 +33,28 @@ class SpanOut(_Out):
     strong: bool
 
 
-class SuggestionOut(_Out):
-    """A rule suggestion (``SuggestionRow``): ``key`` names its pattern."""
+class OfferOut(_Out):
+    """One way to accept a suggestion: ``key`` names its pattern, for the preview.
+
+    A dismissal stores ``dismiss_key``; either stored key hides the offer.
+    """
 
     key: str
+    dismiss_key: str
+    text: list[SpanOut]
+    needs_name: bool
+
+
+class SuggestionOut(_Out):
+    """An entry of the suggestions (``SuggestionEntry``).
+
+    ``text`` is shown with two offers; a lone one shows its own.
+    """
+
     text: list[SpanOut]
     heroes: str
     hero_names: list[str]
-    needs_name: bool
+    offers: list[OfferOut]
 
 
 class ReachOut(_Out):

@@ -96,16 +96,14 @@ def test_every_reexport_has_a_caller() -> None:
 
 
 def test_nothing_reaches_past_the_facade() -> None:
-    # ``services.suggestions`` is the function of that name, not the submodule.
-    hidden = SUBMODULES - {"suggestions"}
     found: list[str] = []
     for path, tree in callers():
-        found += [f"{path.name}: services.{name}" for name in reads(tree) & hidden]
+        found += [f"{path.name}: services.{name}" for name in reads(tree) & SUBMODULES]
         found += [
             f"{path.name}: {module} {name}"
             for module, name in imports(tree)
             if (module.startswith(f"{PACKAGE}.") and module.split(".")[2] not in DIRECT)
-            or (module == PACKAGE and name in hidden)
+            or (module == PACKAGE and name in SUBMODULES)
         ]
     assert found == []
 

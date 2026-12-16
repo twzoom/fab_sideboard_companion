@@ -4,7 +4,7 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { errorMessage } from "../api";
 import { sharedRulesOptions } from "../client/@tanstack/react-query.gen";
-import type { SharedRuleOut, SuggestionOut } from "../client/types.gen";
+import type { OfferOut, SharedRuleOut } from "../client/types.gen";
 import { GroupsPanel } from "./GroupsPanel";
 import { ImportBanner } from "./ImportBanner";
 import matchupClasses from "./Matchups.module.css";
@@ -13,7 +13,7 @@ import classes from "./SharedRules.module.css";
 import { SuggestionLine } from "./SuggestionLine";
 import { SuggestionPreview } from "./SuggestionPreview";
 import { UpdateBanner } from "./UpdateBanner";
-import { useDismissed } from "./useDismissed";
+import { offersShown, useDismissed } from "./useDismissed";
 import { useSharedRuleEdits } from "./useSharedRules";
 import { ViewToggle } from "./ViewToggle";
 
@@ -38,12 +38,14 @@ export function SharedRules() {
   const edits = useSharedRuleEdits(id);
   const { dismissed, dismiss, restore } = useDismissed(id);
   const [error, setError] = useState<unknown>(undefined);
-  const [previewing, setPreviewing] = useState<SuggestionOut | null>(null);
+  const [previewing, setPreviewing] = useState<OfferOut | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SharedRuleOut | null>(null);
   const page = query.data;
-  const shown = page?.suggestions.filter((s) => !dismissed.has(s.key)) ?? [];
-  const hidden = (page?.suggestions.length ?? 0) - shown.length;
+  const shown = page?.suggestions.filter((s) => offersShown(s, dismissed).length > 0) ?? [];
+  // Also a suggestion with one of its two ways dismissed: "show them again" brings it back.
+  const hidden =
+    page?.suggestions.filter((s) => offersShown(s, dismissed).length < s.offers.length).length ?? 0;
   const editRule = page?.rules.find((r) => r.rule_id === editing);
 
   return (
@@ -73,10 +75,11 @@ export function SharedRules() {
             )}
             {shown.map((suggestion) => (
               <SuggestionLine
-                key={suggestion.key}
+                key={suggestion.offers[0]?.key}
                 suggestion={suggestion}
-                onPreview={() => setPreviewing(suggestion)}
-                onDismiss={() => dismiss(suggestion.key)}
+                dismissed={dismissed}
+                onPreview={setPreviewing}
+                onDismiss={dismiss}
               />
             ))}
             {hidden > 0 && (
@@ -159,7 +162,7 @@ export function SharedRules() {
       {previewing !== null && (
         <SuggestionPreview
           deckId={id}
-          suggestion={previewing}
+          offer={previewing}
           edits={edits}
           onClose={() => setPreviewing(null)}
         />

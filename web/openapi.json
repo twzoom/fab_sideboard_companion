@@ -9908,6 +9908,38 @@
         "title": "NoteIn",
         "description": "Save ``text`` as the plan's note, exactly as typed."
       },
+      "OfferOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "dismiss_key": {
+            "type": "string",
+            "title": "Dismiss Key"
+          },
+          "text": {
+            "items": {
+              "$ref": "#/components/schemas/SpanOut"
+            },
+            "type": "array",
+            "title": "Text"
+          },
+          "needs_name": {
+            "type": "boolean",
+            "title": "Needs Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "dismiss_key",
+          "text",
+          "needs_name"
+        ],
+        "title": "OfferOut",
+        "description": "One way to accept a suggestion: ``key`` names its pattern, for the preview.\n\nA dismissal stores ``dismiss_key``; either stored key hides the offer."
+      },
       "OptionOut": {
         "properties": {
           "name": {
@@ -11534,10 +11566,6 @@
       },
       "SuggestionOut": {
         "properties": {
-          "key": {
-            "type": "string",
-            "title": "Key"
-          },
           "text": {
             "items": {
               "$ref": "#/components/schemas/SpanOut"
@@ -11556,21 +11584,23 @@
             "type": "array",
             "title": "Hero Names"
           },
-          "needs_name": {
-            "type": "boolean",
-            "title": "Needs Name"
+          "offers": {
+            "items": {
+              "$ref": "#/components/schemas/OfferOut"
+            },
+            "type": "array",
+            "title": "Offers"
           }
         },
         "type": "object",
         "required": [
-          "key",
           "text",
           "heroes",
           "hero_names",
-          "needs_name"
+          "offers"
         ],
         "title": "SuggestionOut",
-        "description": "A rule suggestion (``SuggestionRow``): ``key`` names its pattern."
+        "description": "An entry of the suggestions (``SuggestionEntry``).\n\n``text`` is shown with two offers; a lone one shows its own."
       },
       "TagsOut": {
         "properties": {

@@ -42,6 +42,26 @@ def _page(client: TestClient, deck: int) -> dict:
     return found.json()
 
 
+def _offers(page: dict) -> list[dict]:
+    return [o for s in page["suggestions"] for o in s["offers"]]
+
+
+def test_a_tag_and_a_rule_for_the_same_heroes_are_one_suggestion(
+    client: TestClient, deck: int
+) -> None:
+    (merged,) = (s for s in _page(client, deck)["suggestions"] if len(s["offers"]) > 1)
+    assert "".join(s["text"] for s in merged["text"]).endswith(
+        "in 3 matchups whose heroes share no tag."
+    )
+    rule, tag = merged["offers"]
+    assert (rule["needs_name"], tag["needs_name"]) == (False, True)
+    assert rule["dismiss_key"] == rule["key"]
+    assert tag["dismiss_key"] == f"{tag['key']}|1"
+    for body in ({"key": rule["key"]}, {"key": tag["key"], "tag_name": "slow"}):
+        shown = client.post(f"/api/decks/{deck}/suggestions/preview", json=body)
+        assert shown.status_code == 200
+
+
 def test_the_page_lists_rules_suggestions_and_groups(
     client: TestClient, deck: int
 ) -> None:
@@ -54,6 +74,7 @@ def test_the_page_lists_rules_suggestions_and_groups(
     (suggestion,) = (
         s for s in page["suggestions"] if "take out" in s["text"][0]["text"]
     )
+    assert len(suggestion["offers"]) == 1
     assert "".join(s["text"] for s in suggestion["text"]).endswith(
         "in 3 matchups. Make it one rule?"
     )
@@ -128,7 +149,7 @@ def test_groups_are_made_changed_renamed_and_dropped(
 
 def test_a_suggestion_is_previewed_then_applied(client: TestClient, deck: int) -> None:
     key = next(
-        s["key"]
+        s["offers"][0]["key"]
         for s in _page(client, deck)["suggestions"]
         if "take out" in s["text"][0]["text"]
     )
@@ -146,7 +167,7 @@ def test_a_suggestion_is_previewed_then_applied(client: TestClient, deck: int) -
     assert any(
         r["is_swap"] and sorted(r["heroes"]) == sorted(HEROES) for r in page["rules"]
     )
-    assert not [s for s in page["suggestions"] if s["key"] == key]
+    assert not [o for o in _offers(page) if o["key"] == key]
     again = client.post(
         f"/api/decks/{deck}/suggestions/apply",
         json={"draft": preview["draft"], "keep": []},
@@ -184,7 +205,9 @@ def test_a_stale_preview_is_a_conflict(client: TestClient, deck: int) -> None:
 
 def _take_out_key(page: dict) -> str:
     return next(
-        s["key"] for s in page["suggestions"] if "take out" in s["text"][0]["text"]
+        s["offers"][0]["key"]
+        for s in page["suggestions"]
+        if "take out" in s["text"][0]["text"]
     )
 
 

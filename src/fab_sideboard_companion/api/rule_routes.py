@@ -27,6 +27,7 @@ from fab_sideboard_companion.api.rule_schemas import (
     GroupOut,
     MoveRuleIn,
     NewFlagOut,
+    OfferOut,
     OptionOut,
     PreviewIn,
     PreviewOut,
@@ -75,13 +76,25 @@ def _who(body: WhoIn) -> services.Who:
     )
 
 
-def _suggestion(row: suggestion_views.SuggestionRow) -> SuggestionOut:
+def _spans(text: tuple[suggestion_views.Span, ...]) -> list[SpanOut]:
+    return [SpanOut.model_validate(span) for span in text]
+
+
+def _suggestion(entry: suggestion_views.SuggestionEntry) -> SuggestionOut:
+    first = entry.offers[0].row
     return SuggestionOut(
-        key=row.key,
-        text=[SpanOut.model_validate(span) for span in row.text],
-        heroes=row.heroes,
-        hero_names=sorted(h.name for h in row.suggestion.heroes),
-        needs_name=isinstance(row.suggestion, MissingTag),
+        text=_spans(entry.text),
+        heroes=first.heroes,
+        hero_names=sorted(h.name for h in first.suggestion.heroes),
+        offers=[
+            OfferOut(
+                key=offer.row.key,
+                dismiss_key=offer.dismiss_key,
+                text=_spans(offer.row.text),
+                needs_name=isinstance(offer.row.suggestion, MissingTag),
+            )
+            for offer in entry.offers
+        ],
     )
 
 
@@ -90,7 +103,7 @@ def _page(deck_id: int) -> SharedRulesOut:
     view = services.shared_rules_view(deck_id)
     return SharedRulesOut(
         rules=[SharedRuleOut.model_validate(r) for r in view.rules],
-        suggestions=[_suggestion(s) for s in services.suggestions(deck_id)],
+        suggestions=[_suggestion(e) for e in services.suggestion_entries(deck_id)],
         hero_options=[OptionOut(name=n, label=v) for n, v in view.hero_options.items()],
         groups=[GroupOut(name=n, heroes=list(h)) for n, h in view.groups],
         group_hero_options=list(view.group_hero_options),

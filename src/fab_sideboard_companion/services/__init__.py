@@ -352,7 +352,7 @@ from fab_sideboard_companion.services.suggestions import (
     preview_by_key as preview_by_key,
 )
 from fab_sideboard_companion.services.suggestions import (
-    suggestions as suggestions,
+    suggestion_entries as suggestion_entries,
 )
 from fab_sideboard_companion.services.tags import (
     add_opponent_tag as add_opponent_tag,

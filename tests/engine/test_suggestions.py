@@ -387,3 +387,20 @@ def test_repeated_swap_stays_when_a_hero_rule_overrides_the_shared_swap() -> Non
     own = [_hero_rule(h, {IN: 2}, {}) for h in (H1, H2, H3)]
     found = suggest_rules([shared, *own], _matchups(H1, H2, H3), DeckTags(), CARD_TAGS)
     assert [(s.count, s.heroes) for s in _repeated(found)] == [(2, (H1, H2, H3))]
+
+
+def test_no_missing_tag_when_a_shared_swap_covers_the_heroes() -> None:
+    matchups = _matchups(H1, H2, H3, H4)
+
+    def missing(rules: list[Rule]) -> list[tuple[CardKey, ...]]:
+        found = suggest_rules(rules, matchups, DeckTags(), CARD_TAGS)
+        return [s.heroes for s in found if isinstance(s, MissingTag)]
+
+    # Any count covers them.
+    assert not missing([_shared(IN, 1, H1, H2, H3)])
+    # One more hero than the rule lists: offered again.
+    more = [_shared(IN, 1, H1, H2, H3), _hero_rule(H4, {IN: 1}, {})]
+    assert missing(more) == [(H1, H2, H3, H4)]
+    # A hero rule of the card keeps the shared swap unread in it.
+    own = [_shared(IN, 1, H1, H2, H3), _hero_rule(H1, {IN: 2}, {})]
+    assert missing(own) == [(H1, H2, H3)]

@@ -31,7 +31,9 @@ Four patterns (owner decisions):
   is never ``core``; of several ``A`` the largest count wins (then the name).
   Not offered when a general rule for ``T`` already has those tag lines.
 * ``MissingTag``: at least ``MIN_UNTAGGED_HEROES`` heroes bring a card in and no
-  one opponent tag is on all of them. The tag name is left to the user.
+  one opponent tag is on all of them. The tag name is left to the user. Not offered
+  when one shared swap bringing the card in, of any count, already lists and reaches
+  them all (owner decision).
 * ``RepeatedSwap``: at least ``MIN_REPEATED_HEROES`` heroes bring in (or cut)
   the same count of a card, whatever their tags. Proposes a shared swap
   listing them: one card line with that count. Not offered when one shared
@@ -351,7 +353,10 @@ def _shared_card_tag(
 
 
 def _missing_tags(
-    ins: Mapping[CardKey, Counter[CardKey]], tags: DeckTags
+    rules: list[Rule],
+    matchups: list[Matchup],
+    ins: Mapping[CardKey, Counter[CardKey]],
+    tags: DeckTags,
 ) -> list[Suggestion]:
     bringers: dict[CardKey, list[CardKey]] = {}
     for hero in sorted(ins):
@@ -362,7 +367,9 @@ def _missing_tags(
         if len(heroes) < MIN_UNTAGGED_HEROES:
             continue
         common = frozenset.intersection(*(tags.opponent_tags(h) for h in heroes))
-        if not common:
+        if not common and not _already_shared(
+            rules, matchups, (card, Side.ADD), tuple(heroes)
+        ):
             found.append(MissingTag(card=card, heroes=tuple(heroes)))
     return found
 
@@ -370,20 +377,24 @@ def _missing_tags(
 def _already_shared(
     rules: list[Rule],
     matchups: list[Matchup],
-    swap: tuple[CardKey, Side, int],
+    swap: tuple[CardKey, Side],
     heroes: tuple[CardKey, ...],
+    count: int | None = None,
 ) -> bool:
     """Whether one shared swap of ``swap`` lists ``heroes`` and is read in each.
+
+    ``count``: only a swap of that count (``None``: any).
 
     Read means ``read_shared_swaps`` returns it for a plan of the hero: a hero
     rule naming the card (or the swap off there) leaves it unread.
     """
-    card, side, count = swap
+    card, side = swap
     for rule in rules:
         line = shared_swap_line(rule)
         if (
             line is None
-            or (line.key, line.side, line.count) != (card, side, count)
+            or (line.key, line.side) != (card, side)
+            or (count is not None and line.count != count)
             or rule.condition is None
             or not rule.condition.heroes >= set(heroes)
         ):
@@ -418,7 +429,7 @@ def _repeated_swaps(
         pattern = tuple(heroes)
         if (
             len(pattern) < MIN_REPEATED_HEROES
-            or _already_shared(rules, matchups, (card, side, count), pattern)
+            or _already_shared(rules, matchups, (card, side), pattern, count)
             or (side is Side.ADD and (card, pattern) in by_tag)
         ):
             continue
@@ -470,4 +481,9 @@ def suggest_rules(
     repeated = _repeated_swaps(
         rule_list, matchups, {Side.ADD: ins, Side.REMOVE: outs}, shared_tag
     )
-    return (*shared_tag, *shared_card, *_missing_tags(ins, tags), *repeated)
+    return (
+        *shared_tag,
+        *shared_card,
+        *_missing_tags(rule_list, matchups, ins, tags),
+        *repeated,
+    )

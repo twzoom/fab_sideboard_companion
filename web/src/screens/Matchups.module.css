@@ -31,6 +31,8 @@
 
 .plan {
   padding: 20px 28px;
+  /* A scrollbar that comes with a new message must not move + and − sideways. */
+  scrollbar-gutter: stable;
 }
 
 .find {

@@ -64,16 +64,14 @@ export function Matchups() {
                 <Text c="dimmed">No matchups yet. Add one from the list.</Text>
               )
             ) : page.data !== undefined ? (
-              <>
-                <NewCardFlags deckId={id} plan={page.data.plan} />
-                <MatchupEditor
-                  key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
-                  deckId={id}
-                  page={page.data}
-                  error={error}
-                  onError={setError}
-                />
-              </>
+              <MatchupEditor
+                key={`${page.data.plan.hero}|${page.data.plan.kind}|${page.data.plan.name}`}
+                deckId={id}
+                page={page.data}
+                error={error}
+                onError={setError}
+                notices={<NewCardFlags deckId={id} plan={page.data.plan} />}
+              />
             ) : page.error !== null ? (
               <NoPlan message={errorMessage(page.error)} deckId={deckId} />
             ) : null}

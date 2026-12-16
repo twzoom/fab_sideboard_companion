@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import type {
   EditorLineOut,
@@ -52,17 +52,20 @@ function sign(count: number): string {
   return count > 0 ? `+${count}` : `−${-count}`;
 }
 
-/** One plan: header, suggestions, flags, notes, cards and equipment, every edit saved at once. */
+/** One plan: header, notes, cards, then equipment and messages; every edit saved at once. */
 export function MatchupEditor({
   deckId,
   page,
   error,
   onError,
+  notices,
 }: {
   deckId: number;
   page: MatchupOut;
   error: unknown;
   onError: (error: unknown) => void;
+  /** More messages about the open plan, shown with the editor's own. */
+  notices?: ReactNode;
 }) {
   const edits = usePlanEdits(deckId, planRef(page.plan), onError);
   const navigate = useNavigate();
@@ -134,19 +137,9 @@ export function MatchupEditor({
           onDeleted={afterDelete}
         />
       )}
-      {error !== undefined && (
-        <Alert color="red" mt="sm" role="alert" withCloseButton onClose={() => onError(undefined)}>
-          {errorMessage(error)}
-        </Alert>
-      )}
       {readOnly && (
         <Alert color="gray" mt="sm">
           Archived ({page.archived_reason}). It never prints and is left out of the list.
-        </Alert>
-      )}
-      {page.message !== null && (
-        <Alert color="yellow" mt="sm">
-          {page.message}
         </Alert>
       )}
       {page.without_hero && <PickHero deckId={deckId} page={page} edits={edits} />}
@@ -158,12 +151,35 @@ export function MatchupEditor({
             : page.target.heroes.map((hero) => hero.label).join(", ")}
         </Text>
       )}
-      <SuggestionHint deckId={deckId} hero={page.plan.hero} />
-      {page.flags !== null && <Flags page={page} edits={edits} disabled={readOnly} />}
       <Notes page={page} edits={edits} disabled={readOnly} />
-      {page.editor !== null && page.result !== null && (
-        <Cards deckId={deckId} page={page} edits={edits} disabled={readOnly} />
-      )}
+      <div className={classes.editorColumns}>
+        {page.editor !== null && page.result !== null && (
+          <Cards deckId={deckId} page={page} edits={edits} disabled={readOnly} />
+        )}
+        {/* What comes and goes with an edit is shown here, so the cards never move. */}
+        <aside className={classes.aside}>
+          <Equipment page={page} edits={edits} disabled={readOnly} />
+          {error !== undefined && (
+            <Alert
+              color="red"
+              mt="sm"
+              role="alert"
+              withCloseButton
+              onClose={() => onError(undefined)}
+            >
+              {errorMessage(error)}
+            </Alert>
+          )}
+          {page.message !== null && (
+            <Alert color="yellow" mt="sm">
+              {page.message}
+            </Alert>
+          )}
+          {notices}
+          {page.flags !== null && <Flags page={page} edits={edits} disabled={readOnly} />}
+          <SuggestionHint deckId={deckId} hero={page.plan.hero} />
+        </aside>
+      </div>
     </div>
   );
 }
@@ -415,30 +431,13 @@ function Cards({
   const shownRows = all ? editor.main : editor.main.slice(0, short);
   const hidden = editor.main.length - short;
   return (
-    <div className={classes.editorColumns}>
-      <div className={classes.cards}>
-        {editor.sideboard.length > 0 && (
-          <section aria-label="Bring in from the sideboard">
-            <Title order={3} size="sm" className={classes.heading}>
-              Bring in from the sideboard
-            </Title>
-            {editor.sideboard.map((line) => (
-              <CardRow
-                canShare={!disabled && page.target === null}
-                key={cardId(line.key)}
-                deckId={deckId}
-                line={line}
-                edits={edits}
-                disabled={disabled}
-              />
-            ))}
-          </section>
-        )}
-        <section aria-label="Main deck">
+    <div className={classes.cards}>
+      {editor.sideboard.length > 0 && (
+        <section aria-label="Bring in from the sideboard">
           <Title order={3} size="sm" className={classes.heading}>
-            Main deck
+            Bring in from the sideboard
           </Title>
-          {shownRows.map((line) => (
+          {editor.sideboard.map((line) => (
             <CardRow
               canShare={!disabled && page.target === null}
               key={cardId(line.key)}
@@ -448,54 +447,80 @@ function Cards({
               disabled={disabled}
             />
           ))}
-          {hidden > 0 && (
-            <div className={classes.row}>
-              <Text className={classes.name} c="dimmed">
-                {all
-                  ? "All main deck cards shown"
-                  : `${hidden} more main deck ${hidden === 1 ? "card" : "cards"}`}
-              </Text>
-              <Button size="compact-xs" variant="subtle" onClick={() => setAll(!all)}>
-                {all ? "Show fewer" : "Show all"}
-              </Button>
-            </div>
-          )}
         </section>
-      </div>
-      {editor.equipment.length > 0 && (
-        <aside className={classes.aside}>
-          <section aria-label="Equipment">
-            <Title order={3} size="sm" className={classes.heading}>
-              Equipment
-            </Title>
-            {slotKeys(editor.equipment).map(([key, slot]) => (
-              <div key={key} className={classes.slot}>
-                <Text size="sm" c="dimmed" w={76}>
-                  {slot.group}
-                </Text>
-                <Group gap={6}>
-                  <Button size="compact-sm" variant="filled" aria-pressed="true">
-                    {slot.worn.name}
-                  </Button>
-                  {slot.options.map((option) => (
-                    <Button
-                      key={option.name}
-                      size="compact-sm"
-                      variant="default"
-                      aria-pressed="false"
-                      disabled={disabled}
-                      onClick={() => void edits.setEquipment(slot.worn, option)}
-                    >
-                      {option.name}
-                    </Button>
-                  ))}
-                </Group>
-              </div>
-            ))}
-          </section>
-        </aside>
       )}
+      <section aria-label="Main deck">
+        <Title order={3} size="sm" className={classes.heading}>
+          Main deck
+        </Title>
+        {shownRows.map((line) => (
+          <CardRow
+            canShare={!disabled && page.target === null}
+            key={cardId(line.key)}
+            deckId={deckId}
+            line={line}
+            edits={edits}
+            disabled={disabled}
+          />
+        ))}
+        {hidden > 0 && (
+          <div className={classes.row}>
+            <Text className={classes.name} c="dimmed">
+              {all
+                ? "All main deck cards shown"
+                : `${hidden} more main deck ${hidden === 1 ? "card" : "cards"}`}
+            </Text>
+            <Button size="compact-xs" variant="subtle" onClick={() => setAll(!all)}>
+              {all ? "Show fewer" : "Show all"}
+            </Button>
+          </div>
+        )}
+      </section>
     </div>
+  );
+}
+
+function Equipment({
+  page,
+  edits,
+  disabled,
+}: {
+  page: MatchupOut;
+  edits: Edits;
+  disabled: boolean;
+}) {
+  const equipment = page.editor?.equipment ?? [];
+  if (equipment.length === 0 || page.result === null) return null;
+  return (
+    <section aria-label="Equipment">
+      <Title order={3} size="sm" className={classes.heading}>
+        Equipment
+      </Title>
+      {slotKeys(equipment).map(([key, slot]) => (
+        <div key={key} className={classes.slot}>
+          <Text size="sm" c="dimmed" w={76}>
+            {slot.group}
+          </Text>
+          <Group gap={6}>
+            <Button size="compact-sm" variant="filled" aria-pressed="true">
+              {slot.worn.name}
+            </Button>
+            {slot.options.map((option) => (
+              <Button
+                key={option.name}
+                size="compact-sm"
+                variant="default"
+                aria-pressed="false"
+                disabled={disabled}
+                onClick={() => void edits.setEquipment(slot.worn, option)}
+              >
+                {option.name}
+              </Button>
+            ))}
+          </Group>
+        </div>
+      ))}
+    </section>
   );
 }
 

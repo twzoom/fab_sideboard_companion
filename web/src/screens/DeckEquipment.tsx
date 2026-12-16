@@ -24,12 +24,6 @@ export function DeckEquipment({
       <Title order={3} size="sm" className={classes.zoneTitle}>
         Equipment
       </Title>
-      {edit.equipment.open_titles.length > 0 && (
-        <Text size="sm" c="yellow" mb={6}>
-          Wear one of each group's items, or leave it empty: {edit.equipment.open_titles.join(", ")}
-          .
-        </Text>
-      )}
       {edit.equipment.rows.map((row) => (
         <div key={row.group} className={classes.slot} data-open={row.pending || undefined}>
           <Text size="sm" c="dimmed">
@@ -72,6 +66,13 @@ export function DeckEquipment({
           </Group>
         </div>
       ))}
+      {/* Below the rows: it goes with a pick and must not move the buttons. */}
+      {edit.equipment.open_titles.length > 0 && (
+        <Text size="sm" c="yellow" mb={6}>
+          Wear one of each group's items, or leave it empty: {edit.equipment.open_titles.join(", ")}
+          .
+        </Text>
+      )}
     </section>
   );
 }

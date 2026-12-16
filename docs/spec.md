@@ -321,8 +321,9 @@ a default loadout pick can only be discarded there: the web app doesn't offer th
    matchups are never changed or deleted, and names you skipped stay skipped. While the sync is a pending review they
    wait and import when you apply it; a discarded review imports nothing. A sync in *Keep* mode imports no matchups.
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
-   "Cancel" appear after the first change, below the split editor so that nothing moves when they appear; undoing it
-   or leaving the page drops it. Save works like a sync (a new version; matchups that change are reviewed first; a
+   "Cancel" stay at the bottom of the view, below the split editor, and work after the first change; undoing it
+   or leaving the page drops it. Nothing an edit brings up moves the cards, here or in the matchup editor: messages,
+   flags and suggestions are shown in the column beside them. Save works like a sync (a new version; matchups that change are reviewed first; a
    Save that only moves a Modular card to another slot needs no review, though it can reopen an acknowledged
    empty-slot warning); moving a card sets the PDF split mode to *keep*.
    Cards that left the card data are listed and dropped by Save. Editing is disabled while a review is pending. A

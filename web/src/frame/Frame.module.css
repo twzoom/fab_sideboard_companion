@@ -164,6 +164,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* A scrollbar that comes with an edit must not move the controls sideways. */
+  scrollbar-gutter: stable;
   padding: 20px;
 }
 

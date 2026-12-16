@@ -56,6 +56,13 @@ function recorder(answer: unknown = noContent) {
   return { seen, handler };
 }
 
+/** The Save bar is always there; without a change its buttons do nothing. */
+function expectUnchanged() {
+  const bar = within(screen.getByRole("region", { name: "Unsaved changes" }));
+  expect(bar.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(bar.getByRole("button", { name: "Cancel" })).toBeDisabled();
+}
+
 test("shows the counts with their breakdown and the checks", async () => {
   open();
   expect(await screen.findByText("Main Cards")).toBeVisible();
@@ -77,7 +84,7 @@ test("one list of cards with main and sideboard counts, tags and the core lock",
     "aria-pressed",
     "true",
   );
-  expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
+  expectUnchanged();
 });
 
 test("says when the default loadout needs a pick", async () => {
@@ -103,7 +110,7 @@ test("a move shows at once with the Save bar, and Cancel goes back", async () =>
   expect(screen.getByRole("button", { name: "Deck settings" })).toBeDisabled();
   await userEvent.click(bar.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(cancel.seen).toHaveLength(1));
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+  await waitFor(expectUnchanged);
   expect(await screen.findByText("3 / 0")).toBeVisible();
 });
 
@@ -117,7 +124,7 @@ test("the next move carries the draft of the one before", async () => {
   expect(move.seen.map((body) => (body as { draft: string | null }).draft)).toEqual([null, "d1"]);
 });
 
-test("Save writes the draft, says what happened and drops the bar", async () => {
+test("Save writes the draft, says what happened and idles the bar", async () => {
   open({
     "/api/decks/1/edit/moves": moved(),
     "/api/decks/1/edit/save": {
@@ -129,7 +136,7 @@ test("Save writes the draft, says what happened and drops the bar", async () => 
   await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
   await userEvent.click(await screen.findByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved Fang aggro: a new version.")).toBeVisible();
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+  await waitFor(expectUnchanged);
 });
 
 test("an expired draft goes back to the saved deck and says so", async () => {
@@ -275,7 +282,7 @@ test("a stale save drops the draft, shows why, and the message goes with the nex
   await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
   await userEvent.click(await screen.findByRole("button", { name: "Save" }));
   expect(await screen.findByText("The deck changed: reload it.")).toBeVisible();
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull());
+  await waitFor(expectUnchanged);
   expect(await screen.findByText("3 / 0")).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Move Red card to sideboard" }));
   await waitFor(() => expect(screen.queryByText("The deck changed: reload it.")).toBeNull());

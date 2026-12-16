@@ -1,5 +1,5 @@
 import { Button, CloseButton, Group, Popover, Text } from "@mantine/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../api";
@@ -8,6 +8,18 @@ import { client } from "../client/client.gen";
 import { downloadPdf } from "../screens/downloadPdf";
 import { countText } from "../screens/Print";
 import { saveSettingsNow } from "../screens/usePrintSettings";
+
+/** Resolves once no edit is queued or being saved, so that the PDF holds all of them. */
+function editsSaved(queryClient: QueryClient): Promise<void> {
+  if (queryClient.isMutating() === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const stop = queryClient.getMutationCache().subscribe(() => {
+      if (queryClient.isMutating() > 0) return;
+      stop();
+      resolve();
+    });
+  });
+}
 
 /**
  * The deck's one "Download PDF", beside the tabs. Disabled with the reason as its tooltip when
@@ -25,7 +37,8 @@ export function DownloadButton({ deckId, deckName }: { deckId: number; deckName:
   // again what can print.
   useEffect(() => {
     const id = client.interceptors.response.use((response, request) => {
-      if (request.method !== "GET") {
+      // The preview is sent as a POST and changes nothing.
+      if (request.method !== "GET" && !request.url.endsWith("/pdf-preview")) {
         void queryClient.invalidateQueries({
           queryKey: printViewQueryKey({ path: { deck_id: deckId } }),
         });
@@ -50,7 +63,7 @@ export function DownloadButton({ deckId, deckName }: { deckId: number; deckName:
     }
     setDownloading(true);
     try {
-      await saveSettingsNow();
+      await Promise.all([saveSettingsNow(), editsSaved(queryClient)]);
       setProblem(await downloadPdf(deckId, deckName));
     } catch {
       setProblem(errorMessage(undefined));

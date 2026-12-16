@@ -35,7 +35,7 @@ page load; unsaved input is gone), `click`, `fill`, `wait_for`, `screenshot` and
 from fixtures; `format`: `CC`, `SAGE` or `LL`, where the exports state none). `import_fixture` writes to the test
 database and opens the deck list; the Decks page's own drop box is not driven. `text` and `pdf` of that step are
 file names inside `tests/fixtures/fabrary/`. A step names one target: `button`, `tab`, `label` or `text`; only
-visible elements match. The tabs and the Decks and Export buttons are links: use `text`.
+visible elements match. The tabs and the Decks button are links: use `text`.
 
 ## Example
 

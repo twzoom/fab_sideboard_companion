@@ -1,8 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type { ErrorOut, PdfSettingsModel, PrintViewOut } from "../client/types.gen";
 import { type Answers, openApp, PRINT_ANSWERS, PRINT_SETTINGS, PRINT_VIEW } from "../testing/app";
+import { page, tab } from "../testing/matchups";
 
 beforeEach(() => {
   URL.createObjectURL = () => "blob:0";
@@ -126,4 +127,62 @@ test("a change sent to the app asks again what can print", async () => {
   await waitFor(() => expect(found).toHaveAttribute("title"));
   await userEvent.click(await screen.findByRole("radio", { name: "Dots" }));
   await waitFor(() => expect(found).toBeEnabled(), { timeout: 4000 });
+});
+
+/** An answer that waits until `release` is called. */
+function held() {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { gate, release: () => release() };
+}
+
+/** Long enough for a download that does not wait to have been asked for. */
+const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+test("a matchup edit still being saved is waited for", async () => {
+  const save = held();
+  const { answers, calls } = answersFor(PRINT_VIEW, {
+    "/api/decks/1/matchups": tab(),
+    "/api/decks/1/matchup": page("Dorinthea"),
+    "/api/decks/1/matchup/note": async () => {
+      await save.gate;
+      return page("Dorinthea");
+    },
+  });
+  openApp("/decks/1/matchups", answers);
+  await userEvent.type(await screen.findByRole("textbox", { name: "Notes" }), "Block early");
+  await userEvent.click(await enabledButton());
+  await pause();
+  expect(calls.downloads).toBe(0);
+  save.release();
+  await waitFor(() => expect(calls.downloads).toBe(1));
+});
+
+test.each([
+  ["PUT", () => screen.findByRole("radio", { name: "Dots" })],
+  ["DELETE", () => screen.findByRole("button", { name: "Reset to defaults" })],
+])("a settings %s still running after the Print tab is left is waited for", async (sent, find) => {
+  const save = held();
+  let started = false;
+  const { answers, calls } = answersFor(PRINT_VIEW, {
+    "/api/pdf-settings": async (request: Request) => {
+      if (request.method === sent) {
+        started = true;
+        await save.gate;
+      }
+      return PRINT_SETTINGS;
+    },
+  });
+  openApp("/decks/1/print", answers);
+  await userEvent.click(await find());
+  const tabs = screen.getByRole("navigation", { name: "Deck pages" });
+  await userEvent.click(within(tabs).getByRole("link", { name: "Deck" }));
+  await waitFor(() => expect(started).toBe(true));
+  await userEvent.click(await enabledButton());
+  await pause();
+  expect(calls.downloads).toBe(0);
+  save.release();
+  await waitFor(() => expect(calls.downloads).toBe(1));
 });

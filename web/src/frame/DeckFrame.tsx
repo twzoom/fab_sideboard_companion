@@ -7,6 +7,7 @@ import { deckOptions } from "../client/@tanstack/react-query.gen";
 import { NotFound } from "../screens/NotFound";
 import { UpdateDialog } from "../screens/UpdateDialog";
 import { Banner } from "./Banner";
+import { DownloadButton } from "./DownloadButton";
 import classes from "./Frame.module.css";
 import { LinkButton } from "./links";
 import { PendingBanner } from "./PendingBanner";
@@ -72,9 +73,7 @@ function OpenDeck({ deckId }: { deckId: string }) {
         >
           Update from Fabrary
         </Button>
-        <LinkButton to="/decks/$deckId/print" params={{ deckId }} size="xs">
-          Export PDF
-        </LinkButton>
+        <DownloadButton key={deck.deck_id} deckId={deck.deck_id} deckName={deck.name} />
       </div>
       {deck.review_pending && !onReview && <PendingBanner deckId={deck.deck_id} />}
       {updating && <UpdateDialog deckId={deck.deck_id} opened onClose={() => setUpdating(false)} />}

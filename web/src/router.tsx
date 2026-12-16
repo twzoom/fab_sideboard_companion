@@ -90,18 +90,10 @@ const matchupsRules = createRoute({
   validateSearch: (): MatchupsSearch => ({}),
 });
 
-/** "Export PDF" elsewhere opens the Print tab with the download asked for. */
-export interface PrintSearch {
-  download?: true;
-}
-
 const print = createRoute({
   getParentRoute: () => deck,
   path: "/print",
   component: Print,
-  validateSearch: (search: Record<string, unknown>): PrintSearch => ({
-    download: search.download === true || search.download === "true" ? true : undefined,
-  }),
 });
 
 /** The pending change review of an update; there only while the deck has one. */

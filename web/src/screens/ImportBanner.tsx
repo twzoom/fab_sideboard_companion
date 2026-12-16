@@ -1,7 +1,6 @@
 import { Alert, Text } from "@mantine/core";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { ImportedOut } from "../client/types.gen";
-import { LinkButton } from "../frame/links";
 
 function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
@@ -24,7 +23,6 @@ export function ImportBanner({ deckId }: { deckId: number }) {
   const navigate = useNavigate();
   if (imported === undefined || imported.deck_id !== deckId) return null;
 
-  const canExport = imported.matchups === "imported" && imported.matchups_created > 0;
   return (
     <Alert
       color="teal"
@@ -34,17 +32,6 @@ export function ImportBanner({ deckId }: { deckId: number }) {
       onClose={() => void navigate({ to: ".", replace: true, state: {} })}
       closeButtonLabel="Dismiss"
     >
-      {canExport && (
-        <LinkButton
-          to="/decks/$deckId/print"
-          params={{ deckId: String(deckId) }}
-          search={{ download: true }}
-          size="xs"
-          mb="xs"
-        >
-          Download PDF
-        </LinkButton>
-      )}
       {imported.unclear_names > 0 && (
         <Text size="sm">
           {plural(imported.unclear_names, "matchup doesn't", "matchups don't")} name a hero yet:

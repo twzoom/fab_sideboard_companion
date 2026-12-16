@@ -34,7 +34,7 @@ def test_import_edit_and_print(app_url: str, browser_folder: None) -> None:
         page.wait_for_load_state("networkidle")  # the edit is saved
         page.get_by_role("link", name="Print", exact=True).click()
         with page.expect_download() as download:
-            page.get_by_role("button", name="Download PDF").first.click()
+            page.get_by_role("button", name="Download PDF").click()
         data = Path(download.value.path()).read_bytes()
         browser.close()
 

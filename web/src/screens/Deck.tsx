@@ -6,7 +6,7 @@ import { errorMessage } from "../api";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
 import type { DeckOut, FlagOut } from "../client/types.gen";
 import classes from "./Deck.module.css";
-import { DeckCards } from "./DeckCards";
+import { DeckCards, useTagEdit } from "./DeckCards";
 import { DeckEquipment } from "./DeckEquipment";
 import { DeckSettings } from "./DeckSettings";
 import { TagOrders } from "./TagOrders";
@@ -31,6 +31,7 @@ export function Deck() {
 function OpenDeck({ deck }: { deck: DeckOut }) {
   const editing = useDeckEdit(deck.deck_id);
   const { edit } = editing;
+  const tagEdit = useTagEdit(deck.deck_id);
   const [settings, setSettings] = useState(false);
   return (
     <>
@@ -49,61 +50,89 @@ function OpenDeck({ deck }: { deck: DeckOut }) {
           Deck settings
         </Button>
       </Group>
-      {editing.saved !== null && (
-        <Alert color="green" mb="sm" role="status">
-          {editing.saved.message}
-        </Alert>
-      )}
-      {edit?.notice != null && (
-        <Alert color="yellow" mb="sm">
-          {edit.notice}
-        </Alert>
-      )}
-      {editing.error !== undefined && (
-        <Alert color="red" mb="sm" role="alert">
-          {errorMessage(editing.error)}
-        </Alert>
-      )}
-      {edit !== undefined && (edit.can_save || edit.dirty) && (
-        <Group className={classes.bar} mb="sm" role="region" aria-label="Unsaved changes">
-          <Button onClick={editing.save} disabled={!edit.can_save || editing.busy}>
-            Save
-          </Button>
-          <Button variant="default" onClick={editing.cancel} disabled={editing.busy}>
-            Cancel
-          </Button>
-          <Text size="sm" c="dimmed">
-            {edit.missing.length > 0
-              ? `Pick ${edit.missing.join(", ")} to save.`
-              : "Saves your changes. If a matchup would change, it waits for your review."}
-          </Text>
-        </Group>
-      )}
-      {edit?.problems.map((problem) => (
-        <Text key={problem} size="sm" c="red" mb={4}>
-          {problem}
-        </Text>
-      ))}
-      {edit?.left_out.map((line) => (
-        <Alert key={line} color="yellow" mb="sm">
-          {line}
-        </Alert>
-      ))}
       <div className={classes.columns}>
-        {edit !== undefined && <DeckCards deckId={deck.deck_id} edit={edit} editing={editing} />}
+        {/* Nothing goes above the card list after an edit: a row must not move under the pointer. */}
+        <div className={classes.main}>
+          {edit !== undefined && (
+            <DeckCards deckId={deck.deck_id} edit={edit} editing={editing} tagEdit={tagEdit} />
+          )}
+          <SaveBar editing={editing} />
+        </div>
         <aside className={classes.aside} aria-label="Equipment, tags and checks">
+          {edit !== undefined && <DeckEquipment edit={edit} editing={editing} />}
+          {editing.saved !== null && (
+            <Alert color="green" mb="sm" role="status">
+              {editing.saved.message}
+            </Alert>
+          )}
+          {edit?.notice != null && (
+            <Alert color="yellow" mb="sm">
+              {edit.notice}
+            </Alert>
+          )}
+          {editing.error !== undefined && (
+            <Alert color="red" mb="sm" role="alert">
+              {errorMessage(editing.error)}
+            </Alert>
+          )}
+          {tagEdit.error !== null && (
+            <Alert color="red" mb="sm" role="alert">
+              {errorMessage(tagEdit.error)}
+            </Alert>
+          )}
+          {edit?.problems.map((problem) => (
+            <Text key={problem} size="sm" c="red" mb={4}>
+              {problem}
+            </Text>
+          ))}
+          {edit?.left_out.map((line) => (
+            <Alert key={line} color="yellow" mb="sm">
+              {line}
+            </Alert>
+          ))}
           {deck.loadout_pick !== null && (
             <Alert color="yellow" mb="md">
               {PICK_TEXT[deck.loadout_pick]}
             </Alert>
           )}
-          {edit !== undefined && <DeckEquipment edit={edit} editing={editing} />}
           <TagOrders deckId={deck.deck_id} />
           <Flags flags={deck.flags} />
         </aside>
       </div>
       <DeckSettings deck={deck} opened={settings} onClose={() => setSettings(false)} />
     </>
+  );
+}
+
+/** Always there, so that it never pops up over a row; its buttons wait for a change. */
+function SaveBar({ editing }: { editing: ReturnType<typeof useDeckEdit> }) {
+  const { edit } = editing;
+  const changed = edit !== undefined && (edit.can_save || edit.dirty);
+  let text = "";
+  if (changed) {
+    text =
+      edit.missing.length > 0
+        ? `Pick ${edit.missing.join(", ")} to save.`
+        : "Saves your changes. If a matchup would change, it waits for your review.";
+  }
+  return (
+    <Group className={classes.bar} mt="sm" wrap="nowrap" role="region" aria-label="Unsaved changes">
+      <Button flex="none" onClick={editing.save} disabled={edit?.can_save !== true || editing.busy}>
+        Save
+      </Button>
+      <Button
+        flex="none"
+        variant="default"
+        onClick={editing.cancel}
+        disabled={!changed || editing.busy}
+      >
+        Cancel
+      </Button>
+      {/* One line: a taller bar would cover the row above it. */}
+      <Text size="sm" c="dimmed" truncate title={text} miw={0}>
+        {text}
+      </Text>
+    </Group>
   );
 }
 

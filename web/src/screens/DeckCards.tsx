@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, Text, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, TextInput, Title } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { errorMessage } from "../api";
@@ -12,24 +12,8 @@ import type { useDeckEdit } from "./useDeckEdit";
 const idOf = (card: CardOut) => `${card.name}|${card.pitch}`;
 
 /** Tag edits save at once, one at a time: each waits for the tag list to be fetched again. */
-interface TagEdit {
-  run: (call: () => Promise<unknown>) => Promise<unknown>;
-  busy: boolean;
-}
-
-/** One list of the deck's cards: counts, buttons that move a copy, tags and the core lock. */
-export function DeckCards({
-  deckId,
-  edit,
-  editing,
-}: {
-  deckId: number;
-  edit: EditOut;
-  editing: ReturnType<typeof useDeckEdit>;
-}) {
+export function useTagEdit(deckId: number) {
   const queryClient = useQueryClient();
-  const { data: tags } = useQuery(deckTagsOptions({ path: { deck_id: deckId } }));
-  const byCard = new Map(tags?.rows.map((row) => [idOf(row.key), row]));
   const mutation = useMutation({
     mutationFn: async (call: () => Promise<unknown>) => {
       await call();
@@ -38,17 +22,30 @@ export function DeckCards({
       });
     },
   });
-  const tagEdit: TagEdit = { run: mutation.mutateAsync, busy: mutation.isPending };
+  return { run: mutation.mutateAsync, busy: mutation.isPending, error: mutation.error };
+}
+
+type TagEdit = ReturnType<typeof useTagEdit>;
+
+/** One list of the deck's cards: counts, buttons that move a copy, tags and the core lock. */
+export function DeckCards({
+  deckId,
+  edit,
+  editing,
+  tagEdit,
+}: {
+  deckId: number;
+  edit: EditOut;
+  editing: ReturnType<typeof useDeckEdit>;
+  tagEdit: TagEdit;
+}) {
+  const { data: tags } = useQuery(deckTagsOptions({ path: { deck_id: deckId } }));
+  const byCard = new Map(tags?.rows.map((row) => [idOf(row.key), row]));
   return (
-    <div className={classes.cards}>
+    <div>
       <Title order={3} size="sm" className={classes.zoneTitle}>
         Cards<span>Main / sideboard</span>
       </Title>
-      {mutation.isError && (
-        <Text size="sm" c="red" role="alert" mb={6}>
-          {errorMessage(mutation.error)}
-        </Text>
-      )}
       <ul className={classes.list} aria-label="Cards">
         {edit.rows.map((row) => (
           <CardRow
@@ -110,6 +107,16 @@ function CardRow({
       {tags !== undefined && (
         <CoreLock deckId={deckId} card={key} locked={tags.core} tagEdit={tagEdit} />
       )}
+      {/* Always laid out, so that − and + keep their place when it shows. */}
+      <Button
+        variant="subtle"
+        size="compact-xs"
+        aria-label={`Reset ${key.name}`}
+        style={{ visibility: row.differs ? "visible" : "hidden" }}
+        onClick={() => editing.reset(key)}
+      >
+        Reset
+      </Button>
       <ActionIcon
         variant="default"
         size="sm"
@@ -131,16 +138,6 @@ function CardRow({
       >
         +
       </ActionIcon>
-      {row.differs && (
-        <Button
-          variant="subtle"
-          size="compact-xs"
-          aria-label={`Reset ${key.name}`}
-          onClick={() => editing.reset(key)}
-        >
-          Reset
-        </Button>
-      )}
     </li>
   );
 }

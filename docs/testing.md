@@ -15,10 +15,11 @@ The web app's checks (`[[check.commands]]` of `workflow.toml`; `just test-web`):
 that `web/src/client` is what `web/openapi.json` generates. They run in `py-check` when `web/` changed, in the full
 suite and in CI. `tests/api/test_web_client.py` compares `web/openapi.json` with the API.
 
-## Browser test
+## Browser tests
 
 `tests/browser/` drives the built web app with Playwright on a mini card set (the cards of `sage.pdf` only, so it needs
-no card data): import the pdf, edit a matchup, download the PDF. It runs only with `FAB_BROWSER_TEST=1`
+no card data): import the pdf, edit a matchup, download the PDF; and check that no control moves after an edit. The
+tests run only with `FAB_BROWSER_TEST=1`
 (`just test-browser`, after `just build-web` and `just install-browser`), so the full suite and `py-check` skip it. CI's
 `browser` job runs it, with `FAB_REQUIRE_BROWSER=1` so a missing build or browser fails instead of skipping.
 

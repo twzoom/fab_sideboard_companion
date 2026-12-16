@@ -1,4 +1,4 @@
-"""Fixtures of the browser test: a mini card set and the app served on this machine."""
+"""Fixtures of the browser tests: a mini card set and the app served on this machine."""
 
 import threading
 from pathlib import Path

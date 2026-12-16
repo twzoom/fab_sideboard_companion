@@ -182,6 +182,8 @@ A going first or going second plan says what to do when you end up there; it has
 * A hero with any plan is not in Not started. Archiving and restoring apply to all of a hero's plans.
 * Lists show one row per plan, named "Hero", "Hero — Going first", "Hero — Going second" or "Hero — name", in that
   order. Sync review, new sideboard cards and suggestion previews work per plan.
+* A matchup page shows the plan badges only when the hero has more than one plan, or its only plan is not the plain
+  one; "+ Plan" is always there.
 
 ### Class and tag matchups
 
@@ -715,6 +717,8 @@ rule of the plan names its card; other rules that list heroes are not read (abso
   arcane-heavy?"
 * **Shared card tag:** "Every aggro matchup cuts 2 cards tagged slow. Replace those 5 hero rules' lines with one tag rule?"
 * **Suggest a missing tag:** "Card X is brought in against Heroes A, B and C, which share no tag. Tag them together?"
+  Not offered when one shared swap bringing the card in, of any count, already lists and reaches them all (owner
+  decision).
 * **Repeated swap:** "You bring in 2 X in 8 matchups. Make it one rule?" or "You take out 1 Y in 6 matchups. Make
   it one rule?": at least 3 heroes bring in (or cut) the same count of a card, with or without a shared tag. It makes
   one shared swap listing those heroes. Not offered when one shared swap of the card, side and count already lists
@@ -738,10 +742,15 @@ The preview lists every affected plan, each accepted or kept on its own; a plan 
 starts on keep. A hero rule that accepted and kept plans share stays as it is for the kept ones, and the accepted
 ones get a copy without the moved swaps.
 
+A missing-tag and a repeated-swap suggestion bringing in the same card against the same heroes are one entry with
+both ways, "as one rule" and "with a new tag", and one Dismiss. A changed count or hero brings both back; a way
+dismissed before the two merged stays away (owner decision).
+
 The Matchups tab's Shared rules view lists all suggestions, the deck's general rules in their order (change whom a
 rule applies to and each line's count, reorder, delete, switch off per matchup) and the opponent groups. A matchup
-page also shows the suggestions whose pattern includes its opponent. You accept one by applying its preview. A
-dismissal is remembered in the browser; the suggestion comes back when its pattern changes (owner decision).
+page has one line under its header, closed at first, saying how many suggestions include its opponent. You accept one
+by applying its preview. A dismissal is remembered in the browser; the suggestion comes back when its pattern changes
+(owner decision).
 
 ## Meta shifts
 

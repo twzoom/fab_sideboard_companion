@@ -70,10 +70,11 @@ test("a Silver Age deck is full at 40 cards", async () => {
   expect(found.getByText("2 short of 40")).toBeVisible();
 });
 
-test("the PDF preview is one link away from the plan", async () => {
+test("the plan has the width: no column beside it, no link to the PDF", async () => {
   open(api().answers);
-  const link = await screen.findByRole("link", { name: "Preview the PDF" });
-  expect(link).toHaveAttribute("href", "/decks/1/print");
+  expect(await screen.findByRole("heading", { name: "Dorinthea" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Preview the PDF" })).toBeNull();
+  expect(screen.queryByRole("complementary", { name: "Print" })).toBeNull();
 });
 
 test("search finds a hero by its label or full name", async () => {
@@ -551,20 +552,28 @@ test("a changed card offers to use the swap in more matchups", async () => {
   expect(within(dialog).getByRole("checkbox", { name: "Dorinthea" })).toBeVisible();
 });
 
-test("a suggestion that includes this opponent shows on its plan and can be dismissed", async () => {
-  const suggestion = {
-    key: "k",
-    text: [{ text: "You bring in 2 Sink Below in 3 matchups. Make it one rule?", strong: false }],
-    heroes: "Dorinthea, Fang, Ira",
-    hero_names: ["Dorinthea", "Fang", "Ira"],
+test("suggestions that include this opponent are one closed line until opened", async () => {
+  const offer = (key: string) => ({
+    key,
+    dismiss_key: key,
+    text: [{ text: `You bring in 2 ${key} in 3 matchups. Make it one rule?`, strong: false }],
     needs_name: false,
-  };
-  const other = { ...suggestion, key: "o", hero_names: ["Ira"], heroes: "Ira" };
+  });
+  const suggestion = (key: string, heroes: string[]) => ({
+    text: [],
+    heroes: heroes.join(", "),
+    hero_names: heroes,
+    offers: [offer(key)],
+  });
   window.localStorage.clear();
   const { answers } = api({}, tab(), {
     "/api/decks/1/shared-rules": {
       rules: [],
-      suggestions: [suggestion, other],
+      suggestions: [
+        suggestion("Sink Below", ["Dorinthea", "Fang", "Ira"]),
+        suggestion("Snatch", ["Dorinthea", "Fang", "Rhinar"]),
+        suggestion("Pummel", ["Ira"]),
+      ],
       hero_options: [],
       groups: [],
       group_hero_options: [],
@@ -572,11 +581,41 @@ test("a suggestion that includes this opponent shows on its plan and can be dism
     },
   });
   open(answers);
-  expect(await screen.findByText(/in 3 matchups\. Make it one rule\?/)).toBeVisible();
-  // Only the suggestion about Dorinthea shows, not the one about Ira.
-  expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(1);
-  await userEvent.setup().click(screen.getByRole("button", { name: "Dismiss" }));
-  expect(screen.queryByText(/Make it one rule\?/)).toBeNull();
+  const user = userEvent.setup();
+  // Only the suggestions about Dorinthea count, not the one about Ira.
+  const line = await screen.findByRole("button", { name: "2 suggestions" });
+  expect(line).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+  await user.click(line);
+  expect(screen.getByText(/Sink Below in 3 matchups/)).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Preview" })).toHaveLength(2);
+  await user.click(screen.getAllByRole("button", { name: "Dismiss" })[0] as HTMLElement);
+  expect(screen.getByRole("button", { name: "1 suggestion" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("button", { name: /suggestion/ })).toBeNull();
+});
+
+test("plan badges show only when there is a plan to choose", async () => {
+  const plain = { kind: "plain", name: "" } as const;
+  const first = { kind: "first", name: "" } as const;
+  const of = (hero: string, ...kinds: (typeof plain | typeof first)[]) =>
+    page(hero, { plans: kinds.map((kind) => ({ hero, ...kind })) });
+  const { answers } = api({
+    Dorinthea: of("Dorinthea", plain),
+    Fang: of("Fang", first),
+    Ira: of("Ira", plain, first),
+  });
+  const badges = async (hero: string) => {
+    const app = open(answers, `/decks/1/matchups?hero=${hero}`);
+    const group = within(await screen.findByLabelText("Plans of this hero"));
+    expect(group.getByRole("button", { name: "Add plan" })).toBeVisible();
+    const found = group.queryAllByRole("link").map((link) => link.textContent);
+    app.unmount();
+    return found;
+  };
+  expect(await badges("Dorinthea")).toEqual([]);
+  expect(await badges("Fang")).toEqual(["Going first"]);
+  expect(await badges("Ira")).toEqual(["Plain", "Going first"]);
 });
 
 test("a suggestion that can't be fetched never blocks the plan", async () => {

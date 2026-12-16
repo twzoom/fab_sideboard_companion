@@ -13,13 +13,12 @@
 .columns {
   display: grid;
   flex: 1;
-  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  grid-template-columns: 280px minmax(0, 1fr);
   min-height: 0;
 }
 
 .list,
-.plan,
-.paper {
+.plan {
   min-height: 0;
   overflow: auto;
 }
@@ -32,11 +31,6 @@
 
 .plan {
   padding: 20px 28px;
-}
-
-.paper {
-  padding: 20px;
-  border-left: 1px solid var(--app-border);
 }
 
 .find {

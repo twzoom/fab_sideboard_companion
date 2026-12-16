@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { OfferOut, SuggestionOut } from "../client/types.gen";
 
 const PREFIX = "suggestions-dismissed:";
 
@@ -19,9 +20,17 @@ function write(deckId: number, keys: Set<string>) {
   }
 }
 
+/** The ways of a suggestion that were not dismissed. */
+export function offersShown(suggestion: SuggestionOut, dismissed: Set<string>): OfferOut[] {
+  return suggestion.offers.filter(
+    (offer) => !dismissed.has(offer.key) && !dismissed.has(offer.dismiss_key),
+  );
+}
+
 /**
- * The suggestions this browser dismissed for the deck, by their pattern key. A suggestion
- * comes back when its pattern changes, because its key then is another one.
+ * The suggestions this browser dismissed for the deck, by their dismiss key (the pattern key; a
+ * merged tag way's also holds the count). A suggestion comes back when its pattern changes,
+ * because its key then is another one.
  */
 export function useDismissed(deckId: number) {
   const [held, setHeld] = useState(() => ({ deckId, keys: read(deckId) }));
@@ -33,7 +42,7 @@ export function useDismissed(deckId: number) {
   }
   return {
     dismissed,
-    dismiss: (key: string) => change(new Set(dismissed).add(key)),
+    dismiss: (keys: string[]) => change(new Set([...dismissed, ...keys])),
     restore: () => change(new Set()),
   };
 }

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type {
+  OfferOut,
   PlanOut,
   PreviewOut,
   SharedRuleOut,
@@ -12,18 +13,48 @@ import { ANSWERS, openApp } from "../testing/app";
 
 const plan = (hero: string): PlanOut => ({ hero, kind: "plain", name: "" });
 
-const suggestion = (key: string, heroes: string[], extra: Partial<SuggestionOut> = {}) => ({
+const offer = (key: string, heroes: string[], extra: Partial<OfferOut> = {}): OfferOut => ({
   key,
+  dismiss_key: key,
   text: [
     { text: "You bring in 2 ", strong: false },
     { text: "Sink Below (red)", strong: true },
     { text: ` in ${heroes.length} matchups. Make it one rule?`, strong: false },
   ],
-  heroes: heroes.join(", "),
-  hero_names: heroes,
   needs_name: false,
   ...extra,
 });
+
+const suggestion = (
+  key: string,
+  heroes: string[],
+  extra: Partial<OfferOut> = {},
+): SuggestionOut => ({
+  text: [],
+  heroes: heroes.join(", "),
+  hero_names: heroes,
+  offers: [offer(key, heroes, extra)],
+});
+
+/** The same swap as a rule and as a new tag; the tag's stored key holds the count. */
+function merged(count: number): SuggestionOut {
+  const heroes = ["A", "B", "C"];
+  return {
+    text: [
+      { text: `You bring in ${count} in 3 matchups whose heroes share no tag.`, strong: false },
+    ],
+    heroes: heroes.join(", "),
+    hero_names: heroes,
+    offers: [
+      offer(`rule-${count}`, heroes),
+      offer("tag", heroes, {
+        dismiss_key: `tag|${count}`,
+        needs_name: true,
+        text: [{ text: "Tag them together?", strong: false }],
+      }),
+    ],
+  };
+}
 
 const rule = (id: string, title: string, extra: Partial<SharedRuleOut> = {}): SharedRuleOut => ({
   rule_id: id,
@@ -279,4 +310,39 @@ test("a failed page is told, and the toggle leads to the other views", async () 
   openApp(OPEN, { ...ANSWERS });
   expect(await screen.findByRole("alert")).toHaveTextContent("No such deck.");
   expect(screen.getByRole("radio", { name: "Shared rules" })).toBeChecked();
+});
+
+test("a suggestion with two ways shows both, and Dismiss sends both away", async () => {
+  const { answers } = api(pageOf({ suggestions: [merged(2)] }));
+  openApp(OPEN, answers);
+  const user = userEvent.setup();
+  expect(await screen.findByText(/in 3 matchups whose heroes share no tag/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Preview as one rule" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Preview with a new tag" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.getByText("No suggestions right now.")).toBeVisible();
+  expect(JSON.parse(window.localStorage.getItem("suggestions-dismissed:1") ?? "")).toEqual([
+    "rule-2",
+    "tag|2",
+  ]);
+});
+
+test("a changed count brings both ways of a dismissed suggestion back", async () => {
+  window.localStorage.setItem("suggestions-dismissed:1", JSON.stringify(["rule-2", "tag|2"]));
+  const { answers } = api(pageOf({ suggestions: [merged(1)] }));
+  openApp(OPEN, answers);
+  expect(await screen.findByRole("button", { name: "Preview as one rule" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Preview with a new tag" })).toBeVisible();
+});
+
+test("a way dismissed before the two merged stays away until shown again", async () => {
+  window.localStorage.setItem("suggestions-dismissed:1", JSON.stringify(["tag"]));
+  const { answers } = api(pageOf({ suggestions: [merged(2)] }));
+  openApp(OPEN, answers);
+  const user = userEvent.setup();
+  expect(await screen.findByRole("button", { name: "Preview" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Preview with a new tag" })).toBeNull();
+  expect(screen.getByText(/1 dismissed/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "show them again" }));
+  expect(screen.getByRole("button", { name: "Preview with a new tag" })).toBeVisible();
 });

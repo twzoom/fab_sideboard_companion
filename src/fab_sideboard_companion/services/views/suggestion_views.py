@@ -5,7 +5,7 @@ Texts are plain: the UI escapes them. A suggestion's text is a tuple of
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, assert_never
+from typing import TYPE_CHECKING, assert_never, cast
 
 from fab_sideboard_companion.domain.rules import Side
 from fab_sideboard_companion.domain.tag_stats import tag_label
@@ -54,6 +54,29 @@ class SuggestionRow:
     def key(self) -> str:
         """The suggestion's pattern key (``suggestion_key``)."""
         return suggestion_key(self.suggestion)
+
+
+@dataclass(frozen=True)
+class Offer:
+    """One way to accept an entry.
+
+    A dismissal stores ``dismiss_key``; the offer is dismissed when that or
+    ``row.key`` is stored.
+    """
+
+    row: SuggestionRow
+    dismiss_key: str
+
+
+@dataclass(frozen=True)
+class SuggestionEntry:
+    """What the list shows once: one offer, or two ways for the same swap.
+
+    ``text`` names what both offers share; a lone offer shows its row's text.
+    """
+
+    text: tuple[Span, ...]
+    offers: tuple[Offer, ...]
 
 
 @dataclass(frozen=True)
@@ -181,6 +204,48 @@ def suggestion_rows(
     return tuple(
         SuggestionRow(s, suggestion_text(s, role_names), _names(s.heroes, namer))
         for s in suggestions
+    )
+
+
+def _merged(tag: SuggestionRow, rule: SuggestionRow) -> SuggestionEntry:
+    swap = cast("RepeatedSwap", rule.suggestion)
+    text = (
+        Span(f"You bring in {swap.count} "),
+        Span(str(swap.card), strong=True),
+        Span(f" in {len(swap.heroes)} matchups whose heroes share no tag."),
+    )
+    # The tag suggestion's key holds no count: without it here, a changed count
+    # would bring back only the rule.
+    return SuggestionEntry(
+        text, (Offer(rule, rule.key), Offer(tag, f"{tag.key}|{swap.count}"))
+    )
+
+
+def suggestion_entries(
+    rows: tuple[SuggestionRow, ...],
+) -> tuple[SuggestionEntry, ...]:
+    """Return the entries of the list, in the rows' order.
+
+    A missing tag and a repeated swap bringing in the same card against the same
+    heroes are one entry, at the missing tag's place.
+    """
+    swaps = {
+        (s.card, s.heroes): row
+        for row in rows
+        if isinstance(s := row.suggestion, RepeatedSwap) and s.side is Side.ADD
+    }
+    pairs = {
+        row.key: swaps[s.card, s.heroes]
+        for row in rows
+        if isinstance(s := row.suggestion, MissingTag) and (s.card, s.heroes) in swaps
+    }
+    merged = {rule.key for rule in pairs.values()}
+    return tuple(
+        _merged(row, pairs[row.key])
+        if row.key in pairs
+        else SuggestionEntry(row.text, (Offer(row, row.key),))
+        for row in rows
+        if row.key not in merged
     )
 
 

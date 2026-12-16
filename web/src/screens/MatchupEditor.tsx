@@ -28,6 +28,7 @@ import classes from "./Matchups.module.css";
 import { DeleteDialog, NewPlanDialog, RenameDialog } from "./PlanDialogs";
 import { ShareDialog } from "./ShareDialog";
 import { type Answer, SharedChoice } from "./SharedChoice";
+import { SuggestionHint } from "./SuggestionHint";
 import { cardId, planRef, samePlan, usePlanEdits } from "./usePlanEdits";
 import { useShare } from "./useShare";
 
@@ -51,7 +52,7 @@ function sign(count: number): string {
   return count > 0 ? `+${count}` : `−${-count}`;
 }
 
-/** One plan: header, flags, notes, cards and equipment, every edit saved at once. */
+/** One plan: header, suggestions, flags, notes, cards and equipment, every edit saved at once. */
 export function MatchupEditor({
   deckId,
   page,
@@ -157,6 +158,7 @@ export function MatchupEditor({
             : page.target.heroes.map((hero) => hero.label).join(", ")}
         </Text>
       )}
+      <SuggestionHint deckId={deckId} hero={page.plan.hero} />
       {page.flags !== null && <Flags page={page} edits={edits} disabled={readOnly} />}
       <Notes page={page} edits={edits} disabled={readOnly} />
       {page.editor !== null && page.result !== null && (
@@ -169,9 +171,12 @@ export function MatchupEditor({
 type Edits = ReturnType<typeof usePlanEdits>;
 
 function Plans({ deckId, page, onAdd }: { deckId: number; page: MatchupOut; onAdd: () => void }) {
+  // A lone plain plan is no choice: its badge would say nothing.
+  const shown = page.plans.length > 1 || page.plans.some((plan) => plan.kind !== "plain");
+  const badges = shown ? page.plans : [];
   return (
     <Group gap={6} aria-label="Plans of this hero">
-      {page.plans.map((plan) => {
+      {badges.map((plan) => {
         const here = planRef(plan);
         const open = here.kind === page.plan.kind && here.name === page.plan.name;
         return (

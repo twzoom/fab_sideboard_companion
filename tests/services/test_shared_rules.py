@@ -112,7 +112,13 @@ def test_repeated_swap_is_previewed_and_applied_by_key(
     clean_library: services.core.Library,
 ) -> None:
     deck_id = swap_deck(clean_library)
-    rows = [r for r in services.suggestions(deck_id) if "matchups" in r.text[-1].text]
+    offered = [o.row for e in services.suggestion_entries(deck_id) for o in e.offers]
+    # "You take out" before "You bring in".
+    rows = sorted(
+        (r for r in offered if "matchups" in r.text[-1].text),
+        key=lambda r: r.text[0].text,
+        reverse=True,
+    )
     assert [r.text[0].text for r in rows] == ["You take out 1 ", "You bring in 1 "]
     found = services.preview_by_key(deck_id, rows[1].key, NEW_RULE, None)
     assert found is not None

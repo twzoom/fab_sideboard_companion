@@ -317,7 +317,8 @@ the plans it is on in; both answer with the fresh grid, and a swap that can't be
 The editor's lines carry `shared`, the id of the shared swap the plan reads for the card.
 
 The shared rules routes (`api/rule_routes.py`): `GET .../shared-rules` is the page (the general rules in order, each
-with the matchups it reaches and its on/off there, the rule suggestions with a pattern `key`, the opponent groups and the
+with the matchups it reaches and its on/off there, the rule suggestions (each with the `offers` to accept it: a pattern
+`key` and the `dismiss_key` the browser stores), the opponent groups and the
 choice lists). Every edit answers with the fresh page: `PUT .../shared-rules/{rule_id}` (whom it applies to and the
 lines' counts; a 422 with the reasons), `POST .../{rule_id}/move`, `DELETE .../{rule_id}`, `PUT .../{rule_id}/plans`
 (on or off in one plan), `POST .../groups`, `PUT .../groups/{name}/heroes|name`. `POST .../shared-rules/reach` says how

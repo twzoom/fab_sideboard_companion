@@ -117,10 +117,15 @@ function SaveBar({ editing }: { editing: ReturnType<typeof useDeckEdit> }) {
   }
   return (
     <Group className={classes.bar} mt="sm" wrap="nowrap" role="region" aria-label="Unsaved changes">
-      <Button onClick={editing.save} disabled={edit?.can_save !== true || editing.busy}>
+      <Button flex="none" onClick={editing.save} disabled={edit?.can_save !== true || editing.busy}>
         Save
       </Button>
-      <Button variant="default" onClick={editing.cancel} disabled={!changed || editing.busy}>
+      <Button
+        flex="none"
+        variant="default"
+        onClick={editing.cancel}
+        disabled={!changed || editing.busy}
+      >
         Cancel
       </Button>
       {/* One line: a taller bar would cover the row above it. */}

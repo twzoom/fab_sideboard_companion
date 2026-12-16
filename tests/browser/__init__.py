@@ -1,4 +1,4 @@
-"""The browser test: the built web app, driven by Playwright, on a mini card set.
+"""The browser tests: the built web app, driven by Playwright, on a mini card set.
 
 Traps:
 

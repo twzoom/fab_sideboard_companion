@@ -54,7 +54,8 @@
 
 .bar {
   position: sticky;
-  bottom: 0;
+  /* Over the content's padding, so no row shows below the bar. */
+  bottom: -20px;
   z-index: 2;
   padding: 8px 12px;
   border: 1px solid var(--app-border);
@@ -95,7 +96,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  /* Room for "Add tag": in a narrow window the name is cut instead. */
+  min-width: 72px;
 }
 
 .counts {

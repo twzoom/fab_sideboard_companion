@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pdfplumber
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Locator, Page, expect, sync_playwright
+from playwright.sync_api import Locator, expect, sync_playwright
 
 from tests.browser.browser_helpers import skip_or_fail
 
@@ -45,12 +45,18 @@ def test_import_edit_and_print(app_url: str, browser_folder: None) -> None:
     assert "Compounding Anger" not in text
 
 
-def _click_in_place(page: Page, button: Locator, still: list[Locator]) -> None:
-    """Click ``button`` and check that neither it nor any of ``still`` moved."""
+def _click_in_place(
+    button: Locator, still: list[Locator], shown: Locator, *, comes: bool
+) -> None:
+    """Click ``button`` and check that neither it nor any of ``still`` moved.
+
+    ``shown`` is what the edit brings (``comes``) or takes away: the boxes are read
+    once it has. A network-idle wait would return at once after the first load.
+    """
     watched = [button, *still]
     before = [locator.bounding_box() for locator in watched]
     button.click()
-    page.wait_for_load_state("networkidle")  # the edit and what it fetches again
+    expect(shown).to_be_visible(visible=comes)
     assert [locator.bounding_box() for locator in watched] == before
 
 
@@ -71,21 +77,28 @@ def test_an_edit_moves_no_control(app_url: str, browser_folder: None) -> None:
 
         # The matchup: the edit brings a match-deck size flag.
         page.get_by_role("complementary", name="Matchups").get_by_text("Wax On").click()
+        # Until then the first matchup of the list is still shown.
+        expect(page.get_by_role("heading", name="Wax On")).to_be_visible()
         add = page.get_by_role("button", name="Add one Compounding Anger")
         remove = page.get_by_role("button", name="Remove one Compounding Anger")
+        flags = page.get_by_role("region", name="Flags")
+        expect(flags).to_be_hidden()
         add.scroll_into_view_if_needed()
-        page.wait_for_load_state("networkidle")
-        _click_in_place(page, add, [remove])
-        _click_in_place(page, remove, [add])
+        _click_in_place(add, [remove], flags, comes=True)
+        _click_in_place(remove, [add], flags, comes=False)
 
         # The Deck tab: the edit brings the Reset button and wakes the Save bar.
         page.get_by_role("link", name="Deck", exact=True).click()
         cards = page.get_by_role("list", name="Cards")
         out = cards.get_by_role("button", name="Move Compounding Anger to sideboard")
         back = cards.get_by_role("button", name="Move Compounding Anger to main deck")
+        reset = cards.get_by_role("button", name="Reset Compounding Anger")
+        # The tags are fetched on their own and fill the rows.
+        expect(
+            cards.get_by_role("button", name="Add tag to Compounding Anger").first
+        ).to_be_visible()
         out.first.scroll_into_view_if_needed()
-        page.wait_for_load_state("networkidle")
-        _click_in_place(page, out.first, [back.first])
+        _click_in_place(out.first, [back.first], reset.first, comes=True)
         expect(page.get_by_role("button", name="Save")).to_be_enabled()
-        _click_in_place(page, back.first, [out.first])
+        _click_in_place(back.first, [out.first], reset.first, comes=False)
         browser.close()

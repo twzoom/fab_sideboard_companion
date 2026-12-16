@@ -117,15 +117,13 @@ test("missing PDF libraries are reported with the fix and nothing is previewed",
   });
   openApp("/decks/1/print", answers);
   expect(await screen.findByText(/Use Install PDF support/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
   expect(calls.previews).toEqual([]);
 });
 
-test("a deck with nothing to print says so and can't be downloaded", async () => {
+test("a deck with nothing to print says so", async () => {
   const { answers } = printAnswers({ ...PRINT_VIEW, matchups: 0, archived: 0 });
   openApp("/decks/1/print", answers);
   expect(await screen.findByText(/No matchups to print yet/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
 });
 
 test("a preview that fails shows the API's reason", async () => {
@@ -135,36 +133,6 @@ test("a preview that fails shows the API's reason", async () => {
   });
   openApp("/decks/1/print", answers);
   expect(await screen.findByText("Nothing to print.")).toBeVisible();
-});
-
-test("Download PDF saves a pending change first, then downloads", async () => {
-  const { answers, calls } = printAnswers();
-  openApp("/decks/1/print", answers);
-  await screen.findByTitle("PDF preview");
-  await userEvent.click(screen.getByRole("radio", { name: "Dots" }));
-  await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
-  await waitFor(() => expect(calls.downloads).toBe(1));
-  expect(calls.saves).toEqual([{ ...PRINT_SETTINGS, pitch: "dots" }]);
-});
-
-test("a download asked for elsewhere happens once and leaves the address", async () => {
-  const { answers, calls } = printAnswers();
-  const { history } = openApp("/decks/1/print?download=true", answers);
-  await waitFor(() => expect(calls.downloads).toBe(1), SLOW);
-  await waitFor(() => expect(history.location.search).toBe(""));
-  await screen.findByTitle("PDF preview");
-  expect(calls.downloads).toBe(1);
-});
-
-test("a download asked for is dropped when the PDF can't be made", async () => {
-  const failed: ErrorOut = { error: { code: "nothing_to_print", message: "Nothing to print." } };
-  const { answers, calls } = printAnswers(PRINT_VIEW, {
-    "/api/decks/1/pdf-preview": Response.json(failed, { status: 422 }),
-  });
-  const { history } = openApp("/decks/1/print?download=true", answers);
-  expect(await screen.findByText("Nothing to print.")).toBeVisible();
-  await waitFor(() => expect(history.location.search).toBe(""));
-  expect(calls.downloads).toBe(0);
 });
 
 test("a change to the statistics list asks for a new preview", async () => {
@@ -221,14 +189,6 @@ test("typing a number slowly sends only values inside the range", async () => {
   expect(calls.saves.every((saved) => saved.font_pt >= 4)).toBe(true);
   expect(calls.previews.every((sent) => sent.font_pt >= 4)).toBe(true);
 }, 15000);
-
-test("a download asked for is dropped when the PDF libraries are missing", async () => {
-  const { answers, calls } = printAnswers({ ...PRINT_VIEW, unavailable: "No Pango." });
-  const { history } = openApp("/decks/1/print?download=true", answers);
-  expect(await screen.findByText("No Pango.")).toBeVisible();
-  await waitFor(() => expect(history.location.search).toBe(""));
-  expect(calls.downloads).toBe(0);
-});
 
 test("missing PDF libraries on Windows are installed from the page", async () => {
   let installed = false;

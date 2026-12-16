@@ -74,12 +74,6 @@ describe("the deck's frame", () => {
     expect(history.location.pathname).toBe("/decks/2/matchups");
   });
 
-  test("Export PDF leads to Print", async () => {
-    const { history } = openApp("/decks/1/deck");
-    await userEvent.click(await screen.findByRole("link", { name: "Export PDF" }));
-    await waitFor(() => expect(history.location.pathname).toBe("/decks/1/print"));
-  });
-
   test("a deck that is gone shows the API's message", async () => {
     openApp("/decks/99/deck");
     expect(await screen.findByText("No such deck.")).toBeVisible();

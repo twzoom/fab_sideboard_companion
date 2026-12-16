@@ -9,7 +9,7 @@ import {
   Text,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import {
@@ -25,7 +25,6 @@ import type {
   PrintViewOut,
   SheetField,
 } from "../client/types.gen";
-import { downloadPdf } from "./downloadPdf";
 import { InstallPdfSupport } from "./InstallPdfSupport";
 import classes from "./Print.module.css";
 import { PrintStats } from "./PrintStats";
@@ -70,8 +69,6 @@ export function countText(view: PrintViewOut) {
  */
 export function Print() {
   const { deckId } = useParams({ from: "/decks/$deckId" });
-  const { download } = useSearch({ from: "/decks/$deckId/print" });
-  const navigate = useNavigate();
   const id = Number(deckId);
   const path = { deck_id: id };
   const view = useQuery(printViewOptions({ path }));
@@ -79,10 +76,7 @@ export function Print() {
   // The statistics list prints too: the preview follows its tags.
   const stats = useQuery(pdfStatsOptions({ path }));
   const statsKey = stats.data?.rows.map((row) => row.tag).join("|") ?? "";
-  const { settings, change, reset, flush, problem } = usePrintSettings(saved.data);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
-
+  const { settings, change, reset, problem } = usePrintSettings(saved.data);
   const blocked =
     view.data === undefined ||
     view.data.unavailable !== null ||
@@ -90,43 +84,11 @@ export function Print() {
     view.data.matchups === 0;
   const preview = usePreview(id, blocked ? undefined : settings, statsKey);
 
-  async function save() {
-    setDownloading(true);
-    setDownloadProblem(null);
-    await flush();
-    setDownloadProblem(await downloadPdf(id, view.data?.deck_name ?? "deck"));
-    setDownloading(false);
-  }
-
-  // "Export PDF" elsewhere leads here with `download`: save the file once the preview shows
-  // the PDF can be made, then take the request out of the address so a reload doesn't repeat it.
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!download || asked.current || view.data === undefined) return;
-    const ready = preview.url !== null;
-    if (!blocked && !ready && preview.error === null) return;
-    asked.current = true;
-    void navigate({ to: ".", search: {}, replace: true });
-    if (!blocked && ready) void save();
-  });
-
   const unavailable = view.data?.unavailable;
   return (
     <div className={classes.screen}>
       <aside className={classes.settings} aria-label="Print settings">
-        <Button fullWidth onClick={() => void save()} loading={downloading} disabled={blocked}>
-          Download PDF
-        </Button>
-        {view.data !== undefined && (
-          <Text size="sm" mt="xs">
-            {countText(view.data)}
-          </Text>
-        )}
-        {downloadProblem !== null && (
-          <Text size="sm" c="red" role="alert" mt="xs">
-            {downloadProblem}
-          </Text>
-        )}
+        {view.data !== undefined && <Text size="sm">{countText(view.data)}</Text>}
         {settings !== undefined && (
           <SettingsForm settings={settings} change={change} reset={() => void reset()} />
         )}

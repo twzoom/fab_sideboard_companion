@@ -262,8 +262,7 @@ The Decks page holds the one **drop box** (the whole page on a first visit): it 
 text), a decklist registration pdf, or both, and tells them apart by content. Dropping, choosing or pasting only fills
 it; the box holds at most one of each (a second replaces the first), at most 2 MB each, and "Import" reads them. Import
 always creates a new deck, whatever saved deck has the same link or hero. The format is asked only when the exports and
-the matchup heroes leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, Export
-PDF, matchups
+the matchup heroes leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, matchups
 without a hero, cards no matchup mentions, import notes).
 
 A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open
@@ -864,7 +863,12 @@ matchup.
   inferred label equal to a role tag name of the deck adds its tag ("red (pitch:1)"). `core` and your own tags print
   as typed.
 
-**Export from the app.** "Export PDF" on a deck opens its Print tab: page size and footer, with font size,
+**Export from the app.** "Download PDF" beside a deck's tabs, on every deck page, is the only download button (owner
+decision). It downloads without leaving the page, with the print settings on screen (a change not saved yet is saved
+first), and shows that it is working. When nothing can print it is disabled and its tooltip says why; when the PDF
+libraries can't load it opens the Print tab; a failed download shows its reason in a box under the button.
+
+The Print tab holds the settings: page size and footer, with font size,
 columns (1-4), margins and the printed fields under "Layout". Settings are saved, with "Reset to defaults". "Match deck
 statistics" picks the deck's statistic tags and their order (saved at once; "Reset to defaults" leaves them). Pitch
 display and "Print NEEDS ATTENTION" are part of the saved layout (owner decision: not app-wide; a layout saved before
@@ -872,10 +876,9 @@ starts from words and the marker on). The page shows no page count or font size 
 
 **The Print tab.** It shows every setting above beside a preview of the real PDF, made
 from the settings on screen a moment after the last change (the old preview stays until the new one is ready), with the
-statistics list and one "Download PDF" button. Settings save at once. It says how many matchups print and how many are
+statistics list. Settings save at once. It says how many matchups print and how many are
 archived (only archived ones are left out); it explains when nothing can print and, when the PDF libraries can't load,
-what is missing and how to fix it. "Download PDF" in the import banner leads here with the download made once the
-preview is ready.
+what is missing and how to fix it.
 
 ## Tech stack \& architecture
 

@@ -54,7 +54,7 @@ export function SharedRules() {
         <ImportBanner deckId={id} />
         <UpdateBanner deckId={id} />
       </div>
-      <div className={matchupClasses.toggle}>
+      <div className={matchupClasses.viewToggle}>
         <ViewToggle deckId={id} value="rules" />
       </div>
       {query.error !== null && page === undefined && (

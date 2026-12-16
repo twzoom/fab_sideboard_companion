@@ -498,10 +498,11 @@ function Equipment({
       </Title>
       {slotKeys(equipment).map(([key, slot]) => (
         <div key={key} className={classes.slot}>
-          <Text size="sm" c="dimmed" w={76}>
+          {/* The label keeps its width and sits on the first line of wrapped buttons. */}
+          <Text size="sm" c="dimmed" w={76} flex="none" lh="26px">
             {slot.group}
           </Text>
-          <Group gap={6}>
+          <Group gap={6} flex={1}>
             <Button size="compact-sm" variant="filled" aria-pressed="true">
               {slot.worn.name}
             </Button>

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.cards import type_targets
-from fab_sideboard_companion.domain.enums import NoticeKind
+from fab_sideboard_companion.domain.enums import Format, NoticeKind
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import (
@@ -179,6 +179,30 @@ def suggest_new_heroes(
     )
     plans.add_notices(session, deck, NoticeKind.SUGGESTED, found)
     return tuple(found)
+
+
+def missing_living_legends(
+    session: Session, deck: Deck, cards: CardDatabase
+) -> tuple[CardKey, ...]:
+    """Return the Living Legend heroes the deck has no matchup for, by key.
+
+    Only a Living Legend deck has any. A hero counts when it is in
+    ``_open_heroes`` (legal in the format, no matchup of its own, an archived
+    one included) and no class, talent or tag matchup covers it. A
+    Living Legend-marked hero that is not legal in the format is not listed.
+    """
+    if deck.format is not Format.LL:
+        return ()
+    open_heroes = _open_heroes(session, deck, cards)
+    matchups = plans.list_matchups(session, deck)
+    tags = plans.load_tags(session, deck)
+    return tuple(
+        sorted(
+            key
+            for key, card in open_heroes.items()
+            if card.living_legend and not covering_targets(matchups, tags, card)
+        )
+    )
 
 
 def create_matchups(

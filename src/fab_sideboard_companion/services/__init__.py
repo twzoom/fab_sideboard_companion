@@ -199,6 +199,9 @@ from fab_sideboard_companion.services.matchups import (
     acknowledge_pair as acknowledge_pair,
 )
 from fab_sideboard_companion.services.matchups import (
+    create_living_legend_matchups as create_living_legend_matchups,
+)
+from fab_sideboard_companion.services.matchups import (
     create_target as create_target,
 )
 from fab_sideboard_companion.services.matchups import (

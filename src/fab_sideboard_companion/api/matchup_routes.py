@@ -196,6 +196,17 @@ def create_matchups(deck_id: DeckId, body: HeroesIn) -> MatchupsOut:
 
 
 @matchups_router.post(
+    "/decks/{deck_id}/matchups/living-legends",
+    operation_id="create_living_legend_matchups",
+    response_model=MatchupsOut,
+)
+def create_living_legend_matchups(deck_id: DeckId) -> MatchupsOut:
+    """Create a matchup for each Living Legend hero the deck lacks."""
+    services.create_living_legend_matchups(deck_id)
+    return matchups(deck_id)
+
+
+@matchups_router.post(
     "/decks/{deck_id}/matchups/archive",
     operation_id="archive_heroes",
     response_model=MatchupsOut,

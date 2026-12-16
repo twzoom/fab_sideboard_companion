@@ -490,6 +490,8 @@ class MatchupsTabView:
     """Heroes with live matchups that are illegal now (archiving is a suggestion)."""
     deck_target: int = 60
     """The match deck size the format asks for (``FormatRules.min_match_deck``)."""
+    living_legend_missing: int | None = None
+    """Living Legend heroes without a matchup; ``None`` unless a Living Legend deck."""
 
     @property
     def all_started_text(self) -> str:

@@ -21,6 +21,7 @@ from fab_sideboard_companion.changes.matchup_lifecycle import (
     create_matchups,
     create_target,
     create_variant,
+    missing_living_legends,
     offered_targets,
     skip_suggestion,
 )
@@ -394,3 +395,56 @@ def test_card_update_never_archives_a_target(
     assert matchup is not None
     assert not matchup.archived
     assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
+
+
+def _ll_cards(v1: CardDatabase) -> tuple[CardDatabase, dict[str, CardKey]]:
+    """Return ``v1`` without Living Legends, plus one hero per case (LL legal)."""
+    legal = {Format.LL: True}
+    heroes = {
+        "plain": hero(CardKey("Legend Plain"), living_legend=True, legality=legal),
+        "archived": hero(
+            CardKey("Legend Archived"), living_legend=True, legality=legal
+        ),
+        "class": hero(
+            CardKey("Legend Wizard"),
+            living_legend=True,
+            legality=legal,
+            classes=frozenset({"wizard"}),
+        ),
+        "tag": hero(CardKey("Legend Tagged"), living_legend=True, legality=legal),
+        "not_legal": hero(CardKey("Legend Retired"), living_legend=True),
+        "young": hero(CardKey("Plain Adult"), legality=legal),
+    }
+    stripped = [card.model_copy(update={"living_legend": False}) for card in v1]
+    db = CardDatabase({card.key: card for card in stripped}, version="v1")
+    return versioned(db, "v1", add=heroes.values()), {
+        case: card.key for case, card in heroes.items()
+    }
+
+
+def test_missing_living_legends(session: Session, v1: CardDatabase) -> None:
+    cards, keys = _ll_cards(v1)
+    deck = repo.create_deck(
+        session,
+        name="Legends",
+        deck_format=Format.LL,
+        decklist=clean_decklist(cards),
+        card_db_version="v1",
+    )
+    plans.create_matchup(session, deck, Matchup(hero=keys["archived"]))
+    plans.set_archived(session, deck, keys["archived"], archived=True)
+    plans.create_matchup(session, deck, Matchup(hero=WIZARD))
+    plans.create_matchup(session, deck, Matchup(hero=CardKey("@tag:Slow")))
+    tags = plans.load_tags(session, deck).add_opponent_tag(keys["tag"], "Slow")
+    plans.save_tags(session, deck, tags)
+    assert missing_living_legends(session, deck, cards) == (keys["plain"],)
+    create_matchups(session, deck, [keys["plain"]], cards)
+    assert missing_living_legends(session, deck, cards) == ()
+
+
+def test_no_missing_living_legends_outside_living_legend(
+    session: Session, v1: CardDatabase
+) -> None:
+    cards, _ = _ll_cards(v1)
+    deck = saved(session, cards)  # a CC deck
+    assert missing_living_legends(session, deck, cards) == ()

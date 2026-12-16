@@ -352,3 +352,33 @@ def filler_tag_draft(name: str, tag: str = "aggro") -> rule_views.RuleDraft:
     draft = rule_views.add_line(draft, Side.REMOVE)
     key = FILLERS[0]
     return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=key))
+
+
+def _living_legend_deck(
+    monkeypatch: pytest.MonkeyPatch, library: services.core.Library, *heroes: str
+) -> int:
+    """Make only ``heroes`` Living Legends, legal in LL; save an LL deck; return its id."""
+    cards = {
+        card.key: card.model_copy(update={"living_legend": False})
+        for card in library.cards
+    }
+    for name in heroes:
+        key = CardKey(name)
+        legal = cards[key].legality | {Format.LL: True}
+        cards[key] = cards[key].model_copy(
+            update={"living_legend": True, "legality": legal}
+        )
+    changed = CardDatabase(cards, version=library.cards.version)
+    found = services.core.Library(library.engine, changed)
+    monkeypatch.setattr(services.core, "library", lambda: found)
+    with get_session(library.engine) as session:
+        deck = repo.create_deck(
+            session,
+            name="Legends",
+            deck_format=Format.LL,
+            decklist=clean_decklist(changed),
+            card_db_version=changed.version or "sample-1",
+        )
+        session.commit()
+        assert deck.id is not None
+        return deck.id

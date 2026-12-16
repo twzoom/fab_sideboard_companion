@@ -45,6 +45,7 @@ export const tab = (extra: Partial<MatchupsOut> = {}): MatchupsOut => ({
   covered: [],
   archive_suggestions: [],
   deck_target: 60,
+  living_legend_missing: null,
   ...extra,
 });
 

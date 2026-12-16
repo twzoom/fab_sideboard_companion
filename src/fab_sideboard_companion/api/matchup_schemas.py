@@ -146,6 +146,7 @@ class MatchupsOut(_Out):
     covered: list[CoveredHeroOut]
     archive_suggestions: list[ArchiveSuggestionOut]
     deck_target: int
+    living_legend_missing: int | None
 
 
 class RulePairOut(_Out):

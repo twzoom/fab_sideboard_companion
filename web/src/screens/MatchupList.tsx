@@ -4,7 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { errorMessage } from "../api";
 import { matchupsQueryKey } from "../client/@tanstack/react-query.gen";
-import { archiveHeroes, createMatchups } from "../client/sdk.gen";
+import { archiveHeroes, createLivingLegendMatchups, createMatchups } from "../client/sdk.gen";
 import type { MatchupRowOut, MatchupsOut } from "../client/types.gen";
 import { Face } from "../frame/Banner";
 import { ArchivedRows, CoveredRows, Section, UnreleasedRows } from "./ListSections";
@@ -87,6 +87,16 @@ export function MatchupList({ deckId, tab, open }: Props) {
       queryClient.setQueryData(matchupsQueryKey({ path }), answer);
     },
   });
+  const legends = useMutation({
+    mutationFn: () => createLivingLegendMatchups({ path, throwOnError: true }).then((a) => a.data),
+    onMutate: () => setProblem(null),
+    onError: (error) => setProblem(errorMessage(error)),
+    onSuccess: (answer) => {
+      stalePages();
+      queryClient.setQueryData(matchupsQueryKey({ path }), answer);
+    },
+  });
+  const missing = tab.living_legend_missing;
   const offers = tab.archive_suggestions;
   const offered = offers.reduce((sum, offer) => sum + offer.plans, 0);
 
@@ -105,6 +115,23 @@ export function MatchupList({ deckId, tab, open }: Props) {
           New class/tag matchup…
         </Button>
       </div>
+      {missing !== null && (
+        <Alert color="blue" m="xs" title="Living Legend heroes without a matchup">
+          <Text size="sm" mb="xs">
+            {missing === 0
+              ? "Every Living Legend hero has a matchup."
+              : `${plural(missing, "hero has", "heroes have")} reached Living Legend without a matchup.`}
+          </Text>
+          <Button
+            size="xs"
+            disabled={missing === 0}
+            loading={legends.isPending}
+            onClick={() => legends.mutate()}
+          >
+            Create {plural(missing, "matchup", "matchups")}
+          </Button>
+        </Alert>
+      )}
       {problem !== null && (
         <Alert color="red" m="xs" role="alert" withCloseButton onClose={() => setProblem(null)}>
           {problem}

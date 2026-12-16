@@ -2764,6 +2764,78 @@
         }
       }
     },
+    "/api/decks/{deck_id}/matchups/living-legends": {
+      "post": {
+        "summary": "Create Living Legend Matchups",
+        "description": "Create a matchup for each Living Legend hero the deck lacks.",
+        "operationId": "create_living_legend_matchups",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{deck_id}/matchups/archive": {
       "post": {
         "summary": "Archive Heroes",
@@ -9612,6 +9684,17 @@
           "deck_target": {
             "type": "integer",
             "title": "Deck Target"
+          },
+          "living_legend_missing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Living Legend Missing"
           }
         },
         "type": "object",
@@ -9626,7 +9709,8 @@
           "restore_notices",
           "covered",
           "archive_suggestions",
-          "deck_target"
+          "deck_target",
+          "living_legend_missing"
         ],
         "title": "MatchupsOut",
         "description": "The Matchups tab (``MatchupsTabView``)."

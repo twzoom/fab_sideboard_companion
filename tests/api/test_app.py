@@ -72,6 +72,9 @@ def test_openapi_names_every_route(client: TestClient) -> None:
         "/api/decks/{deck_id}/turn-order": {"put": "set_turn_order"},
         "/api/decks/{deck_id}/split-mode": {"put": "set_split_mode"},
         "/api/decks/{deck_id}/matchups": {"get": "matchups", "post": "create_matchups"},
+        "/api/decks/{deck_id}/matchups/living-legends": {
+            "post": "create_living_legend_matchups"
+        },
         "/api/decks/{deck_id}/matchups/archive": {"post": "archive_heroes"},
         "/api/decks/{deck_id}/matchups/grid": {"get": "matchup_grid"},
         "/api/decks/{deck_id}/shared-swaps": {"post": "share_swap"},

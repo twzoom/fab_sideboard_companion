@@ -87,7 +87,7 @@
 }
 
 .heroText small[data-warn="true"] {
-  color: var(--mantine-color-yellow-5);
+  color: var(--app-warn);
 }
 
 .size {
@@ -196,7 +196,7 @@
 
 .slot {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 6px;
 }
 

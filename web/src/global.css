@@ -16,6 +16,7 @@ body,
   --app-notice: #2c2719;
   --app-good: #6fcf97;
   --app-bad: #f08a8a;
+  --app-warn: var(--mantine-color-yellow-5);
   --app-shadow: #000;
   --app-popup-shadow: rgb(0 0 0 / 40%);
   --hero-tint-mix: 0%;
@@ -31,6 +32,7 @@ body,
   --app-notice: #fff3d6;
   --app-good: #1f8a4c;
   --app-bad: #c4373d;
+  --app-warn: #8a5a00;
   --app-shadow: #fff;
   --app-popup-shadow: rgb(0 0 0 / 15%);
   --hero-tint-mix: 80%;
@@ -40,4 +42,13 @@ body,
    extra `html` outranks Mantine's own rule whatever the stylesheet order. */
 html:root[data-mantine-color-scheme="light"] {
   --mantine-color-dimmed: #767676;
+  /* Mantine's yellows are unreadable on the light surfaces (owner decision): warning text,
+     and the titles and badges of yellow alerts. */
+  --mantine-color-yellow-text: var(--app-warn);
+  --mantine-color-yellow-light-color: var(--app-warn);
+}
+
+/* Mantine's dark red of subtle and light variants is nearly white (owner decision). */
+html:root[data-mantine-color-scheme="dark"] {
+  --mantine-color-red-light-color: var(--mantine-color-red-4);
 }

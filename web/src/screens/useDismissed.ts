@@ -28,8 +28,9 @@ export function offersShown(suggestion: SuggestionOut, dismissed: Set<string>): 
 }
 
 /**
- * The suggestions this browser dismissed for the deck, by their pattern key. A suggestion
- * comes back when its pattern changes, because its key then is another one.
+ * The suggestions this browser dismissed for the deck, by their dismiss key (the pattern key; a
+ * merged tag way's also holds the count). A suggestion comes back when its pattern changes,
+ * because its key then is another one.
  */
 export function useDismissed(deckId: number) {
   const [held, setHeld] = useState(() => ({ deckId, keys: read(deckId) }));

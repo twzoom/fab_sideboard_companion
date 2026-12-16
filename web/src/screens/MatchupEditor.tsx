@@ -52,7 +52,7 @@ function sign(count: number): string {
   return count > 0 ? `+${count}` : `−${-count}`;
 }
 
-/** One plan: header, flags, notes, cards and equipment, every edit saved at once. */
+/** One plan: header, suggestions, flags, notes, cards and equipment, every edit saved at once. */
 export function MatchupEditor({
   deckId,
   page,

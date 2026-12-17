@@ -25,9 +25,9 @@ uv run fab-sideboard fetch-cards   # --db PATH (another deck library), --no-appl
   but the decks were not updated (the app applies it itself).
 - Legality data fetched before Living Legend support no longer loads: fetch again.
 - **CI doesn't fetch the card data:** fabtcg.com answers GitHub runners with 403, so the real-data tests run only
-  locally (owner decision); in CI they skip and hand-made fixtures cover the fetch, parsers and rules. Locally,
-  `FAB_REQUIRE_CARD_DATA=1` makes them fail instead of skipping. Slow tests on the real data check invariants, never
-  exact counts. The fixtures `tests/fixtures/cards_sample.csv` (real English rows) and
+  locally (owner decision). CI excludes `local_only` tests and uses fixtures for the fetch, parsers and rules.
+  CI and the local full suite require any selected test that needs missing data to fail. Real-data tests check
+  invariants, never exact counts. The fixtures `tests/fixtures/cards_sample.csv` (real English rows) and
   `tests/fixtures/legality_sample.json` (hand-made lists, in `dump_legality_data`'s exact layout) are `-text`.
 
 **Products cache:** `data/cards/products.json` is only an input to the next fetch, which then reads the list newest

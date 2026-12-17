@@ -76,14 +76,18 @@ def test_workflow_toml_names_paths_that_exist() -> None:
 def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     config = tomllib.loads((WORKFLOW / "workflow.toml").read_text(encoding="utf-8"))
 
+    assert (
+        (WORKFLOW / "workflow.toml")
+        .read_text(encoding="utf-8")
+        .startswith("# py-flow version: 0.23.0\n")
+    )
     # The app of the agent checks never opens the user's database or a copy.
     app = config["visible"]["app"]
     assert app[-1] == "--test-db"
     assert "--review-db" not in app
     # The review app (the owner's) differs from it only in that flag.
-    review_app = config["visible"].get("review_app")
-    assert review_app is None or review_app == [*app[:-1], "--review-db"]
-    # The full suite, which gates `merge:auto`, must not skip the real-data tests.
+    assert config["visible"]["review_app"] == [*app[:-1], "--review-db"]
+    # Shipping runs downloaded-data tests locally because CI has no card data.
     assert config["test"]["local_only"] == ["-m", "local_only"]
     assert config["test"]["env"] == {"FAB_REQUIRE_CARD_DATA": "1"}
     assert config["default_merge"] == "auto"
@@ -97,10 +101,9 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
         "paths": ["web/"],
         "command": ["npm", "--prefix", "web", "run", "check"],
     }
-    assert any(
-        "scripts/copy_card_data.py" in command
-        for command in config["worktree"]["setup"]
-    )
+    setup = config["worktree"]["setup"]
+    assert ["uv", "run", "--no-project", "scripts/web.py", "install"] in setup
+    assert any("scripts/copy_card_data.py" in command for command in setup)
 
 
 def test_agent_instructions_never_use_the_review_app() -> None:

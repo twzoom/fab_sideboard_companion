@@ -1,14 +1,17 @@
 import { Alert, Badge, Button, Group, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useBlocker, useParams } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { errorMessage } from "../api";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
 import type { DeckOut, FlagOut, MetricOut } from "../client/types.gen";
+import { useUnsavedAsk } from "../frame/unsavedChanges";
+import { useLeaveWarning } from "../frame/useLeaveWarning";
 import classes from "./Deck.module.css";
 import { DeckCards, useTagEdit } from "./DeckCards";
 import { DeckEquipment } from "./DeckEquipment";
 import { DeckSettings } from "./DeckSettings";
+import { LeaveDialog } from "./LeaveDialog";
 import { TagOrders } from "./TagOrders";
 import { useDeckEdit } from "./useDeckEdit";
 
@@ -25,7 +28,8 @@ export function Deck() {
   const { data: deck } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
   // The frame shows an unreadable deck's problem and has no page for it.
   if (deck === undefined || deck.problem !== null) return null;
-  return <OpenDeck deck={deck} />;
+  // Keyed: a draft belongs to one deck.
+  return <OpenDeck key={deck.deck_id} deck={deck} />;
 }
 
 function OpenDeck({ deck }: { deck: DeckOut }) {
@@ -33,6 +37,7 @@ function OpenDeck({ deck }: { deck: DeckOut }) {
   const { edit } = editing;
   const tagEdit = useTagEdit(deck.deck_id);
   const [settings, setSettings] = useState(false);
+  const leaving = useLeaving(editing);
   return (
     <>
       <Metrics metrics={edit?.metrics ?? deck.metrics} />
@@ -97,7 +102,58 @@ function OpenDeck({ deck }: { deck: DeckOut }) {
         </aside>
       </div>
       <DeckSettings deck={deck} opened={settings} onClose={() => setSettings(false)} />
+      {leaving}
     </>
+  );
+}
+
+/**
+ * Ask before unsaved changes are dropped: on leaving the tab, before an update and (the
+ * browser's own question) on closing the page. Returns the open question.
+ */
+function useLeaving(editing: ReturnType<typeof useDeckEdit>) {
+  const { edit } = editing;
+  const dirty = edit?.dirty === true;
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const pending = useRef<{ updating: boolean; done: (go: boolean) => void } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const answer = (go: boolean) => {
+    const question = pending.current;
+    pending.current = null;
+    setAsking(false);
+    question?.done(go);
+  };
+  const ask = (updating: boolean) => {
+    pending.current?.done(false);
+    return new Promise<boolean>((done) => {
+      pending.current = { updating, done };
+      setAsking(true);
+    });
+  };
+  const save = async () => {
+    // The Save bar and the problems already say what is missing.
+    if (edit?.can_save !== true) return answer(false);
+    const updating = pending.current?.updating === true;
+    const saved = await editing.saveNow();
+    // A save that waits for review can't be followed by an update.
+    answer(saved !== null && !(updating && saved.pending));
+  };
+  useBlocker({
+    shouldBlockFn: async ({ current, next }) =>
+      dirtyRef.current && next.pathname !== current.pathname && !(await ask(false)),
+    enableBeforeUnload: false,
+  });
+  useUnsavedAsk(dirty ? ask : null);
+  useLeaveWarning(dirty);
+  if (!asking) return null;
+  return (
+    <LeaveDialog
+      busy={editing.busy}
+      onSave={() => void save()}
+      onDiscard={() => void editing.discardNow().then(() => answer(true))}
+      onStay={() => answer(false)}
+    />
   );
 }
 

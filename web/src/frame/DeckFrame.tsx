@@ -1,7 +1,7 @@
 import { Alert, Button, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatches, useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage, FORMAT_NAMES } from "../api";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
 import { NotFound } from "../screens/NotFound";
@@ -14,6 +14,7 @@ import { PendingBanner } from "./PendingBanner";
 import { barCounts, PitchBar } from "./PitchBar";
 import { useScrollMemory } from "./scrollMemory";
 import { DECK_TABS, useDeckTab } from "./tabs";
+import { type Ask, UnsavedAsk } from "./unsavedChanges";
 
 /** A deck's pages: its banner, its tabs and the open tab. */
 export function DeckFrame() {
@@ -27,6 +28,10 @@ function OpenDeck({ deckId }: { deckId: string }) {
   const { data: deck, error } = useQuery(deckOptions({ path: { deck_id: Number(deckId) } }));
   const tab = useDeckTab();
   const [updating, setUpdating] = useState(false);
+  const unsaved = useRef<Ask | null>(null);
+  const update = async () => {
+    if ((await unsaved.current?.(true)) !== false) setUpdating(true);
+  };
   const onReview = useMatches({
     select: (matches) => matches.at(-1)?.fullPath.startsWith("/decks/$deckId/review") ?? false,
   });
@@ -69,7 +74,7 @@ function OpenDeck({ deckId }: { deckId: string }) {
           size="xs"
           disabled={deck.review_pending}
           title={deck.review_pending ? "A review is pending" : undefined}
-          onClick={() => setUpdating(true)}
+          onClick={() => void update()}
         >
           Update from Fabrary
         </Button>
@@ -87,7 +92,9 @@ function OpenDeck({ deckId }: { deckId: string }) {
         data-scroll
         {...scroll}
       >
-        <Outlet />
+        <UnsavedAsk value={unsaved}>
+          <Outlet />
+        </UnsavedAsk>
       </main>
     </>
   );

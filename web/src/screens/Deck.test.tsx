@@ -1,3 +1,4 @@
+import { createBrowserHistory } from "@tanstack/react-router";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
@@ -339,4 +340,124 @@ test("the counts are shown once and follow a move", async () => {
   expect(await screen.findByText("65")).toBeVisible();
   expect(screen.getAllByText("Main Cards")).toHaveLength(1);
   expect(screen.queryByText("66")).toBeNull();
+});
+
+/** Open the Deck tab and move one card, so that the edit is unsaved. */
+async function openMoved(extra: Record<string, unknown> = {}, edit: EditOut = moved()) {
+  const view = open({ "/api/decks/1/edit/moves": edit, ...extra });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  await screen.findByText("2 / 1");
+  return view;
+}
+
+const leave = () => userEvent.click(screen.getByRole("link", { name: "Matchups" }));
+const question = () => screen.findByRole("dialog", { name: "Unsaved changes" });
+const choose = async (name: "Save" | "Discard" | "Stay") =>
+  userEvent.click(within(await question()).getByRole("button", { name }));
+const SAVED = { message: "Saved.", pending: false, version_added: true };
+
+test("leaving with unsaved changes asks; Stay keeps the edit", async () => {
+  const { history } = await openMoved();
+  await leave();
+  await choose("Stay");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(history.location.pathname).toBe("/decks/1/deck");
+  expect(screen.getByText("2 / 1")).toBeVisible();
+});
+
+test("Discard leaves and drops the draft", async () => {
+  const cancel = recorder();
+  const { history } = await openMoved({ "/api/edits": cancel.handler });
+  await leave();
+  await choose("Discard");
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/1/matchups"));
+  expect(cancel.seen).toHaveLength(1);
+});
+
+test("Save saves and leaves", async () => {
+  const save = recorder(() => json(SAVED));
+  const { history } = await openMoved({ "/api/decks/1/edit/save": save.handler });
+  await leave();
+  await choose("Save");
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/1/matchups"));
+  expect(save.seen).toEqual([{ draft: "d1" }]);
+});
+
+test("a Save that needs a pick stays and says why", async () => {
+  const { history } = await openMoved({}, { ...moved(), can_save: false, missing: ["hands"] });
+  await leave();
+  await choose("Save");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(history.location.pathname).toBe("/decks/1/deck");
+  expect(screen.getByText("Pick hands to save.")).toBeVisible();
+});
+
+test("a refused Save stays with the error", async () => {
+  const { history } = await openMoved({
+    "/api/decks/1/edit/save": () => json({ error: { code: "refused", message: "No." } }, 422),
+  });
+  await leave();
+  await choose("Save");
+  expect(await screen.findByText("No.")).toBeVisible();
+  expect(history.location.pathname).toBe("/decks/1/deck");
+});
+
+test("Back and Decks ask too", async () => {
+  window.history.replaceState(null, "", "/decks/1/matchups");
+  const history = createBrowserHistory();
+  const answers = { ...ANSWERS, "/api/decks/1/edit/moves": moved() };
+  openApp("/decks/1/matchups", answers, history);
+  await userEvent.click(await screen.findByRole("link", { name: "Deck" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  await screen.findByText("2 / 1");
+  history.back();
+  await choose("Stay");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(screen.getByRole("link", { name: "Decks" }));
+  expect(await question()).toBeVisible();
+  expect(history.location.pathname).toBe("/decks/1/deck");
+});
+
+test("Update from Fabrary asks first", async () => {
+  await openMoved({ "/api/edits": noContent });
+  const update = screen.getByRole("button", { name: "Update from Fabrary" });
+  await userEvent.click(update);
+  await choose("Stay");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(update);
+  await choose("Discard");
+  expect(await screen.findByRole("dialog", { name: /Update/ })).toBeVisible();
+});
+
+test("a Save that waits for review is not followed by the update", async () => {
+  await openMoved({ "/api/decks/1/edit/save": { ...SAVED, pending: true } });
+  await userEvent.click(screen.getByRole("button", { name: "Update from Fabrary" }));
+  await choose("Save");
+  expect(await screen.findByText("Saved.")).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("closing the page warns only while changes are unsaved", async () => {
+  const warns = () => !fireEvent(window, new Event("beforeunload", { cancelable: true }));
+  open({ "/api/decks/1/edit/moves": moved() });
+  const move = await screen.findByRole("button", { name: "Move Red card to sideboard" });
+  expect(warns()).toBe(false);
+  await userEvent.click(move);
+  await screen.findByText("2 / 1");
+  expect(warns()).toBe(true);
+});
+
+test("switching decks on the Deck tab starts from the other deck's saved deck", async () => {
+  const asked: string[] = [];
+  const { history } = open({
+    "/api/decks/2": { ...DECK, deck_id: 2, name: "Blitz Ira" },
+    "/api/decks/2/edit": (request: Request) => {
+      asked.push(new URL(request.url).search);
+      return editPage(2);
+    },
+  });
+  await screen.findByRole("list", { name: "Cards" });
+  history.push("/decks/2/deck");
+  await waitFor(() => expect(asked).not.toHaveLength(0));
+  expect(asked.every((search) => search === "")).toBe(true);
 });

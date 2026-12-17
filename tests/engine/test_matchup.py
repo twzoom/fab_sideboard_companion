@@ -113,11 +113,9 @@ def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
     )
     resolved, matchup = resolve_for(card_db, [swap])
     (shift,) = resolved.config.flags
-    assert shift.code == PITCH_SHIFT
-    assert matchup_status(resolved, matchup, ()) is MatchupStatus.NEEDS_ATTENTION
-    acked = matchup.replace(acknowledged_fingerprints=frozenset({shift.fingerprint}))
-    assert matchup_status(resolved, acked, ()) is MatchupStatus.READY
-    # A second swap changes the curve: the warning is back.
+    assert (shift.code, shift.level) == (PITCH_SHIFT, FlagLevel.INFO)
+    assert matchup_status(resolved, matchup, ()) is MatchupStatus.READY
+    # A second swap changes the curve: still only an info.
     again = rule(
         *deck_swap({RED_A: 1, RED_B: 1}, {BLUE_SIDE: 2}),
         rule_id=swap.id,
@@ -125,11 +123,11 @@ def test_ack_holds_until_condition_changes(card_db: CardDatabase) -> None:
     changed, _ = resolve_for(card_db, [again])
     (new_shift,) = changed.config.flags
     assert new_shift.fingerprint != shift.fingerprint
-    assert [f.code for f in open_flags(changed, acked, ())] == [PITCH_SHIFT]
-    assert matchup_status(changed, acked, ()) is MatchupStatus.NEEDS_ATTENTION
+    assert open_flags(changed, matchup, ()) == ()
+    assert matchup_status(changed, matchup, ()) is MatchupStatus.READY
 
 
-def test_pitch_ack_back_when_another_color_triggers(card_db: CardDatabase) -> None:
+def test_pitch_flag_changes_when_another_color_triggers(card_db: CardDatabase) -> None:
     # One red and one yellow filler out, two blue cards in.
     swap = rule(
         *deck_swap({RED_A: 1, FILLERS[8]: 1}, {BLUE_SIDE: 2}),
@@ -137,14 +135,12 @@ def test_pitch_ack_back_when_another_color_triggers(card_db: CardDatabase) -> No
     )
     resolved, matchup = resolve_for(card_db, [swap])
     (shift,) = resolved.config.flags
-    acked = matchup.replace(acknowledged_fingerprints=frozenset({shift.fingerprint}))
-    assert matchup_status(resolved, acked, ()) is MatchupStatus.READY
     with_red = PitchWarningSettings(red=ColorWarning(enabled=True, threshold=1))
     changed, _ = resolve_for(card_db, [swap], pitch_warning=with_red)
     (new_shift,) = changed.config.flags
     assert new_shift.fingerprint != shift.fingerprint
     assert "red 24 before, 23 now" in new_shift.message
-    assert matchup_status(changed, acked, ()) is MatchupStatus.NEEDS_ATTENTION
+    assert matchup_status(changed, matchup, ()) is MatchupStatus.READY
 
 
 def test_stacking_pair_ack_global(card_db: CardDatabase) -> None:

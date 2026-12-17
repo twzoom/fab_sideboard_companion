@@ -113,6 +113,9 @@ def synthetic(
     )
 
 
+LEFT_OUT = "a line was left out"
+
+
 def flag(level: FlagLevel, code: str, text: str) -> Flag:
     return Flag.create(level, code, text, "x", condition=text)
 
@@ -165,8 +168,8 @@ def test_note_preview(note: str, preview: str) -> None:
 def test_status_reasons_ignore_a_blank_note(cards: CardDatabase, note: str) -> None:
     ready = resolve(cards, Matchup(hero=HERO, note=note))
     assert mv.status_reasons(ready) == ()
-    shift = hero_rule(cut(RED_B), put(BLUE_SIDE))
-    warned = resolve(cards, Matchup(hero=HERO, note=note), shift)
+    matchup = Matchup(hero=HERO, note=note, import_warnings=(LEFT_OUT,))
+    warned = resolve(cards, matchup)
     assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
 
 
@@ -177,9 +180,25 @@ def test_status_reasons(cards: CardDatabase) -> None:
     # Three cards out and none in: the match deck is too small (an error).
     bad = resolve(cards, Matchup(hero=HERO), hero_rule(*deck_swap({RED_A: 3})))
     assert mv.status_reasons(bad) == ("1 error",)
+    matchup = Matchup(hero=HERO, note=NOTE, import_warnings=(LEFT_OUT,))
+    assert mv.status_reasons(resolve(cards, matchup)) == ("1 unacknowledged warning",)
+
+
+def test_pitch_flag_is_an_info_even_when_acknowledged(cards: CardDatabase) -> None:
     shift = hero_rule(cut(RED_B), put(BLUE_SIDE))
-    warned = resolve(cards, Matchup(hero=HERO, note=NOTE), shift)
-    assert mv.status_reasons(warned) == ("1 unacknowledged warning",)
+    (found,) = resolve(cards, Matchup(hero=HERO), shift).resolved.config.flags
+    # An acknowledgment stored while the pitch flag was a warning.
+    matchup = Matchup(
+        hero=HERO, acknowledged_fingerprints=frozenset({found.fingerprint})
+    )
+    result = resolve(cards, matchup, shift)
+    assert result.status is MatchupStatus.READY
+    assert mv.status_reasons(result) == ()
+    views = mv.flag_views(result, frozenset())
+    assert views.open == views.acknowledged == ()
+    assert [(v.kind, v.fingerprint) for v in views.infos] == [
+        (mv.KIND_INFO, found.fingerprint)
+    ]
 
 
 def test_result_view_out_in_and_size(cards: CardDatabase) -> None:

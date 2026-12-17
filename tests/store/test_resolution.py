@@ -232,8 +232,8 @@ def test_resolve_all_from_db(tmp_path: Path, cards: CardDatabase) -> None:
     assert aurora.open_flags == ()
     assert STACKING in {f.code for f in aurora.resolved.config.flags}
     assert aurora.resolved.config.match_deck[RED_A] == 1
-    assert bravo.status is MatchupStatus.NEEDS_ATTENTION
-    assert [f.code for f in bravo.open_flags] == [PITCH_SHIFT]
+    assert bravo.status is MatchupStatus.READY
+    assert [f.code for f in bravo.resolved.config.flags] == [PITCH_SHIFT]
 
 
 def test_resolve_uses_stored_pitch_warning(
@@ -253,13 +253,12 @@ def test_resolve_uses_stored_pitch_warning(
     ids = (first, deck_id(second_deck))
     for saved_id in ids:
         before = resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
-        assert [f.code for f in before.open_flags] == [PITCH_SHIFT]
+        assert [f.code for f in before.resolved.config.flags] == [PITCH_SHIFT]
     set_pitch_warning(session, PitchWarningSettings(enabled=False))
     for saved_id in ids:
         assert load_inputs(session, saved_id, cards).pitch_warning.enabled is False
         after = resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
-        assert after.open_flags == ()
-        assert after.status is MatchupStatus.READY
+        assert tuple(after.resolved.config.flags) == ()
 
 
 def test_result_carries_start_config(session: Session, cards: CardDatabase) -> None:

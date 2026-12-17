@@ -67,7 +67,7 @@ YELLOW = FILLERS[8]
 LOADOUT = CLEAN_LOADOUT
 ERROR, WARNING = FlagLevel.ERROR, FlagLevel.WARNING
 OVER = (OVER_DECKLIST, ERROR)
-SHIFT = (PITCH_SHIFT, WARNING)
+SHIFT = (PITCH_SHIFT, FlagLevel.INFO)
 
 type Codes = list[tuple[str, FlagLevel]]
 type Build = Callable[[Counter[CardKey]], Configuration]
@@ -309,7 +309,7 @@ def test_pitch_warning_default_blue_only() -> None:
     red_for_yellow = _curve(red=21, yellow=19, blue=20)
     assert pitch_shift_flag(BASE, red_for_yellow, settings) is None
     fewer = _shift(_curve(red=20, yellow=20, blue=19))
-    assert (fewer.code, fewer.level) == (PITCH_SHIFT, WARNING)
+    assert (fewer.code, fewer.level) == SHIFT
     assert fewer.subject == PITCH_SUBJECT
     assert fewer.message == "Pitch counts changed: blue 20 before, 19 now"
     # A color with no cards left counts as 0.

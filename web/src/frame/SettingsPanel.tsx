@@ -62,7 +62,7 @@ function Settings() {
   /**
    * Saves `patch` on the latest settings. The change shows at once (a quick second change
    * builds on it); every query is refetched after the save, as the screens behind the panel
-   * show these settings (unreleased heroes, pitch warning), and after a refusal, to show
+   * show these settings (unreleased heroes, pitch notes), and after a refusal, to show
    * what is stored.
    */
   async function change(patch: Partial<SettingsModel>) {
@@ -109,10 +109,10 @@ function Settings() {
         onChange={(event) => void change({ show_unreleased: event.currentTarget.checked })}
       />
       <Text c="dimmed" size="xs" tt="uppercase" mt="lg" mb={4}>
-        Pitch warning
+        Pitch counts
       </Text>
       <Switch
-        label="Warn when pitch counts change"
+        label="Note pitch count changes"
         checked={data.pitch_warning_enabled}
         onChange={(event) => void change({ pitch_warning_enabled: event.currentTarget.checked })}
       />
@@ -146,8 +146,8 @@ function Settings() {
         </div>
       ))}
       <Text size="xs" c="dimmed" mt="xs">
-        An enabled color warns when its match-deck count differs from the default configuration by
-        at least the threshold. Applies to every deck.
+        An enabled color adds an info note when its match-deck count differs from the default
+        configuration by at least the threshold. Applies to every deck.
       </Text>
       <Text c="dimmed" size="xs" tt="uppercase" mt="lg" mb={4}>
         Matchups

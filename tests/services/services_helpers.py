@@ -151,14 +151,17 @@ def _store(library: services.core.Library, deck_id: int, *rules: Rule) -> None:
 
 
 def _warn(library: services.core.Library, deck_id: int, hero: str) -> None:
-    """Give the hero's clean-deck matchup one warning (a pitch-curve swap)."""
-    rule = Rule(
-        id=HERO_RULE_A,
-        scope=HeroScope(hero=CardKey(hero)),
-        lines=(*deck_swap({FILLERS[0]: 1}, {SIDE_FILLERS[1]: 1}),),
-        priority=0,
+    """Give the hero's clean-deck matchup one warning (two stacking rules)."""
+    rules = (
+        Rule(
+            id=rule_id,
+            scope=HeroScope(hero=CardKey(hero)),
+            lines=(*deck_swap({FILLERS[0]: 1}, {SIDE_FILLERS[0]: 1}),),
+            priority=priority,
+        )
+        for priority, rule_id in enumerate((HERO_RULE_A, OWN_HERO_RULE))
     )
-    _store(library, deck_id, rule)
+    _store(library, deck_id, *rules)
 
 
 def create_matchup(deck_id: int, hero: str) -> None:

@@ -1,11 +1,13 @@
 """Update uv, the uv-managed Pythons and the project's dependencies (owner's tool).
 
-    just update-deps [--bump-requires-python] [--skip-self]
+    just update [--bump-requires-python] [--skip-self] [--skip-web]
 
 Steps: `uv self update`, `uv python upgrade`, pin `.python-version` to the newest
-installed stable CPython, optionally raise `requires-python` to it, `uv lock
---upgrade`, raise every plain `>=` constraint in `pyproject.toml` (main, extras and
-dependency groups) to the locked version, then `uv sync --upgrade --all-extras`.
+installed stable CPython, optionally raise `requires-python` to it, set the
+workflows' `UV_PYTHON` to the `requires-python` floor, `uv lock --upgrade`, raise every plain `>=` constraint in `pyproject.toml` (main, extras and
+dependency groups) to the locked version, `uv sync --upgrade --all-extras`, then
+raise the exact versions in `web/package.json` within their major version and
+refresh `web/package-lock.json` (newer majors are only listed).
 Exact `==` pins, ranges with an upper bound and the project's own extras are left
 alone. The recipe starts it outside `.venv` and uv's Pythons (uv cannot replace a
 running one on Windows), and under a uv-managed Python it re-runs itself. It works
@@ -13,8 +15,10 @@ on the checkout that holds this file, changes files and never commits.
 """
 
 import argparse
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -25,12 +29,18 @@ ROOT = Path(__file__).resolve().parents[1]
 RELAUNCHED = "FAB_UPDATE_RELAUNCHED"
 # Stable CPython only: the "-" after the patch rules out "3.15.0a1" and "+freethreaded".
 CPYTHON = re.compile(r"cpython-(\d+)\.(\d+)\.(\d+)-")
-REQUIRES_PYTHON = re.compile(r'(requires-python\s*=\s*["\']>=)\d+\.\d+(?:\.\d+)?')
+REQUIRES_PYTHON = re.compile(r'(requires-python\s*=\s*["\']>=)(\d+\.\d+(?:\.\d+)?)')
+# The interpreter every workflow job asks uv for.
+UV_PYTHON = re.compile(r'(\bUV_PYTHON:[ \t]*["\']?)[^"\'\s]+')
 # "name[extras]>=version" with an optional marker, and nothing else (no "<" bound).
 FLOOR = re.compile(
     r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(?P<extras>\[[^\]]*\])?\s*"
     r">=\s*[^\s,;]+(?P<marker>\s*;.*)?$"
 )
+
+# A plain release: no range, prerelease or build tag.
+STABLE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+PACKAGE_SECTIONS = ("dependencies", "devDependencies", "overrides")
 
 
 def say(text: str = "") -> None:
@@ -58,6 +68,38 @@ def newest_cpython(listing: str) -> tuple[int, int, int] | None:
 def bump_requires_python(text: str, version: str) -> str:
     """Return pyproject text with `requires-python` set to `>=version`."""
     return REQUIRES_PYTHON.sub(rf"\g<1>{version}", text)
+
+
+def requires_python_floor(text: str) -> str | None:
+    """Return the version `requires-python` starts at, if it has a `>=` floor."""
+    match = REQUIRES_PYTHON.search(text)
+    return match[2] if match else None
+
+
+def set_workflow_python(text: str, version: str) -> str:
+    """Return workflow text with every `UV_PYTHON` set to `version`."""
+    return UV_PYTHON.sub(rf"\g<1>{version}", text)
+
+
+def sync_workflow_python(root: Path) -> list[str]:
+    """Set the workflows' Python to the `requires-python` floor.
+
+    Return the names of the files changed.
+    """
+    version = requires_python_floor(
+        (root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    if version is None:
+        return []
+    changed = []
+    for path in sorted((root / ".github" / "workflows").glob("*.yml")):
+        # Bytes keep the file's own line endings.
+        text = path.read_bytes().decode("utf-8")
+        new = set_workflow_python(text, version)
+        if new != text:
+            path.write_bytes(new.encode("utf-8"))
+            changed.append(path.name)
+    return changed
 
 
 def locked_versions(lock: dict) -> dict[str, str]:
@@ -126,6 +168,84 @@ def update_python(*, bump_requires: bool) -> None:
         say("  The ruff target-version and pyrefly python-version stay as they are.")
 
 
+def version_key(version: str) -> tuple[int, ...]:
+    """Return a plain release's numbers, for comparing."""
+    return tuple(map(int, version.split(".")))
+
+
+def major_of(version: str) -> tuple[int, ...]:
+    """Return the part a caret range keeps: the major, or for 0.x the minor too."""
+    major, minor, _ = version_key(version)
+    return (major,) if major else (major, minor)
+
+
+def pick_versions(current: str, published: list[str]) -> tuple[str, str | None]:
+    """Choose what to move `current` to from the published versions.
+
+    Return the newest release within its major version (never lower than
+    `current`) and the newest release of a later major version, if any.
+    """
+    stable = [v for v in published if STABLE.fullmatch(v)]
+    same = [v for v in stable if major_of(v) == major_of(current)]
+    target = max([current, *same], key=version_key)
+    newest = max([current, *stable], key=version_key)
+    return target, newest if major_of(newest) != major_of(current) else None
+
+
+def exact_pins(package: dict) -> list[tuple[str, str]]:
+    """Return the (name, version) pairs of `package.json` pinned to a release."""
+    pins = [
+        (name, version)
+        for section in PACKAGE_SECTIONS
+        for name, version in package.get(section, {}).items()
+        if isinstance(version, str) and STABLE.fullmatch(version)
+    ]
+    return list(dict.fromkeys(pins))
+
+
+def published_versions(npm: str, name: str) -> list[str]:
+    """Return every version of an npm package."""
+    out = subprocess.run(
+        [npm, "view", name, "versions", "--json"],
+        cwd=ROOT / "web",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout
+    found = json.loads(out)
+    return [found] if isinstance(found, str) else found
+
+
+def update_web(npm: str) -> list[tuple[str, str, str]]:
+    """Raise the web packages within their major version and refresh the lockfile.
+
+    Return (name, current, newest) for each newer major version, which is left to
+    the owner.
+    """
+    path = ROOT / "web" / "package.json"
+    # Bytes keep the file's own line endings.
+    text = path.read_bytes().decode("utf-8")
+    majors, changed = [], False
+    for name, current in exact_pins(json.loads(text)):
+        target, major = pick_versions(current, published_versions(npm, name))
+        if major:
+            majors.append((name, current, major))
+        if target != current:
+            text = text.replace(f'"{name}": "{current}"', f'"{name}": "{target}"')
+            say(f"  {name} {current} -> {target}")
+            changed = True
+    if not changed:
+        say("  no pin changed")
+    path.write_bytes(text.encode("utf-8"))
+    # `update` also moves the indirect packages; `ci` proves the lockfile installs.
+    for command in ("install", "update", "ci"):
+        subprocess.run(
+            [npm, command, "--no-audit", "--no-fund"], cwd=ROOT / "web", check=True
+        )
+    return majors
+
+
 def relaunch_outside_uv_python(argv: list[str]) -> int | None:
     """Re-run this script under a Python that uv does not manage, if needed.
 
@@ -171,7 +291,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--skip-self", action="store_true", help="do not run `uv self update`"
     )
+    parser.add_argument(
+        "--skip-web", action="store_true", help="leave the web app's packages alone"
+    )
     args = parser.parse_args(argv)
+    majors: list[tuple[str, str, str]] = []
     try:
         relaunched = relaunch_outside_uv_python(sys.argv[1:] if argv is None else argv)
         if relaunched is not None:
@@ -182,16 +306,34 @@ def main(argv: list[str] | None = None) -> int:
             if uv("self", "update", check=False).returncode != 0:
                 sys.stderr.write("Warning: `uv self update` failed; continuing.\n")
         update_python(bump_requires=args.bump_requires_python)
-        say("\n5. Upgrading uv.lock and raising constraints in pyproject.toml...")
+        say("\n5. Keeping the workflows' Python at requires-python...")
+        changed = sync_workflow_python(ROOT)
+        say("\n".join(f"  {name} changed" for name in changed) or "  already in step")
+        say("\n6. Upgrading uv.lock and raising constraints in pyproject.toml...")
         uv("lock", "--upgrade")
         changes = raise_floors(ROOT / "pyproject.toml", ROOT / "uv.lock")
         say("\n".join(f"  {change}" for change in changes) or "  no constraint changed")
-        say("\n6. Syncing the environment (all extras)...")
+        say("\n7. Syncing the environment (all extras)...")
         uv("sync", "--upgrade", "--all-extras")
+        npm = shutil.which("npm")
+        if args.skip_web:
+            say("\n8. Web packages skipped (--skip-web).")
+        elif npm is None:
+            say("\n8. npm not found: web packages skipped.")
+        else:
+            say("\n8. Updating the web packages...")
+            majors = update_web(npm)
     except subprocess.CalledProcessError as error:
         sys.stderr.write(f"update: `{' '.join(map(str, error.cmd))}` failed.\n")
         return error.returncode or 1
-    say("\nDone. Review `git diff`, run the full suite, then commit.")
+    if majors:
+        say("\nNewer major versions, not applied (move these by hand):")
+        for name, current, newest in majors:
+            say(f"  {name} {current} -> {newest}")
+    say(
+        "\nDone. Review `git diff`, run `just test-full` and"
+        " `npm --prefix web run check`, then commit."
+    )
     return 0
 
 

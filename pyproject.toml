@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Rule-based sideboard plans and matchup sheets for Flesh and Blood decks"
 readme = "docs/README.md"
 license = "MIT"
-requires-python = ">=3.15.2"
+requires-python = ">=3.15.3"
 dependencies = [
     "alembic>=1.20.1",
     "httpx==0.29.0",
@@ -23,7 +23,7 @@ pdf = [
 ]
 api = [
     "fab-sideboard-companion[pdf]",
-    "fastapi>=0.168.1",
+    "fastapi>=0.168.2",
     "uvicorn>=0.58.0",
 ]
 
@@ -117,7 +117,7 @@ runtime-evaluated-decorators = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
 ]
 "scripts/update.py" = [
-    "S603", # runs uv with fixed argument lists
+    "S603", # runs uv and npm with fixed argument lists
     "S607", # uv resolved from PATH on purpose (the uv the owner updates)
 ]
 "src/fab_sideboard_companion/fetch/pango.py" = [

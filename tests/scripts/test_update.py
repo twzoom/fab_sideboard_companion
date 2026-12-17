@@ -1,13 +1,10 @@
-"""Tests for the update script's pure helpers (uv is never run)."""
+"""Tests for the update script (uv and npm are never run)."""
 
 import importlib.util
 import subprocess
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    import pytest
-
+import pytest
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "update.py"
 _spec = importlib.util.spec_from_file_location("update", SCRIPT)
@@ -144,5 +141,138 @@ def test_relaunch_fails_without_a_python_outside_uv(
 def test_recipe_starts_the_script_outside_the_venv() -> None:
     # A parent in .venv stays alive during the re-run and blocks recreating it.
     justfile = (SCRIPT.parents[1] / "justfile").read_text(encoding="utf-8")
-    recipe = justfile.split("\nupdate-deps *args:", 1)[1].split("\n\n", 1)[0]
+    recipe = justfile.split("\nupdate *args:", 1)[1].split("\n\n", 1)[0]
     assert "uv run --no-project --no-managed-python " in recipe
+
+
+def test_no_update_deps_recipe_left() -> None:
+    root = SCRIPT.parents[1]
+    for name in ["justfile", "docs/README.md", "scripts/update.py"]:
+        assert "update-deps" not in (root / name).read_text(encoding="utf-8"), name
+
+
+def test_requires_python_floor() -> None:
+    assert update.requires_python_floor('requires-python = ">=3.15.2"\n') == "3.15.2"
+    assert update.requires_python_floor('name = "p"\n') is None
+
+
+def test_set_workflow_python_rewrites_every_job() -> None:
+    text = 'UV_PYTHON: "3.15.2"\n  UV_PYTHON: 3.15.2\nUV_PYTHON_PREFERENCE: x\n'
+    assert update.set_workflow_python(text, "3.15.3") == (
+        'UV_PYTHON: "3.15.3"\n  UV_PYTHON: 3.15.3\nUV_PYTHON_PREFERENCE: x\n'
+    )
+
+
+def test_workflow_python_matches_requires_python() -> None:
+    root = SCRIPT.parents[1]
+    floor = update.requires_python_floor(
+        (root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    found = []
+    for path in (root / ".github" / "workflows").glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        assert update.set_workflow_python(text, floor) == text, path.name
+        found += update.UV_PYTHON.findall(text)
+    assert found
+
+
+def test_sync_workflow_python_keeps_line_endings(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('requires-python = ">=3.15.3"\n')
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_bytes(b'UV_PYTHON: "3.15.2"\n')
+    assert update.sync_workflow_python(tmp_path) == ["ci.yml"]
+    assert (workflows / "ci.yml").read_bytes() == b'UV_PYTHON: "3.15.3"\n'
+    assert update.sync_workflow_python(tmp_path) == []
+
+
+def test_pick_versions_stays_within_major() -> None:
+    assert update.pick_versions("8.4.2", ["8.4.4", "8.4.2", "9.0.0"]) == (
+        "8.4.4",
+        "9.0.0",
+    )
+
+
+def test_pick_versions_skips_prereleases() -> None:
+    published = ["8.4.4", "8.5.0-beta.1", "9.0.0-rc.1"]
+    assert update.pick_versions("8.4.2", published) == ("8.4.4", None)
+
+
+def test_pick_versions_zero_major_uses_minor() -> None:
+    published = ["0.99.3", "0.100.0"]
+    assert update.pick_versions("0.99.0", published) == ("0.99.3", "0.100.0")
+
+
+def test_pick_versions_never_lowers() -> None:
+    assert update.pick_versions("8.4.2", ["8.4.1"]) == ("8.4.2", None)
+
+
+PACKAGE = b"""{
+  "dependencies": { "react": "19.0.0", "other": "^1.0.0" },
+  "devDependencies": { "vite": "8.0.0" },
+  "overrides": { "js-yaml": "4.0.0" }
+}
+"""
+
+
+def test_update_web_raises_pins_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "web").mkdir()
+    path = tmp_path / "web" / "package.json"
+    path.write_bytes(PACKAGE)
+    published = {
+        "react": ["19.0.0", "19.1.0"],
+        "vite": ["8.0.0", "9.0.0"],
+        "js-yaml": ["4.0.0", "4.3.0"],
+    }
+    calls = []
+    monkeypatch.setattr(update, "ROOT", tmp_path)
+    monkeypatch.setattr(update, "published_versions", lambda _, name: published[name])
+    monkeypatch.setattr(
+        update.subprocess, "run", lambda command, **_: calls.append(command[1])
+    )
+    assert update.update_web("npm") == [("vite", "8.0.0", "9.0.0")]
+    expected = PACKAGE.replace(b'"19.0.0"', b'"19.1.0"')
+    assert path.read_bytes() == expected.replace(b'"4.0.0"', b'"4.3.0"')
+    assert calls == ["install", "update", "ci"]
+
+
+def _quiet_main(monkeypatch: pytest.MonkeyPatch, npm: str | None) -> list[str]:
+    """Stub every step of `main`; return the list the web step records into."""
+    web: list[str] = []
+    monkeypatch.setattr(update, "relaunch_outside_uv_python", lambda _: None)
+    monkeypatch.setattr(update, "update_python", lambda **_: None)
+    monkeypatch.setattr(update, "sync_workflow_python", lambda _: [])
+    monkeypatch.setattr(update, "uv", lambda *_, **__: None)
+    monkeypatch.setattr(update, "raise_floors", lambda *_: [])
+    monkeypatch.setattr(update.shutil, "which", lambda _: npm)
+    monkeypatch.setattr(update, "update_web", lambda found: web.append(found) or [])
+    return web
+
+
+@pytest.mark.parametrize(
+    ("argv", "npm"), [(["--skip-self"], None), (["--skip-self", "--skip-web"], "npm")]
+)
+def test_main_can_skip_the_web_packages(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    npm: str | None,
+) -> None:
+    web = _quiet_main(monkeypatch, npm)
+    assert update.main(argv) == 0
+    out = capsys.readouterr().out
+    assert "web packages skipped" in out.lower()
+    assert "just test-full" in out
+    assert "npm --prefix web run check" in out
+    assert not web
+
+
+def test_main_lists_newer_major_versions(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _quiet_main(monkeypatch, "npm")
+    monkeypatch.setattr(update, "update_web", lambda _: [("vite", "8.0.0", "9.0.0")])
+    assert update.main(["--skip-self"]) == 0
+    assert "vite 8.0.0 -> 9.0.0" in capsys.readouterr().out

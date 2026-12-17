@@ -89,16 +89,19 @@ Running it and writing its step files: `docs/ui_check.md`.
 ## Updating tools and dependencies (owner)
 
 ```sh
-just update-deps   # --bump-requires-python, --skip-self (scripts/update.py)
+just update   # --bump-requires-python, --skip-self, --skip-web (scripts/update.py)
 ```
 
 Updates `uv` itself (a warning only if a package manager owns it), the uv-managed Pythons, pins `.python-version` to
 the newest stable CPython installed, runs `uv lock --upgrade`, raises each plain `>=` constraint in `pyproject.toml`
 (dependencies, extras, groups) to the locked version and syncs with `--all-extras`. Exact `==` pins, ranges with an
-upper bound and the project's own extras are left alone, so move those by hand. `--bump-requires-python` also sets
-`requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). It never
-commits: review `git diff`, run the full suite, then commit. On Windows uv cannot replace the Python that is running
-it, so `just update-deps` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
+upper bound and the project's own extras are left alone, so move those by hand. It then raises the exact versions
+in `web/package.json` within their major version (for `0.x`, the minor) and refreshes `web/package-lock.json`; newer
+major versions are only listed, to move by hand. `--skip-web` skips this, as does a missing npm. `--bump-requires-python` also sets
+`requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). Every run sets
+the workflows' `UV_PYTHON` to the `requires-python` floor, so CI and the release use the lowest supported Python. It
+never commits: review `git diff`, run `just test-full` and `npm --prefix web run check`, then commit. On Windows uv cannot replace the Python that is running
+it, so `just update` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
 from `.venv`: without one, install it first.
 
 ## Matchup sheets (`pdf/`)

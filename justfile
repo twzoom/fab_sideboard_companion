@@ -76,8 +76,8 @@ fetch-ocr-model *args:
     uv run python scripts/fetch_ocr_model.py {{ args }}
 
 # Not run from .venv: a new Python makes `uv sync` delete it, and Windows keeps a running python.exe.
-# Tools and dependencies: update uv, Pythons and the lockfile (--bump-requires-python, --skip-self).
-update-deps *args:
+# Tools and dependencies: update uv, Pythons and the lockfile (--bump-requires-python, --skip-self, --skip-web).
+update *args:
     uv run --no-project --no-managed-python --python ">=3.11" python scripts/update.py {{ args }}
 
 # Render the sample PDFs (--out PATH).

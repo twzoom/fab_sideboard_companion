@@ -42,8 +42,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # The one supported interpreter (requires-python >= 3.15.2).
-      UV_PYTHON: "3.15.2"
+      # The lowest Python requires-python allows; scripts/update.py keeps it in step
+      # and tests/scripts/test_update.py checks it.
+      UV_PYTHON: "3.15.3"
       # Only uv's own builds, never a runner-preinstalled interpreter.
       UV_PYTHON_PREFERENCE: only-managed
     steps:
@@ -91,7 +92,7 @@ jobs:
           - shard: rest
             paths: --ignore=tests/pdf --ignore=tests/api --ignore=tests/changes
     env:
-      UV_PYTHON: "3.15.2"
+      UV_PYTHON: "3.15.3"
       UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v7
@@ -128,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      UV_PYTHON: "3.15.2"
+      UV_PYTHON: "3.15.3"
       UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v7
@@ -156,7 +157,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      UV_PYTHON: "3.15.2"
+      UV_PYTHON: "3.15.3"
       UV_PYTHON_PREFERENCE: only-managed
       FAB_BROWSER_TEST: "1"
       # A missing build or browser fails the job instead of skipping the test.
@@ -209,7 +210,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      UV_PYTHON: "3.15.2"
+      UV_PYTHON: "3.15.3"
       UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v7

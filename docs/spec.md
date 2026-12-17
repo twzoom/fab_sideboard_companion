@@ -130,7 +130,13 @@ matchups).
 
 A Living Legend deck's Matchups list also offers **Create N matchups**: one empty matchup per Living Legend hero (the
 `living_legend` mark of the legality data) that has no matchup, archived ones included, and that no class or tag matchup
-covers. It never changes or deletes a matchup, and says so when none are missing.
+covers. It never changes or deletes a matchup, and is shown only while a hero is missing.
+
+The list shows what is wrong. A row that needs attention names its first open flag in short form, with "+N" for more;
+a tooltip has the full messages. **Needs attention (N)** shows only the matchups with an open flag or no hero yet (the
+other sections are hidden), combines with the search, and is offered only when there are some. With it on, a matchup
+that becomes Ready stays until another one is opened. The search also finds heroes by class and talent in every
+section, and a search or filter without a match says "No matches".
 
 | Status          | Meaning                                                                                                   | On the PDF                                                                              |
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
@@ -581,6 +587,10 @@ A cell shows the plan's change from the default; names and heroes stay in view w
 | Warning | Over 60 in CC or LL; rules stacking on one card or tag; going first or second against the opponent's tag; a skipped cut of a core card                                                                                                                | Blocks Ready until fixed or acknowledged. An acknowledgment holds until the condition behind it changes |
 | Info    | Suggestions (rules, new sideboard cards); a general rule action skipped in this matchup; an enabled color's count changed by at least its threshold (owner decision)                                                                                  | Never blocks                                                                                            |
 
+* **Acknowledge in all matchups**, on an open warning that other matchups have too, names them, asks first and then
+  acknowledges the warnings of the same kind (whatever the card or counts, owner decision) in every matchup that isn't
+  archived. It happens once: matchups created later are not acknowledged. Errors can't be acknowledged, and stacking
+  warnings are acknowledged per pair of rules.
 * Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning. The web app doesn't offer it
   (owner decision).
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each

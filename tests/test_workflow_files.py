@@ -215,7 +215,8 @@ def test_ci_and_hooks_cover_project_checks() -> None:
 
 def test_ci_shards_cover_the_whole_suite() -> None:
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    first, second = re.findall(r"^ +paths: (.+)$", ci, flags=re.MULTILINE)[:2]
+    matrix = ci.split("\n  tests:\n")[1].split("\n    steps:\n")[0]
+    first, second = re.findall(r"^ +paths: (.+)$", matrix, flags=re.MULTILINE)
 
     assert second.split() == [f"--ignore={path}" for path in first.split()]
     assert all((ROOT / path).is_dir() for path in first.split())

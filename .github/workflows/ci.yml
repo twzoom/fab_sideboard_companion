@@ -185,11 +185,14 @@ jobs:
         run: uv sync --all-extras --locked
 
       # The locked Playwright version's own browser, the one the screenshot script pins.
+      - id: playwright
+        run: echo "version=$(uv run python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+
       # The download only: `--with-deps` still installs its system packages.
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install the browser
         run: uv run playwright install --with-deps chromium-headless-shell

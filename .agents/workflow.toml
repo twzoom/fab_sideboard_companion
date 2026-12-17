@@ -65,6 +65,7 @@ command = ["npm", "--prefix", "web", "run", "check"]
 "scripts/" = ["tests/services/test_services_facade.py"]
 "src/fab_sideboard_companion/api/" = ["tests/services/test_services_facade.py", "tests/api/test_web_client.py"]
 ".agents/workflow.md" = ["tests/test_workflow_files.py"]
+".github/" = ["tests/test_workflow_files.py"]
 ".agents/workflow.toml" = ["tests/test_workflow_files.py", "tests/test_test_layout.py"]
 # The fixture plugin `tests/conftest.py` registers (no import names it): every test of the folders that use it
 # (`app_argv` is autouse there).

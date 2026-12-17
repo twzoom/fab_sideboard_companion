@@ -117,7 +117,7 @@ runtime-evaluated-decorators = [
     "INP001", # standalone maintenance scripts, run with `uv run python scripts/...`
 ]
 "scripts/update.py" = [
-    "S603", # runs uv with fixed argument lists
+    "S603", # runs uv and npm with fixed argument lists
     "S607", # uv resolved from PATH on purpose (the uv the owner updates)
 ]
 "src/fab_sideboard_companion/fetch/pango.py" = [

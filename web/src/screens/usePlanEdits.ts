@@ -56,7 +56,7 @@ export const MUTATION = "plan-edit";
  * Errors go to `report`, held above the editor (which is remounted per plan), so a save that
  * fails after a switch still says so. A copy count shows at once (`counts`) and goes back to the server's number when its save
  * fails. Equipment, turn order and flags wait for the server; the note's text is the
- * editor's own until the save is answered.
+ * editor's own until the save is answered, and its failure is the editor's to show.
  */
 export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unknown) => void) {
   const queryClient = useQueryClient();
@@ -116,8 +116,9 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
           throwOnError: true,
         }),
       ),
-    setNote: (text: string) =>
-      run(() => setPlanNote({ path, body: { ...body, text }, throwOnError: true })),
+    /** Save the note in turn with the other edits; rejects instead of calling `report`. */
+    saveNote: (text: string) =>
+      act.mutateAsync(() => setPlanNote({ path, body: { ...body, text }, throwOnError: true })),
     setTurnOrder: (order: TurnOrder | null) =>
       run(() => setPlanTurnOrder({ path, body: { ...body, order }, throwOnError: true })),
     acknowledge: (flag: FlagViewOut) =>

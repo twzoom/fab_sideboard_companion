@@ -322,7 +322,9 @@ a default loadout pick can only be discarded there: the web app doesn't offer th
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
    "Cancel" stay at the bottom of the view, below the split editor, and work after the first change; undoing it
    drops it. Leaving the tab or "Update from Fabrary" with unsaved changes asks Save, Discard or Stay, and closing
-   or reloading the page shows the browser's own question. Nothing an edit brings up moves the cards, here or in the matchup editor: messages,
+   or reloading the page shows the browser's own question. A matchup's note is
+   saved a moment after typing stops and on leaving the field, and shows that it is saving, saved or why it failed.
+   Nothing an edit brings up moves the cards, here or in the matchup editor: messages,
    flags and suggestions are shown in the column beside them. Save works like a sync (a new version; matchups that change are reviewed first; a
    Save that only moves a Modular card to another slot needs no review, though it can reopen an acknowledged
    empty-slot warning); moving a card sets the PDF split mode to *keep*.

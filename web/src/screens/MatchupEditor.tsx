@@ -24,6 +24,7 @@ import type {
 } from "../client/types.gen";
 import { Face } from "../frame/Banner";
 import { PITCH_COLORS } from "../frame/PitchBar";
+import { useLeaveWarning } from "../frame/useLeaveWarning";
 import classes from "./Matchups.module.css";
 import { DeleteDialog, NewPlanDialog, RenameDialog } from "./PlanDialogs";
 import { ShareDialog } from "./ShareDialog";
@@ -34,6 +35,9 @@ import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
 const MAIN_ROWS = 8;
+
+/** How long typing has to rest before a note is saved, in milliseconds. */
+const NOTE_DELAY = 800;
 
 const TURN_CHOICES = [
   { value: "default", label: "Default" },
@@ -384,17 +388,71 @@ function Flags({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
   );
 }
 
+type NoteState = { kind: "idle" | "unsaved" | "saved" } | { kind: "failed"; error: unknown };
+
+/** The note, saved a moment after typing stops, on leaving the box and when the editor goes. */
 function Notes({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disabled: boolean }) {
   const [text, setText] = useState(page.note);
-  const saved = useRef(page.note);
-  // The server's note replaces the text only when the user is not in the middle of typing.
+  const [state, setState] = useState<NoteState>({ kind: "idle" });
+  /** The text in the box. */
+  const latest = useRef(page.note);
+  /** The text last sent; `null` once that failed, so that it is sent again. */
+  const sent = useRef<string | null>(page.note);
+  const running = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  const mounted = useRef(true);
+
+  // The server's note replaces the text only while the box holds nothing unsaved.
   useEffect(() => {
-    saved.current = page.note;
-    setText((now) => (now === saved.current || now === "" ? page.note : now));
+    if (latest.current !== sent.current || running.current > 0) return;
+    latest.current = page.note;
+    sent.current = page.note;
+    setText(page.note);
   }, [page.note]);
+
   const save = () => {
-    if (text !== saved.current) void edits.setNote(text);
+    window.clearTimeout(timer.current);
+    const value = latest.current;
+    if (value === sent.current) {
+      // Typed back to what was sent before the wait was over.
+      if (running.current === 0) {
+        setState((now) => (now.kind === "unsaved" ? { kind: "saved" } : now));
+      }
+      return;
+    }
+    sent.current = value;
+    running.current += 1;
+    setState({ kind: "unsaved" });
+    edits.saveNote(value).then(
+      () => {
+        running.current -= 1;
+        if (running.current === 0 && latest.current === value) setState({ kind: "saved" });
+      },
+      (error: unknown) => {
+        running.current -= 1;
+        if (sent.current === value) sent.current = null;
+        if (!mounted.current) edits.report(error);
+        else if (latest.current === value) setState({ kind: "failed", error });
+      },
+    );
   };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      saveRef.current();
+    };
+  }, []);
+  useLeaveWarning(state.kind === "unsaved" || state.kind === "failed");
+
+  const status = {
+    idle: "",
+    unsaved: "Saving…",
+    saved: "Saved",
+    failed: state.kind === "failed" ? errorMessage(state.error) : "",
+  }[state.kind];
   return (
     <div>
       <Title order={3} size="sm" className={classes.heading}>
@@ -406,9 +464,25 @@ function Notes({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
         minRows={2}
         disabled={disabled}
         value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
+        onChange={(event) => {
+          latest.current = event.currentTarget.value;
+          setText(latest.current);
+          setState({ kind: "unsaved" });
+          window.clearTimeout(timer.current);
+          timer.current = window.setTimeout(() => saveRef.current(), NOTE_DELAY);
+        }}
         onBlur={save}
       />
+      {/* Always one line: the cards below must not move. */}
+      <Text
+        size="xs"
+        c={state.kind === "failed" ? "red" : "dimmed"}
+        truncate
+        title={status}
+        aria-live="polite"
+      >
+        {status || "\u00a0"}
+      </Text>
     </div>
   );
 }

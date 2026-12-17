@@ -80,6 +80,7 @@ class HeroOut(_Out):
 
     hero: str
     label: str
+    traits: list[str]
 
 
 class UnreleasedOut(_Out):
@@ -88,6 +89,7 @@ class UnreleasedOut(_Out):
     hero: str
     label: str
     release_date: dt.date | None
+    traits: list[str]
 
 
 class CoveredHeroOut(_Out):
@@ -96,6 +98,7 @@ class CoveredHeroOut(_Out):
     hero: str
     label: str
     by: str
+    traits: list[str]
 
 
 class ArchiveSuggestionOut(_Out):
@@ -113,6 +116,16 @@ class ArchivedRowOut(_Out):
     plan: PlanOut
     label: str
     reason: str
+    traits: list[str]
+
+
+class RowFlagOut(_Out):
+    """One open flag of a list row (``RowFlag``)."""
+
+    level: FlagLevel
+    code: str
+    short: str
+    message: str
 
 
 class MatchupRowOut(_Out):
@@ -130,6 +143,8 @@ class MatchupRowOut(_Out):
     marker: str
     covers: str
     without_hero: bool
+    flags: list[RowFlagOut]
+    traits: list[str]
 
 
 class MatchupsOut(_Out):
@@ -163,6 +178,8 @@ class FlagViewOut(_Out):
     kind: str
     message: str
     fingerprint: str
+    code: str
+    short: str
     pair: RulePairOut | None
 
 
@@ -262,6 +279,12 @@ class MatchupOut(_Out):
 
 
 # --- What the edit routes take ----------------------------------------------
+
+
+class CodeIn(BaseModel):
+    """A warning by its flag code, whatever its card or counts."""
+
+    code: str
 
 
 class CopiesIn(BaseModel):

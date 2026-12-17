@@ -19,7 +19,12 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.hero_names import HeroAliases
 from fab_sideboard_companion.domain.matchup import Matchup
-from fab_sideboard_companion.domain.rules import RulePair
+from fab_sideboard_companion.domain.rules import HeroScope, Rule, RulePair
+from fab_sideboard_companion.engine.stacking import STACKING
+from fab_sideboard_companion.engine.validate import (
+    MATCH_DECK_OVER,
+    MATCH_DECK_TOO_SMALL,
+)
 from fab_sideboard_companion.services.matchups import (
     matchup_delete_impact,
     set_rule_enabled,
@@ -33,12 +38,16 @@ from tests.factories import (
     FUTURE_DATE,
     FUTURE_HERO,
     SAMPLE_HERO,
+    SIDE_FILLERS,
     SOON_DATE,
     SOON_HERO,
     SPARE_HEAD,
     UNDATED_HERO,
+    cc_legal_heroes,
     clean_decklist,
+    cut,
     make_card,
+    put,
 )
 from tests.services.services_helpers import (
     BEFORE_RELEASES,
@@ -669,3 +678,102 @@ def test_living_legend_missing_is_none_outside_living_legend(
 ) -> None:
     assert _tab(clean_deck).living_legend_missing is None
     assert services.create_living_legend_matchups(clean_deck) == []
+
+
+# --- Acknowledge everywhere and traits ----------------------------------------------
+
+
+def _over_deck(
+    monkeypatch: pytest.MonkeyPatch, library: services.core.Library, deck_id: int
+) -> None:
+    """Matchups against Bravo, Dorinthea and Kano with 61, 62 and 59 cards."""
+    cards = cc_legal_heroes(library.cards, KANO_NAME)
+    found = services.core.Library(library.engine, cards)
+    monkeypatch.setattr(services.core, "library", lambda: found)
+    for rule_id, name, lines in (
+        (HERO_RULE_A, BRAVO_NAME, (put(SIDE_FILLERS[0]),)),
+        (HERO_RULE_B, DORI_NAME, (put(SIDE_FILLERS[0], 2),)),
+        (OWN_HERO_RULE, KANO_NAME, (cut(FILLERS[0]),)),
+    ):
+        create_matchup(deck_id, name)
+        scope = HeroScope(hero=CardKey(name))
+        _store(library, deck_id, Rule(id=rule_id, scope=scope, lines=lines, priority=0))
+
+
+def _statuses(deck_id: int) -> dict[str, MatchupStatus]:
+    return {row.plan.hero.name: row.status for row in _tab(deck_id).rows}
+
+
+def test_acknowledge_everywhere_acks_the_code_in_every_live_matchup(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.core.Library,
+    clean_deck: int,
+) -> None:
+    _over_deck(monkeypatch, clean_library, clean_deck)
+    changed = services.acknowledge_everywhere(clean_deck, MATCH_DECK_OVER)
+    assert {plan.hero.name for plan in changed} == {BRAVO_NAME, DORI_NAME}
+    assert _statuses(clean_deck) == {
+        BRAVO_NAME: MatchupStatus.READY,
+        DORI_NAME: MatchupStatus.READY,
+        KANO_NAME: MatchupStatus.NEEDS_ATTENTION,
+    }
+    assert services.acknowledge_everywhere(clean_deck, MATCH_DECK_OVER) == []
+
+
+def test_acknowledge_everywhere_leaves_archived_matchups(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.core.Library,
+    clean_deck: int,
+) -> None:
+    _over_deck(monkeypatch, clean_library, clean_deck)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        found = plans.get_matchup(session, deck, pk(BRAVO_NAME))
+        assert found is not None
+        plans.save_matchup(session, deck, found.replace(archived=True))
+        session.commit()
+    changed = services.acknowledge_everywhere(clean_deck, MATCH_DECK_OVER)
+    assert [plan.hero.name for plan in changed] == [DORI_NAME]
+    bravo = _matchup(clean_library, clean_deck, BRAVO_NAME)
+    assert bravo.acknowledged_fingerprints == frozenset()
+
+
+def test_acknowledge_everywhere_never_acks_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.core.Library,
+    clean_deck: int,
+) -> None:
+    _over_deck(monkeypatch, clean_library, clean_deck)
+    assert services.acknowledge_everywhere(clean_deck, MATCH_DECK_TOO_SMALL) == []
+    kano = _matchup(clean_library, clean_deck, KANO_NAME)
+    assert kano.acknowledged_fingerprints == frozenset()
+
+
+def test_acknowledge_everywhere_refuses_stacking(
+    clean_library: services.core.Library, clean_deck: int
+) -> None:
+    with pytest.raises(ValueError, match="per pair"):
+        services.acknowledge_everywhere(clean_deck, STACKING)
+
+
+def test_matchups_tab_rows_and_sections_carry_traits(
+    monkeypatch: pytest.MonkeyPatch,
+    clean_library: services.core.Library,
+    clean_deck: int,
+) -> None:
+    create_matchup(clean_deck, BRAVO_NAME)
+    create_matchup(clean_deck, DORI_NAME)
+    target = services.target_options(clean_deck)[0].name
+    services.create_target(clean_deck, target)
+    cards = clean_library.cards
+    dori = matchup_views.hero_traits(cards.get(CardKey(DORI_NAME)))
+    assert dori
+    lose_cards(monkeypatch, clean_library, CardKey(BRAVO_NAME))
+    tab = _tab(clean_deck)
+    traits = {row.plan.hero.name: row.traits for row in tab.rows}
+    assert traits == {BRAVO_NAME: (), DORI_NAME: dori, target: ()}
+    others = (*tab.not_started, *tab.covered)
+    assert others
+    for entry in others:
+        card = cards.get(CardKey(entry.hero))
+        assert entry.traits == matchup_views.hero_traits(card)

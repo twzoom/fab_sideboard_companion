@@ -156,7 +156,10 @@ def heroes_to_pick(
         *(card for card, _ in resolution.covered(session, deck_id, cards)),
     ]
     entries = [
-        matchup_views.HeroEntry(c.key.name, namer.label(c.key.name)) for c in found
+        matchup_views.HeroEntry(
+            c.key.name, namer.label(c.key.name), matchup_views.hero_traits(c)
+        )
+        for c in found
     ]
     return tuple(sorted(entries, key=lambda entry: namer.sort_key(entry.hero)))
 

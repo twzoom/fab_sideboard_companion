@@ -305,7 +305,8 @@ The Matchups screen's routes (`api/matchup_routes.py`): `GET .../matchups` is th
 offer) and `GET .../matchup?hero=&kind=&name=` one plan with its editor, flags and result. Every edit answers with the
 fresh plan: `PUT .../matchup/copies|equipment|note|turn-order`, `POST .../matchup/acknowledge|withdraw|acknowledge-pair|
 withdraw-pair|hero`. `POST .../matchups` creates matchups for heroes (keeping the new-hero suggestion) and
-`POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale). A missing plan is a
+`POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale) and `POST
+.../matchups/acknowledge` acknowledges one kind of warning in every matchup that isn't archived. A missing plan is a
 404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`.
 Plans: `GET .../matchup/variant-options?hero=` says which kinds and hero rules a new plan can have; `POST
 .../matchup/variant` creates it and `PUT .../matchup/variant-name` renames a custom one (both answer with the plan's

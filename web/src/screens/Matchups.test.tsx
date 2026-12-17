@@ -328,12 +328,16 @@ const WARNING: FlagViewOut = {
   message: "Pitch curve is off.",
   fingerprint: "f".repeat(64),
   pair: null,
+  code: "matchup.match_deck_over",
+  short: "Match deck too big",
 };
 const STACKING: FlagViewOut = {
   level: "warning",
   kind: "stacking",
   message: "Two rules stack.",
   fingerprint: "e".repeat(64),
+  code: "resolve.stacking",
+  short: "Two rules stack",
   pair: { first: "a", second: "b" },
 };
 
@@ -403,7 +407,7 @@ test("Add all creates every missing matchup in one call", async () => {
 test("a Not started hero creates its matchup and opens it", async () => {
   const after = tab({
     rows: [row("Dorinthea"), row("Azalea")],
-    not_started: [{ hero: "Cindra", label: "Cindra" }],
+    not_started: [{ hero: "Cindra", label: "Cindra", traits: [] }],
   });
   const { answers, seen } = api();
   const { history } = open({
@@ -444,7 +448,7 @@ test("an unclear name gets its hero from the picker and opens the new plan", asy
   const unclear = page("Aggro", {
     without_hero: true,
     fabrary_name: "Aggro",
-    heroes_to_pick: [{ hero: "Azalea", label: "Azalea" }],
+    heroes_to_pick: [{ hero: "Azalea", label: "Azalea", traits: [] }],
   });
   const list = tab({ rows: [row("Aggro", { without_hero: true })] });
   const picked = page("Azalea");

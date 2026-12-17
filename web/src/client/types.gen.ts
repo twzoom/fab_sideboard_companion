@@ -151,6 +151,10 @@ export type ArchivedRowOut = {
      * Reason
      */
     reason: string;
+    /**
+     * Traits
+     */
+    traits: Array<string>;
 };
 
 /**
@@ -486,6 +490,18 @@ export type ChoiceIn = {
 };
 
 /**
+ * CodeIn
+ *
+ * A warning by its flag code, whatever its card or counts.
+ */
+export type CodeIn = {
+    /**
+     * Code
+     */
+    code: string;
+};
+
+/**
  * ColorWarningModel
  *
  * One color's pitch warning switch and threshold, in cards.
@@ -600,6 +616,10 @@ export type CoveredHeroOut = {
      * By
      */
     by: string;
+    /**
+     * Traits
+     */
+    traits: Array<string>;
 };
 
 /**
@@ -1137,6 +1157,14 @@ export type FlagViewOut = {
      * Fingerprint
      */
     fingerprint: string;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Short
+     */
+    short: string;
     pair: RulePairOut | null;
 };
 
@@ -1409,6 +1437,10 @@ export type HeroOut = {
      * Label
      */
     label: string;
+    /**
+     * Traits
+     */
+    traits: Array<string>;
 };
 
 /**
@@ -1734,6 +1766,14 @@ export type MatchupRowOut = {
      * Without Hero
      */
     without_hero: boolean;
+    /**
+     * Flags
+     */
+    flags: Array<RowFlagOut>;
+    /**
+     * Traits
+     */
+    traits: Array<string>;
 };
 
 /**
@@ -2514,6 +2554,27 @@ export type ReviewOut = {
 export type ReviewState = 'review' | 'needs_pick';
 
 /**
+ * RowFlagOut
+ *
+ * One open flag of a list row (``RowFlag``).
+ */
+export type RowFlagOut = {
+    level: FlagLevel;
+    /**
+     * Code
+     */
+    code: string;
+    /**
+     * Short
+     */
+    short: string;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
  * RowIn
  *
  * Put one deck card's row back at the saved split.
@@ -3165,6 +3226,10 @@ export type UnreleasedOut = {
      * Release Date
      */
     release_date: string | null;
+    /**
+     * Traits
+     */
+    traits: Array<string>;
 };
 
 /**
@@ -4903,6 +4968,48 @@ export type PickHeroResponses = {
 };
 
 export type PickHeroResponse = PickHeroResponses[keyof PickHeroResponses];
+
+export type AcknowledgeEverywhereData = {
+    body: CodeIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/matchups/acknowledge';
+};
+
+export type AcknowledgeEverywhereErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type AcknowledgeEverywhereError = AcknowledgeEverywhereErrors[keyof AcknowledgeEverywhereErrors];
+
+export type AcknowledgeEverywhereResponses = {
+    /**
+     * Successful Response
+     */
+    200: MatchupsOut;
+};
+
+export type AcknowledgeEverywhereResponse = AcknowledgeEverywhereResponses[keyof AcknowledgeEverywhereResponses];
 
 export type CreateLivingLegendMatchupsData = {
     body?: never;

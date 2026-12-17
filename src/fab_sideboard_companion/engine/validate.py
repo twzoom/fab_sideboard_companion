@@ -11,7 +11,7 @@ helpers are public so each check is testable alone. Flag codes (all under
   other count.
 * ``OVER_DECKLIST`` (error): a match-deck card or loadout item with more copies
   than the decklist holds.
-* ``PITCH_SHIFT`` (warning): the match deck's count of an enabled color differs
+* ``PITCH_SHIFT`` (info, never blocks Ready): the match deck's count of an enabled color differs
   from the default configuration's by at least that color's threshold
   (``domain.pitch_warning``); one flag for all triggering colors.
 
@@ -171,14 +171,12 @@ def pitch_shift_flag(
     after: Mapping[Pitch, int],
     settings: PitchWarningSettings,
 ) -> Flag | None:
-    """Return a ``PITCH_SHIFT`` warning if an enabled color's count changed enough.
+    """Return a ``PITCH_SHIFT`` info if an enabled color's count changed enough.
 
     A color triggers when its count differs, up or down, by at least its
     threshold; white and purple never do, and with ``settings.enabled`` false
-    nothing does. One warning lists every triggering color in pitch order. The
-    condition holds only those colors' counts per pitch value, so an
-    acknowledgment lasts until a triggering count changes or another color
-    starts or stops triggering.
+    nothing does. One flag lists every triggering color in pitch order. The
+    condition holds only those colors' counts per pitch value.
     """
     if not settings.enabled:
         return None
@@ -194,7 +192,7 @@ def pitch_shift_flag(
         for p in colors
     )
     return Flag.create(
-        FlagLevel.WARNING,
+        FlagLevel.INFO,
         PITCH_SHIFT,
         f"Pitch counts changed: {changes}",
         PITCH_SUBJECT,

@@ -1,7 +1,7 @@
 """The app-wide pitch warning settings.
 
 A global switch, plus a switch and a threshold in cards for red, yellow and
-blue. White (pitchless) and purple have no setting and never raise the warning.
+blue. White (pitchless) and purple have no setting and are never flagged.
 ``PitchWarningSettings()`` is the default: on, only blue enabled, every
 threshold 1.
 

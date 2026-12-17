@@ -155,7 +155,7 @@ the new one always among them (older ones are deleted where possible, else logge
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
 (`get_`/`set_pitch_display`, for the app's own screens; the PDF's pitch style is in its layout) and whether
-unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the pitch warning
+unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the pitch count flag
 (`get_`/`set_pitch_warning`, `domain.pitch_warning`), hero aliases (`get_`/`set_hero_aliases`,
 `domain.hero_names`) and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, text from `PdfSettings.layout_json`).
 

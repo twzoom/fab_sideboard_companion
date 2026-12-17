@@ -109,8 +109,9 @@ def test_pitch_warning_from_inputs(cards: CardDatabase) -> None:
     # One red filler out, one blue card in.
     blue = inputs.rules[0].replace(lines=(*deck_swap({OUT: 1}, {SIDE_FILLERS[1]: 1}),))
     inputs = replace(inputs, rules=(blue,))
-    (warned,) = resolve_deck(inputs, cards, today=TODAY)
-    assert [f.code for f in warned.open_flags] == [PITCH_SHIFT]
+    (noted,) = resolve_deck(inputs, cards, today=TODAY)
+    assert PITCH_SHIFT in {f.code for f in noted.resolved.config.flags}
+    assert noted.status is MatchupStatus.READY
     off = replace(inputs, pitch_warning=PitchWarningSettings(enabled=False))
     (result,) = resolve_deck(off, cards, today=TODAY)
     assert PITCH_SHIFT not in {f.code for f in result.resolved.config.flags}

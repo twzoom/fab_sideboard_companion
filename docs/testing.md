@@ -6,8 +6,8 @@
 FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 ```
 
-Use py-check --full in the issue worktree to run this suite with the workflow test environment.
-Tests that depend on downloaded fixtures receive the local_only marker during collection.
+Run `py-check -C <worktree> --full` from the main checkout to run this suite with card data.
+Tests that depend on downloaded fixtures receive the `local_only` marker for `pr-flow ship`.
 CI runs the remaining tests serially with card data required so an unmarked dependency fails.
 The commit hook runs no tests.
 

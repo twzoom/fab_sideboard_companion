@@ -400,8 +400,18 @@ def test_out_dir_old_pngs_removed(
     assert sorted(path.name for path in out.iterdir()) == sorted(kept)
 
 
-def test_url_from_issue_record(tmp_path: Path) -> None:
-    apps = tmp_path / ".claude" / "apps"
+def test_duplicate_app_records(tmp_path: Path) -> None:
+    for folder in (".claude", ".agents"):
+        apps = tmp_path / folder / "apps"
+        apps.mkdir(parents=True)
+        (apps / "7.json").write_text('{"port": 4321}', encoding="utf-8")
+    with pytest.raises(ui_screenshots.UsageError, match="conflicting app records"):
+        ui_screenshots.url_from_record(tmp_path, 7)
+
+
+@pytest.mark.parametrize("folder", [".agents", ".claude"])
+def test_url_from_issue_record(tmp_path: Path, folder: str) -> None:
+    apps = tmp_path / folder / "apps"
     apps.mkdir(parents=True)
     (apps / "7.json").write_text('{"pid": 1, "port": 4321}', encoding="utf-8")
     assert ui_screenshots.url_from_record(tmp_path, 7) == "http://127.0.0.1:4321"

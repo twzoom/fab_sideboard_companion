@@ -58,7 +58,7 @@ change.
 ## Stacked PR
 
 Here the worktree steps mean: the `setup` command copies the card data (`data/cards/VERSION` and the folder it names)
-into the worktree's `data/cards/`, then `uv --directory .claude/worktrees/<n> sync --all-extras`.
+into the worktree's `data/cards/`, then `uv --directory .agents/worktrees/<n> sync --all-extras`.
 
 ## Reviewer
 

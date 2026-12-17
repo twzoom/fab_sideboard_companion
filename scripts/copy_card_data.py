@@ -4,7 +4,7 @@
 
 Copies `data/cards/VERSION`, the folder it names and the hero art (`hero_art/`, when present: the visual check
 shows it); prints `card data <version>`. `pr-flow start` runs it as the
-`[worktree] setup` command of `.claude/workflow.toml`. Missing data fails with one line on stderr, exit 1.
+`[worktree] setup` command of `.agents/workflow.toml`. Missing data fails with one line on stderr, exit 1.
 """
 
 import argparse

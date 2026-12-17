@@ -6,12 +6,18 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
+WORKFLOW = ROOT / ".agents"
 CLAUDE = ROOT / ".claude"
 PACKAGE = "src/fab_sideboard_companion"
 # A Markdown file as a text names it, brace and path forms included.
 MARKDOWN_NAME = re.compile(r"[\w./{},-]*[\w}]\.md\b")
 # Gitignored folders: what they hold exists on one machine only.
-LOCAL_ONLY = (".claude/plans/", ".claude/mockups/")
+LOCAL_ONLY = (
+    ".agents/plans/",
+    ".agents/mockups/",
+    ".claude/plans/",
+    ".claude/mockups/",
+)
 # The sections of `workflow.md` the plugin's skills and reviewer read by name.
 SECTIONS = {
     "Spec",
@@ -40,7 +46,7 @@ def test_settings_use_the_plugin() -> None:
 
 def test_workflow_toml_names_paths_that_exist() -> None:
     """A renamed folder or script must be renamed in the settings too."""
-    config = tomllib.loads((CLAUDE / "workflow.toml").read_text(encoding="utf-8"))
+    config = tomllib.loads((WORKFLOW / "workflow.toml").read_text(encoding="utf-8"))
     visible = config["visible"]
     check_tests = config["check"]["tests"]
     app = [
@@ -68,7 +74,7 @@ def test_workflow_toml_names_paths_that_exist() -> None:
 
 
 def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
-    config = tomllib.loads((CLAUDE / "workflow.toml").read_text(encoding="utf-8"))
+    config = tomllib.loads((WORKFLOW / "workflow.toml").read_text(encoding="utf-8"))
 
     # The app of the agent checks never opens the user's database or a copy.
     app = config["visible"]["app"]
@@ -99,7 +105,7 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
 
 def test_agent_instructions_never_use_the_review_app() -> None:
     """The review app may show the owner's data: agents start a test database."""
-    workflow = (CLAUDE / "workflow.md").read_text(encoding="utf-8")
+    workflow = (WORKFLOW / "workflow.md").read_text(encoding="utf-8")
     agent_check = workflow.split("## Agent check")[1].split("\n## ")[0]
     ui_check = (ROOT / "docs" / "ui_check.md").read_text(encoding="utf-8")
     lines = [*agent_check.splitlines(), *ui_check.splitlines()]
@@ -109,7 +115,7 @@ def test_agent_instructions_never_use_the_review_app() -> None:
 
 
 def test_workflow_md_has_the_sections_the_plugin_reads() -> None:
-    text = (CLAUDE / "workflow.md").read_text(encoding="utf-8")
+    text = (WORKFLOW / "workflow.md").read_text(encoding="utf-8")
 
     assert set(re.findall(r"^## (.+?)\s*$", text, flags=re.MULTILINE)) >= SECTIONS
     assert len(text.splitlines()) < 75
@@ -130,7 +136,7 @@ def project_files() -> list[Path]:
     folders = ("docs", "src", "tests", "scripts", ".github")
     found = [p for name in folders for p in (ROOT / name).rglob("*")]
     found += [p for p in ROOT.iterdir() if p.is_file()]
-    found += [CLAUDE / "workflow.md", CLAUDE / "workflow.toml"]
+    found += [WORKFLOW / "workflow.md", WORKFLOW / "workflow.toml"]
     return [p for p in found if p.is_file() and "__pycache__" not in p.parts]
 
 

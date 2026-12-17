@@ -1,4 +1,4 @@
-import { createMemoryHistory } from "@tanstack/react-router";
+import { createMemoryHistory, type RouterHistory } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import { App } from "../App";
 import { createQueryClient } from "../api";
@@ -89,7 +89,7 @@ export function editPage(deckId = 1): EditOut {
     ],
     main: 4,
     side: 1,
-    count_line: "Main Cards: 4 · Sideboard: 1",
+    metrics: [],
     equipment: {
       rows: [
         {
@@ -218,8 +218,15 @@ export const PRINT_ANSWERS: Answers = {
     new Response("%PDF", { headers: { "content-type": "application/pdf" } }),
 };
 
-/** Open the app at `path` on a made-up API; `null`: the API is not running. */
-export function openApp(path: string, answers: Answers | null = ANSWERS) {
+/**
+ * Open the app at `path` on a made-up API; `null`: the API is not running. The memory
+ * history doesn't ask a blocker on Back: pass a browser history to test that.
+ */
+export function openApp(
+  path: string,
+  answers: Answers | null = ANSWERS,
+  history: RouterHistory = createMemoryHistory({ initialEntries: [path] }),
+) {
   client.setConfig({
     fetch: async (request) => {
       if (answers === null) throw new TypeError("fetch failed");
@@ -231,7 +238,6 @@ export function openApp(path: string, answers: Answers | null = ANSWERS) {
       return Response.json(body ?? missing, { status: body === undefined ? 404 : 200 });
     },
   });
-  const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter(history);
   const view = render(<App queryClient={createQueryClient()} router={router} env="test" />);
   return { history, unmount: view.unmount };

@@ -135,6 +135,10 @@ export function useDeckEdit(deckId: number) {
       run((id) => leaveEmpty({ path, body: { draft: id, subject }, throwOnError: true })),
     save: () => save.mutate(),
     cancel: () => cancel.mutate(),
+    /** Save and say what happened; `null` when refused (`error` says why). */
+    saveNow: () => save.mutateAsync().catch(() => null),
+    /** Drop the draft; a failure (the draft expired) is reported like Cancel's. */
+    discardNow: () => cancel.mutateAsync().catch(() => undefined),
   };
 }
 

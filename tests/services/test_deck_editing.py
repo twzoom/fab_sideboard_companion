@@ -48,6 +48,18 @@ def test_move_does_not_write(deck_id: int) -> None:
     assert services.deck_view(deck_id).metrics[2].value == 0
 
 
+def test_edit_counts_follow_the_draft(deck_id: int) -> None:
+    def counts(view: EditView) -> tuple[int, int, int]:
+        total, main, side = (metric.value for metric in view.metrics)
+        return total, main, side
+
+    total, main, side = counts(services.edit_view(deck_id))
+    draft = services.edit_move(deck_id, None, SINK, to_sideboard=True)
+    moved = counts(services.edit_view(deck_id, draft))
+    assert moved == (total, main - 1, side + 1)
+    assert moved[1] + moved[2] == moved[0]
+
+
 def test_undo_leaves_clean(deck_id: int) -> None:
     draft = services.edit_move(deck_id, None, SINK, to_sideboard=True)
     draft = services.edit_move(deck_id, draft, SINK, to_sideboard=False)

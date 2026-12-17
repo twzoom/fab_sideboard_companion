@@ -321,13 +321,15 @@ a default loadout pick can only be discarded there: the web app doesn't offer th
    wait and import when you apply it; a discarded review imports nothing. A sync in *Keep* mode imports no matchups.
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
    "Cancel" stay at the bottom of the view, below the split editor, and work after the first change; undoing it
-   or leaving the page drops it. Nothing an edit brings up moves the cards, here or in the matchup editor: messages,
-   flags and suggestions are shown in the column beside them. Save works like a sync (a new version; matchups that change are reviewed first; a
-   Save that only moves a Modular card to another slot needs no review, though it can reopen an acknowledged
-   empty-slot warning); moving a card sets the PDF split mode to *keep*.
-   Cards that left the card data are listed and dropped by Save. Editing is disabled while a review is pending. A
-   pending review is stored per deck and survives restarts; a card-database update re-stages it against the new card
-   data.
+   drops it. Leaving the tab or "Update from Fabrary" with unsaved changes asks Save, Discard or Stay, and closing
+   or reloading the page shows the browser's own question. A matchup's note is saved a moment after typing stops and
+   on leaving the field, and shows that it is saving, saved or why it failed. Nothing an edit brings up moves the
+   cards, here or in the matchup editor: messages, flags and suggestions are shown in the column beside them. Save
+   works like a sync (a new version; matchups that change are reviewed first; a Save that only moves a Modular card
+   to another slot needs no review, though it can reopen an acknowledged empty-slot warning); moving a card sets the
+   PDF split mode to *keep*. Cards that left the card data are listed and dropped by Save. Editing is disabled while
+   a review is pending. A pending review is stored per deck and survives restarts; a card-database update re-stages
+   it against the new card data.
 
 **Cards no matchup mentions.** The PDF doesn't mark the sideboard, so a sideboard card no matchup brings in is inferred
 as main. After an import with an inferred split, the tool reports how many deck cards main holds beyond the default size
@@ -401,14 +403,14 @@ decklist, names, link, loadout choice, import warnings or warning acknowledgment
 breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck
 equipment and weapons, including spare copies the slots can't hold ("60 deck cards + 6 equipment"); **Sideboard
 Cards** = sideboard deck cards plus sideboard equipment and weapons plus Demi-Heroes, which always count on the
-sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero part only when there are any). Main +
-Sideboard = Decklist. The split editor shows the same labels and captions. These are display counts
-only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
-is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
-loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each
-equipment card and weapon, there and in the decklist, gets a small one-color icon (game-icons.net, credited in
-About) taken from its card data: one per equipment type (head, chest, arms, legs, off-hand, quiver, perched
-companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
+sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero part only when there are any). Main
++ Sideboard = Decklist. They are shown once and follow the unsaved edit of the card split and equipment. These are
+display counts only: the format checks (match deck sizes) are unchanged. Deck checks are information only until
+matchups (acknowledging is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has
+nothing to say. The default loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a
+two-handed weapon), and each equipment card and weapon, there and in the decklist, gets a small one-color icon
+(game-icons.net, credited in About) taken from its card data: one per equipment type (head, chest, arms, legs,
+off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
 
 **Pitch display (app setting; the web app doesn't offer it, owner decision).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
 name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be

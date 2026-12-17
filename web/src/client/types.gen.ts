@@ -796,9 +796,9 @@ export type EditOut = {
      */
     side: number;
     /**
-     * Count Line
+     * Metrics
      */
-    count_line: string;
+    metrics: Array<MetricOut>;
     equipment: EquipmentOut;
     /**
      * Dirty

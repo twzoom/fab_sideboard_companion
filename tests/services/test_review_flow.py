@@ -7,7 +7,6 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.services.review_flow import (
-    count_line,
     equipment_view,
     initial_worn,
     loadout_answer,
@@ -50,7 +49,6 @@ def test_split_editor_helpers(
     assert [r.key for r in rows][-1] == SINK
     edited = with_side_edits(staged.decklist, {SINK: 1})
     assert edited.side_cards == Counter({SINK: 1})
-    assert count_line(edited).startswith("Main Cards: 8 (7 deck cards")
     confirmed = services.confirm_sync(staged, decklist=edited)
     assert services.deck_view(confirmed.deck_id).metrics[2].value == 1
 

@@ -40,6 +40,9 @@ def test_the_saved_deck_has_no_draft(
     deck_id = _deck(text_export)
     view = client.get(f"/api/decks/{deck_id}/edit").json()
     assert (view["draft"], view["dirty"], view["locked"]) == (None, False, False)
+    assert [set(metric) for metric in view["metrics"]] == [
+        {"label", "value", "caption"}
+    ] * 3
 
 
 def test_a_move_makes_a_draft_and_undo_drops_it(

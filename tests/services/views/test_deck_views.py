@@ -124,14 +124,6 @@ def test_spares_count_in_main(db: CardDatabase) -> None:
     assert (main.value, main.caption) == (5, "2 deck cards + 3 equipment")
 
 
-def test_count_line(db: CardDatabase) -> None:
-    decklist = deck(db, main={SINK: 3}, side_cards={BLOOD: 1}, demi_heroes={LEVIA: 1})
-    assert deck_views.count_line(decklist) == (
-        "Main Cards: 3 (3 deck cards + 0 equipment) · Sideboard Cards: 2 (1 deck "
-        "card + 0 equipment cards + 1 Demi-Hero) · Decklist: 5"
-    )
-
-
 # --- Decklist -------------------------------------------------------------------
 
 

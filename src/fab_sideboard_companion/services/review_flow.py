@@ -92,11 +92,6 @@ def pending_pick(deck_id: int) -> StagedChange | None:
             return None
 
 
-def count_line(decklist: DeckList) -> str:
-    """Return the review's count line (the deck page's labels and captions)."""
-    return deck_views.count_line(decklist)
-
-
 def split_rows(decklist: DeckList, staged: DeckList) -> list[SplitRow]:
     """Return one row per deck card, defaults from ``staged``."""
     return deck_views.split_rows(decklist, staged)

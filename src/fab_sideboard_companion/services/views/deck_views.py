@@ -128,15 +128,6 @@ def deck_counts(decklist: DeckList) -> tuple[Metric, Metric, Metric]:
     )
 
 
-def count_line(decklist: DeckList) -> str:
-    """Return the review's count line, with the deck page's labels and captions."""
-    total, main, side = deck_counts(decklist)
-    return (
-        f"{main.label}: {main.value} ({main.caption}) · "
-        f"{side.label}: {side.value} ({side.caption}) · {total.label}: {total.value}"
-    )
-
-
 def split_differences(saved: DeckList, fabrary: DeckList) -> tuple[str, ...]:
     """Return one line per card whose copies two splits of one decklist place apart."""
     totals = [

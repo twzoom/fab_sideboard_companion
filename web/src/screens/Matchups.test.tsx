@@ -705,3 +705,61 @@ test("only a Living Legend deck shows the missing heroes box", async () => {
   await screen.findByText("Dorinthea");
   expect(screen.queryByText("Living Legend heroes without a matchup")).toBeNull();
 });
+
+/** The note calls, each with the hero and text it was sent. */
+const noteCalls = (seen: { path: string; body: unknown }[]) =>
+  seen.filter((call) => call.path === "note").map((call) => call.body);
+const notesBox = () => screen.findByRole("textbox", { name: "Notes" });
+
+test("a note is saved a moment after typing stops", async () => {
+  const { answers, seen, record } = api();
+  open({ ...answers, "/api/decks/1/matchup/note": record("note", () => page("Dorinthea")) });
+  await userEvent.type(await notesBox(), "Keep");
+  expect(screen.getByText("Saving…")).toBeVisible();
+  expect(await screen.findByText("Saved", undefined, { timeout: 3000 })).toBeVisible();
+  expect(noteCalls(seen)).toMatchObject([{ text: "Keep" }]);
+  expect(await notesBox()).toHaveValue("Keep");
+});
+
+test("switching plans right after typing saves the note", async () => {
+  const { answers, seen, record } = api();
+  open({ ...answers, "/api/decks/1/matchup/note": record("note", () => page("Dorinthea")) });
+  await userEvent.type(await notesBox(), "Keep");
+  await userEvent.click(await screen.findByRole("link", { name: /Fang/ }));
+  await screen.findByRole("heading", { name: "Fang" });
+  await waitFor(() => expect(noteCalls(seen)).toHaveLength(1));
+  expect(noteCalls(seen)).toMatchObject([{ plan: { hero: "Dorinthea" }, text: "Keep" }]);
+});
+
+test("a late answer never overwrites newer text", async () => {
+  const { answers, seen, record } = api();
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  open({
+    ...answers,
+    "/api/decks/1/matchup/note": record("note", async (body) => {
+      const { text } = body as { text: string };
+      if (text === "Keep") await held;
+      return page("Dorinthea", { note: text });
+    }),
+  });
+  const box = await notesBox();
+  await userEvent.type(box, "Keep");
+  await waitFor(() => expect(noteCalls(seen)).toHaveLength(1), { timeout: 3000 });
+  await userEvent.type(box, " blades");
+  release?.();
+  await waitFor(() => expect(noteCalls(seen)).toHaveLength(2), { timeout: 3000 });
+  expect(noteCalls(seen)[1]).toMatchObject({ text: "Keep blades" });
+  expect(await screen.findByText("Saved")).toBeVisible();
+  expect(box).toHaveValue("Keep blades");
+});
+
+test("leaving the page right after typing saves the note", async () => {
+  const { answers, seen, record } = api();
+  open({ ...answers, "/api/decks/1/matchup/note": record("note", () => page("Dorinthea")) });
+  await userEvent.type(await notesBox(), "Keep");
+  await userEvent.click(screen.getByRole("link", { name: "Deck" }));
+  await waitFor(() => expect(noteCalls(seen)).toMatchObject([{ text: "Keep" }]));
+});

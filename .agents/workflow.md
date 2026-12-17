@@ -9,8 +9,15 @@ name. Settings that scripts read are in `workflow.toml`.
 
 ## Plan review
 
-Needed when the issue changes domain rules, the DB schema, public APIs, importers or card data, or needs more than
-one commit.
+Only for a migration or anything that deletes data. Plans themselves come from the planner subagent when an issue
+needs more than one commit, changes stored data or a public API, or is a migration or deletes data; other
+one-commit issues are planned by the session.
+
+## Code review
+
+Needed, except for a change that meets all of these: at most 100 changed lines outside tests and prose docs; a
+behavior change has a test; no change to public APIs, stored data, security or privacy, dependencies, CI, or the
+instructions agents follow; and `py-check` passes. One pass, with no verify pass.
 
 ## Privacy
 
@@ -51,7 +58,12 @@ change.
 ## Stacked PR
 
 Here the worktree steps mean: the `setup` command copies the card data (`data/cards/VERSION` and the folder it names)
-into the worktree's `data/cards/`, then `uv --directory .claude/worktrees/<n> sync --all-extras`.
+into the worktree's `data/cards/`, then `uv --directory .agents/worktrees/<n> sync --all-extras`.
+
+## Reviewer
+
+The reviewer runs on the model of its tier (`[models]` in `workflow.toml`). Only a model named here or in the
+host's own instructions overrides it.
 
 ## Review checks
 

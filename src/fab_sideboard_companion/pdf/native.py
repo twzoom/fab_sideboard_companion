@@ -24,7 +24,7 @@ def find_dll_directory(start: Path) -> Path | None:
     Only a folder holding Pango counts: a failed setup leaves an empty one.
 
     Every ancestor is searched on purpose: an issue worktree
-    (``.claude/worktrees/<n>/``) finds the main checkout's ``.tools/``.
+    (``.agents/worktrees/<n>/``) finds the main checkout's ``.tools/``.
     """
     for folder in (start, *start.parents):
         candidate = folder / DLL_SUBDIR

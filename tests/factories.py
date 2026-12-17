@@ -168,10 +168,9 @@ def warn_unreviewed(terms: UnreviewedTerms) -> None:
 def no_card_data() -> NoReturn:
     """Skip a test that needs the downloaded card data, or fail it on request.
 
-    CI has no card data (fabtcg.com refuses its runners; owner decision), so
-    the real-data tests skip there and run only locally. Locally,
-    ``FAB_REQUIRE_CARD_DATA=1`` makes a missing download an error, so the
-    full-suite run before a task's final commit can't pass by skipping them.
+    CI excludes local_only tests because its runners cannot download the data.
+    Both CI and the local full suite set ``FAB_REQUIRE_CARD_DATA=1`` so a
+    selected test cannot silently skip a missing download.
     """
     msg = "card data not downloaded (scripts/fetch_cards.py)"
     if os.environ.get(REQUIRE_CARD_DATA) == "1":

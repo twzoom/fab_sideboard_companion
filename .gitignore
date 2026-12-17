@@ -277,3 +277,9 @@ Thumbs.db
 /.claude/apps/
 /.claude/mockups/
 /src/fab_sideboard_companion/api/webapp/
+
+# Issue workflow (local only)
+.agents/worktrees/
+.agents/plans/
+.agents/mockups/
+.agents/apps/

@@ -1,9 +1,6 @@
 name: CI
 
 on:
-  # Once per PR, the clean-room gate. Not on `main`: a squash-merge adds no code the
-  # PR run did not test (`pr-flow merge` refuses a PR without `origin/main`), and
-  # `pr-flow sweep` reports a red PR run after the merge.
   pull_request:
 
 permissions:
@@ -38,7 +35,7 @@ jobs:
 
   # No card data here: fabtcg.com answers GitHub runners with 403, so the
   # card data and legality lists (scripts/fetch_cards.py) can't be built in
-  # CI. The real-data tests skip (tests/factories.no_card_data) and run only
+  # CI. The local_only tests require downloaded data and run only
   # locally (owner decision); the fetch, parsers and legality rules stay
   # covered by hand-made fixtures.
   check:
@@ -67,14 +64,21 @@ jobs:
       - name: Show Python version
         run: uv run python -VV
 
-      - name: Hooks (ruff, pyrefly, typos)
+      - name: Hooks (ruff, typos)
         run: uv run prek run --all-files
 
-      # The only test run: every test, slow ones included; the real-data ones skip (see above).
+      - name: Type check
+        run: uv run pyrefly check
+
+      - name: Check unused code
+        run: uv run unref
+
       - name: Full test suite with coverage
         # Shorter than the job's: a hanging test fails the step and its log is kept.
         timeout-minutes: 15
-        run: uv run pytest --cov
+        env:
+          FAB_REQUIRE_CARD_DATA: "1"
+        run: uv run pytest --cov -m "not local_only"
 
   # The one browser test (tests/browser): the built web app on a mini card set, so no
   # card data. Runs next to the other jobs; it opts in with FAB_BROWSER_TEST.

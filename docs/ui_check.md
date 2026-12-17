@@ -14,7 +14,7 @@ pr-flow check N --steps FILE --out DIR
 pr-flow checked N --note TEXT [--head SHA]   # after comparing; a later commit makes the record stale
 ```
 
-`ship` and `merge` need that record when a path under `[visible] paths` of `.claude/workflow.toml` changed, or once
+`ship` and `merge` need that record when a path under `[visible] paths` of `.agents/workflow.toml` changed, or once
 `--visible` was passed. By hand: start the app on a test database (`just run-test-db`; never `pr-flow review`,
 whose app may show the owner's data), then `uv run python scripts/ui_screenshots.py run --issue N --steps FILE --out
 DIR` (or `--url http://localhost:PORT`). `uv --directory <worktree> run ...` runs that branch's script and fixtures

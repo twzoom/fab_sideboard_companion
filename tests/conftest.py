@@ -54,6 +54,18 @@ def card_db() -> CardDatabase:
     return CardDatabase.from_path(SAMPLE_CARDS, SAMPLE_LEGALITY)
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark downloaded data before pytest evaluates its marker expression."""
+    for item in items:
+        # fixturenames includes dependencies of higher-level fixtures.
+        if isinstance(item, pytest.Function) and {
+            "pinned_card_db",
+            "downloaded_raw_cards",
+        }.intersection(item.fixturenames):
+            item.add_marker(pytest.mark.local_only)
+
+
 @pytest.fixture(scope="session")
 def pinned_card_db() -> CardDatabase:
     """Return the downloaded card database; skip when it isn't downloaded.

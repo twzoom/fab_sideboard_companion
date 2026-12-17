@@ -6,9 +6,9 @@
 FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 ```
 
-It runs in parallel with pytest-xdist; `pr-flow test` runs it the same way (the env from `[test]` in
-`.claude/workflow.toml`, the workflow's per-project settings). CI (`.github/workflows/ci.yml`, once per PR) runs it
-serially on a 2-core runner, with timeouts on the job (20 minutes) and the test step (15).
+Run `py-check -C <worktree> --full` from the main checkout to run this suite with card data.
+Tests that depend on downloaded fixtures receive the `local_only` marker for `pr-flow ship`.
+CI runs the remaining tests serially with card data required so an unmarked dependency fails.
 The commit hook runs no tests.
 
 The web app's checks (`[[check.commands]]` of `workflow.toml`; `just test-web`): Biome, the type check, Vitest, and
@@ -29,7 +29,7 @@ Each stage runs tests once; ruff has one job per layer:
 
 - **Edit hook:** fixes and formats the edited file, reports the errors. No tests.
 - **`py-check`:** F401, F821 and F841 only (the rules the edit hook skips), plus the changed files' tests.
-- **Commit (prek):** ruff on the staged files, pyrefly, typos: the gate for every commit. No tests.
+- **Commit (prek):** ruff on the staged files and typos: the gate for every commit. No tests.
 - **Before the push:** `py-check --full` (all of ruff, the full suite, the web checks), once per issue.
 - **CI:** once per PR, the clean-room gate; not on `main`, where `pr-flow sweep` reports the PR runs instead.
 
@@ -46,7 +46,7 @@ check on a worktree or the main checkout in one call: on the changed files, or w
 | `--full`     | Ruff and typos on everything, pyrefly, the full suite in parallel with card data required.    |
 
 Changed files are the committed, staged, unstaged and untracked ones. The steps are ruff (only F401, F821 and F841,
-nothing fixed; `--full` runs all of ruff on the project, with fixes and format), pyrefly, typos and pytest on the
+nothing fixed; `--full` runs all of ruff on the project, with fixes and format), pyrefly, unref, typos and pytest on the
 selected test files, slow tests included (in parallel above 5 files). All steps run even after one fails. Each prints
 one summary line, plus the tool's output when it failed; the exit code is 1 if a step failed (2 if git or the settings
 failed).

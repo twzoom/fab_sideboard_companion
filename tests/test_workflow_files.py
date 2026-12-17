@@ -6,16 +6,24 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
+WORKFLOW = ROOT / ".agents"
 CLAUDE = ROOT / ".claude"
 PACKAGE = "src/fab_sideboard_companion"
 # A Markdown file as a text names it, brace and path forms included.
 MARKDOWN_NAME = re.compile(r"[\w./{},-]*[\w}]\.md\b")
 # Gitignored folders: what they hold exists on one machine only.
-LOCAL_ONLY = (".claude/plans/", ".claude/mockups/")
+LOCAL_ONLY = (
+    ".agents/plans/",
+    ".agents/mockups/",
+    ".claude/plans/",
+    ".claude/mockups/",
+)
 # The sections of `workflow.md` the plugin's skills and reviewer read by name.
 SECTIONS = {
     "Spec",
     "Plan review",
+    "Code review",
+    "Reviewer",
     "Worktree",
     "Privacy",
     "Issues",
@@ -38,7 +46,7 @@ def test_settings_use_the_plugin() -> None:
 
 def test_workflow_toml_names_paths_that_exist() -> None:
     """A renamed folder or script must be renamed in the settings too."""
-    config = tomllib.loads((CLAUDE / "workflow.toml").read_text(encoding="utf-8"))
+    config = tomllib.loads((WORKFLOW / "workflow.toml").read_text(encoding="utf-8"))
     visible = config["visible"]
     check_tests = config["check"]["tests"]
     app = [
@@ -66,16 +74,21 @@ def test_workflow_toml_names_paths_that_exist() -> None:
 
 
 def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
-    config = tomllib.loads((CLAUDE / "workflow.toml").read_text(encoding="utf-8"))
+    config = tomllib.loads((WORKFLOW / "workflow.toml").read_text(encoding="utf-8"))
 
+    assert (
+        (WORKFLOW / "workflow.toml")
+        .read_text(encoding="utf-8")
+        .startswith("# py-flow version: 0.23.0\n")
+    )
     # The app of the agent checks never opens the user's database or a copy.
     app = config["visible"]["app"]
     assert app[-1] == "--test-db"
     assert "--review-db" not in app
     # The review app (the owner's) differs from it only in that flag.
-    review_app = config["visible"].get("review_app")
-    assert review_app is None or review_app == [*app[:-1], "--review-db"]
-    # The full suite, which gates `merge:auto`, must not skip the real-data tests.
+    assert config["visible"]["review_app"] == [*app[:-1], "--review-db"]
+    # Shipping runs downloaded-data tests locally because CI has no card data.
+    assert config["test"]["local_only"] == ["-m", "local_only"]
     assert config["test"]["env"] == {"FAB_REQUIRE_CARD_DATA": "1"}
     assert config["default_merge"] == "auto"
     assert config["check"]["tests"][f"{PACKAGE}/domain/icon_art/"] == [
@@ -88,15 +101,14 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
         "paths": ["web/"],
         "command": ["npm", "--prefix", "web", "run", "check"],
     }
-    assert any(
-        "scripts/copy_card_data.py" in command
-        for command in config["worktree"]["setup"]
-    )
+    setup = config["worktree"]["setup"]
+    assert ["uv", "run", "--no-project", "scripts/web.py", "install"] in setup
+    assert any("scripts/copy_card_data.py" in command for command in setup)
 
 
 def test_agent_instructions_never_use_the_review_app() -> None:
     """The review app may show the owner's data: agents start a test database."""
-    workflow = (CLAUDE / "workflow.md").read_text(encoding="utf-8")
+    workflow = (WORKFLOW / "workflow.md").read_text(encoding="utf-8")
     agent_check = workflow.split("## Agent check")[1].split("\n## ")[0]
     ui_check = (ROOT / "docs" / "ui_check.md").read_text(encoding="utf-8")
     lines = [*agent_check.splitlines(), *ui_check.splitlines()]
@@ -106,7 +118,7 @@ def test_agent_instructions_never_use_the_review_app() -> None:
 
 
 def test_workflow_md_has_the_sections_the_plugin_reads() -> None:
-    text = (CLAUDE / "workflow.md").read_text(encoding="utf-8")
+    text = (WORKFLOW / "workflow.md").read_text(encoding="utf-8")
 
     assert set(re.findall(r"^## (.+?)\s*$", text, flags=re.MULTILINE)) >= SECTIONS
     assert len(text.splitlines()) < 75
@@ -127,7 +139,7 @@ def project_files() -> list[Path]:
     folders = ("docs", "src", "tests", "scripts", ".github")
     found = [p for name in folders for p in (ROOT / name).rglob("*")]
     found += [p for p in ROOT.iterdir() if p.is_file()]
-    found += [CLAUDE / "workflow.md", CLAUDE / "workflow.toml"]
+    found += [WORKFLOW / "workflow.md", WORKFLOW / "workflow.toml"]
     return [p for p in found if p.is_file() and "__pycache__" not in p.parts]
 
 
@@ -186,3 +198,14 @@ def test_named_markdown_files_exist() -> None:
                 missing.append(f"{path.relative_to(ROOT).as_posix()}: {name}")
 
     assert missing == []
+
+
+def test_ci_and_hooks_cover_project_checks() -> None:
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    hooks = tomllib.loads((ROOT / "prek.toml").read_text(encoding="utf-8"))
+    ids = {hook["id"] for repo in hooks["repos"] for hook in repo["hooks"]}
+    assert {"pyrefly", "unref"}.isdisjoint(ids)
+    for command in ("prek run --all-files", "pyrefly check", "unref"):
+        assert f"run: uv run {command}" in ci
+    assert 'FAB_REQUIRE_CARD_DATA: "1"' in ci
+    assert 'pytest --cov -m "not local_only"' in ci

@@ -98,8 +98,8 @@ the newest stable CPython installed, runs `uv lock --upgrade`, raises each plain
 upper bound and the project's own extras are left alone, so move those by hand. `--bump-requires-python` also sets
 `requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). It never
 commits: review `git diff`, run the full suite, then commit. On Windows uv cannot replace the Python that is running
-it, so when started under a uv-managed Python (the `.venv`, so `just update-deps`) the script re-runs
-itself under an installed Python outside uv's folder and stops with a message if there is none.
+it, so `just update-deps` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
+from `.venv`: without one, install it first.
 
 ## Matchup sheets (`pdf/`)
 

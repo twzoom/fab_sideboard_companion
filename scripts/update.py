@@ -1,14 +1,15 @@
 """Update uv, the uv-managed Pythons and the project's dependencies (owner's tool).
 
-    uv run python scripts/update.py [--bump-requires-python] [--skip-self]
+    just update-deps [--bump-requires-python] [--skip-self]
 
 Steps: `uv self update`, `uv python upgrade`, pin `.python-version` to the newest
 installed stable CPython, optionally raise `requires-python` to it, `uv lock
 --upgrade`, raise every plain `>=` constraint in `pyproject.toml` (main, extras and
 dependency groups) to the locked version, then `uv sync --upgrade --all-extras`.
 Exact `==` pins, ranges with an upper bound and the project's own extras are left
-alone. Under a uv-managed Python it re-runs itself under another one (uv cannot
-replace the Python it runs on Windows). It works on the checkout that holds this file, changes files and never commits.
+alone. The recipe starts it outside `.venv` and uv's Pythons (uv cannot replace a
+running one on Windows), and under a uv-managed Python it re-runs itself. It works
+on the checkout that holds this file, changes files and never commits.
 """
 
 import argparse
@@ -129,8 +130,7 @@ def relaunch_outside_uv_python(argv: list[str]) -> int | None:
     """Re-run this script under a Python that uv does not manage, if needed.
 
     On Windows uv cannot replace the Python that is running it ("Access is
-    denied"), and the project's `.venv` (so `just update-deps`) uses a
-    uv-managed one. Return the exit code of the re-run, or None to carry on here.
+    denied"). Return the exit code of the re-run, or None to carry on here.
     """
     if os.environ.get(RELAUNCHED):
         return None

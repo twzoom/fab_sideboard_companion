@@ -139,3 +139,10 @@ def test_relaunch_fails_without_a_python_outside_uv(
     monkeypatch.setattr(update.sys, "base_prefix", str(Path.cwd() / "uvpy" / "3.15"))
     monkeypatch.setattr(update.subprocess, "run", _Run(str(Path.cwd() / "uvpy"), ""))
     assert update.relaunch_outside_uv_python([]) == 1
+
+
+def test_recipe_starts_the_script_outside_the_venv() -> None:
+    # A parent in .venv stays alive during the re-run and blocks recreating it.
+    justfile = (SCRIPT.parents[1] / "justfile").read_text(encoding="utf-8")
+    recipe = justfile.split("\nupdate-deps *args:", 1)[1].split("\n\n", 1)[0]
+    assert "uv run --no-project --no-managed-python " in recipe

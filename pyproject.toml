@@ -12,7 +12,7 @@ dependencies = [
     "pillow>=13.0.0",
     "platformdirs==4.14.9",
     "pydantic>=2.14.4",
-    "sqlmodel>=0.0.50",
+    "sqlmodel>=0.0.51",
     "tesserocr>=2.13.0",
 ]
 
@@ -23,8 +23,8 @@ pdf = [
 ]
 api = [
     "fab-sideboard-companion[pdf]",
-    "fastapi>=0.167.0",
-    "uvicorn>=0.56.0",
+    "fastapi>=0.168.1",
+    "uvicorn>=0.58.0",
 ]
 
 [project.scripts]
@@ -43,18 +43,18 @@ extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
-    "hypothesis>=6.170.28",
-    "playwright>=1.65.3",
-    "prek>=0.6.0",
-    "pyrefly>=1.5.2",
+    "hypothesis>=6.177.1",
+    "playwright>=1.66.0",
+    "prek>=0.6.1",
+    "pyrefly>=1.5.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-recording>=0.15.0",
-    "pytest-xdist>=3.8.0",
-    "ruff>=0.17.6",
-    "syrupy>=7.0.3",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.7",
+    "syrupy>=7.0.4",
     "typos>=1.53.0",
-    "unref>=0.6.5",
+    "unref>=0.7.4",
 ]
 
 # Ruff Linter

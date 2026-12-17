@@ -1,0 +1,34 @@
+name: WeasyPrint system libraries
+description: Install the libraries WeasyPrint loads, with their packages cached per runner image.
+
+runs:
+  using: composite
+  steps:
+    # A new image brings other preinstalled packages: its own cache.
+    - id: image
+      shell: bash
+      run: echo "name=${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+
+    - id: debs
+      uses: actions/cache@v6
+      with:
+        path: ~/weasyprint-debs
+        key: weasyprint-${{ steps.image.outputs.name }}-${{ hashFiles('.github/actions/weasyprint-libs/action.yml') }}
+
+    - name: Download the packages
+      if: steps.debs.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/weasyprint-debs/partial
+        sudo apt-get update
+        sudo apt-get install -y --download-only -o Dir::Cache::Archives="$HOME/weasyprint-debs" \
+          libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
+        # apt's own root-owned entries would break saving the cache.
+        sudo rm -rf ~/weasyprint-debs/partial ~/weasyprint-debs/lock
+
+    - name: Install the packages
+      shell: bash
+      run: |
+        shopt -s nullglob
+        debs=(~/weasyprint-debs/*.deb)
+        if (( ${#debs[@]} )); then sudo dpkg -i "${debs[@]}"; fi

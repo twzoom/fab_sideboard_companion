@@ -8,7 +8,8 @@ FAB_REQUIRE_CARD_DATA=1 uv run pytest -m "slow or not slow" -n auto
 
 Run `py-check -C <worktree> --full` from the main checkout to run this suite with card data.
 Tests that depend on downloaded fixtures receive the `local_only` marker for `pr-flow ship`.
-CI runs the remaining tests serially with card data required so an unmarked dependency fails.
+CI runs the remaining tests in parallel shards with card data required so an unmarked dependency fails;
+its `coverage` job combines them and enforces the threshold.
 The commit hook runs no tests.
 
 The web app's checks (`[[check.commands]]` of `workflow.toml`; `just test-web`): Biome, the type check, Vitest, and

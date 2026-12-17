@@ -10,15 +10,15 @@
       ),
       tuple(
         'warning',
-        'matchup.pitch_shift',
-        'pitch curve',
-        'Pitch counts changed: blue 18 before, 19 now',
-      ),
-      tuple(
-        'warning',
         'resolve.stacking',
         'Anti aggro',
         'Anti aggro and -1 Filler 00 (red) both touch Filler 00 (red)',
+      ),
+      tuple(
+        'info',
+        'matchup.pitch_shift',
+        'pitch curve',
+        'Pitch counts changed: blue 18 before, 19 now',
       ),
       tuple(
         'info',
@@ -149,12 +149,6 @@
       ),
       tuple(
         'warning',
-        'matchup.pitch_shift',
-        'pitch curve',
-        'Pitch counts changed: blue 18 before, 19 now',
-      ),
-      tuple(
-        'warning',
         'resolve.stacking',
         '-1 tagged slow, +1 tagged fast',
         '-1 tagged slow, +1 tagged fast and Cut yellow both touch Side Filler 0 (red)',
@@ -164,6 +158,12 @@
         'resolve.stacking',
         'Anti aggro',
         'Anti aggro and -1 Filler 00 (red) both touch Filler 00 (red)',
+      ),
+      tuple(
+        'info',
+        'matchup.pitch_shift',
+        'pitch curve',
+        'Pitch counts changed: blue 18 before, 19 now',
       ),
     ]),
     'loadout': dict({

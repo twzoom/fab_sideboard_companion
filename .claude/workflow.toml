@@ -1,3 +1,4 @@
+# py-flow version: 0.23.0
 # Per-project settings of the issue workflow (the `py-flow` plugin: `pr-flow`, `py-check`).
 # Every key and section is optional; without this file the defaults suit a plain src-layout uv project.
 # Paths are relative, with forward slashes; a path ending in "/" is a folder and covers everything below it.
@@ -41,6 +42,7 @@ setup = [
 sync = ["--all-extras"]
 
 [test]
+local_only = ["-m", "local_only"]
 env = { FAB_REQUIRE_CARD_DATA = "1" }
 
 [check]

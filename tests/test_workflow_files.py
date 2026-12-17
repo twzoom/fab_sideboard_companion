@@ -16,6 +16,8 @@ LOCAL_ONLY = (".claude/plans/", ".claude/mockups/")
 SECTIONS = {
     "Spec",
     "Plan review",
+    "Code review",
+    "Reviewer",
     "Worktree",
     "Privacy",
     "Issues",
@@ -76,6 +78,7 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     review_app = config["visible"].get("review_app")
     assert review_app is None or review_app == [*app[:-1], "--review-db"]
     # The full suite, which gates `merge:auto`, must not skip the real-data tests.
+    assert config["test"]["local_only"] == ["-m", "local_only"]
     assert config["test"]["env"] == {"FAB_REQUIRE_CARD_DATA": "1"}
     assert config["default_merge"] == "auto"
     assert config["check"]["tests"][f"{PACKAGE}/domain/icon_art/"] == [
@@ -186,3 +189,14 @@ def test_named_markdown_files_exist() -> None:
                 missing.append(f"{path.relative_to(ROOT).as_posix()}: {name}")
 
     assert missing == []
+
+
+def test_ci_and_hooks_cover_project_checks() -> None:
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    hooks = tomllib.loads((ROOT / "prek.toml").read_text(encoding="utf-8"))
+    ids = {hook["id"] for repo in hooks["repos"] for hook in repo["hooks"]}
+    assert {"pyrefly", "unref"}.isdisjoint(ids)
+    for command in ("prek run --all-files", "pyrefly check", "unref"):
+        assert f"run: uv run {command}" in ci
+    assert 'FAB_REQUIRE_CARD_DATA: "1"' in ci
+    assert 'pytest --cov -m "not local_only"' in ci

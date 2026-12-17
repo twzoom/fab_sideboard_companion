@@ -11,8 +11,8 @@ import type { MatchupOut, MatchupsOut } from "../client/types.gen";
 import { MUTATION, type PlanRef } from "./usePlanEdits";
 
 /**
- * The actions that make, rename or delete a plan, or change many at once. They join the queue of the plan edits (same
- * key and scope), so none runs while a copy count or note is still being saved against a plan
+ * The actions that make, rename or delete a plan, or change many at once. They join the queue of
+ * the plan edits (same key and scope), so none runs while a copy count or note is still being saved against a plan
  * it changes. Afterwards every query of the deck is fetched again: a plan comes or goes in the
  * list, the grid, the shared rules, the print view and the deck summary alike.
  */

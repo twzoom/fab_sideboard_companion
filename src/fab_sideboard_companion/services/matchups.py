@@ -242,7 +242,8 @@ def acknowledge_everywhere(deck_id: int, code: str) -> list[PlanKey]:
     """Acknowledge the open warnings with ``code`` in every live matchup.
 
     The card and counts don't matter. Archived matchups and errors are left as
-    they are; matchups made later are not affected.
+    they are; matchups made later are not affected. Nothing changes while the
+    matchups can't be resolved (``matchups_tab`` says why).
 
     Returns:
         The plans that changed.
@@ -259,7 +260,16 @@ def acknowledge_everywhere(deck_id: int, code: str) -> list[PlanKey]:
     changed: list[PlanKey] = []
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        for result in resolve_all(session, deck_id, cards, today=core.today()):
+        try:
+            results = resolve_all(session, deck_id, cards, today=core.today())
+        except (
+            LoadoutChoiceNeededError,
+            DeckListError,
+            UnknownCardError,
+            repo.NoDeckVersionError,
+        ):
+            return []
+        for result in results:
             matchup = result.matchup
             prints = frozenset(
                 flag.fingerprint

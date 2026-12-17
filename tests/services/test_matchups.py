@@ -744,6 +744,10 @@ def test_acknowledge_everywhere_never_acks_errors(
     clean_deck: int,
 ) -> None:
     _over_deck(monkeypatch, clean_library, clean_deck)
+    flags = {row.plan.hero.name: row.flags for row in _tab(clean_deck).rows}
+    assert [(f.level, f.code) for f in flags[KANO_NAME]] == [
+        (FlagLevel.ERROR, MATCH_DECK_TOO_SMALL)
+    ]
     assert services.acknowledge_everywhere(clean_deck, MATCH_DECK_TOO_SMALL) == []
     kano = _matchup(clean_library, clean_deck, KANO_NAME)
     assert kano.acknowledged_fingerprints == frozenset()
@@ -777,3 +781,11 @@ def test_matchups_tab_rows_and_sections_carry_traits(
     for entry in others:
         card = cards.get(CardKey(entry.hero))
         assert entry.traits == matchup_views.hero_traits(card)
+    with get_session(clean_library.engine) as session:
+        deck = repo.get_deck(session, clean_deck)
+        found = plans.get_matchup(session, deck, pk(DORI_NAME))
+        assert found is not None
+        plans.save_matchup(session, deck, found.replace(archived=True))
+        session.commit()
+    (archived,) = _tab(clean_deck).archived
+    assert archived.traits == dori

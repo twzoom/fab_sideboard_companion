@@ -79,7 +79,7 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     assert (
         (WORKFLOW / "workflow.toml")
         .read_text(encoding="utf-8")
-        .startswith("# py-flow version: 0.23.0\n")
+        .startswith("# py-flow version: 0.23.1\n")
     )
     # The app of the agent checks never opens the user's database or a copy.
     app = config["visible"]["app"]
@@ -208,4 +208,14 @@ def test_ci_and_hooks_cover_project_checks() -> None:
     for command in ("prek run --all-files", "pyrefly check", "unref"):
         assert f"run: uv run {command}" in ci
     assert 'FAB_REQUIRE_CARD_DATA: "1"' in ci
-    assert 'pytest --cov -m "not local_only"' in ci
+    run = 'pytest -n auto --cov --cov-report= --cov-fail-under=0 -m "not local_only"'
+    assert run in ci
+    assert "uv run coverage report" in ci
+
+
+def test_ci_shards_cover_the_whole_suite() -> None:
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    first, second = re.findall(r"^ +paths: (.+)$", ci, flags=re.MULTILINE)[:2]
+
+    assert second.split() == [f"--ignore={path}" for path in first.split()]
+    assert all((ROOT / path).is_dir() for path in first.split())

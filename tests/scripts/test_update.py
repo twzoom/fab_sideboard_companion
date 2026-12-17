@@ -152,3 +152,38 @@ def test_no_update_deps_recipe_left() -> None:
     root = SCRIPT.parents[1]
     for name in ["justfile", "docs/README.md", "scripts/update.py"]:
         assert "update-deps" not in (root / name).read_text(encoding="utf-8"), name
+
+
+def test_requires_python_floor() -> None:
+    assert update.requires_python_floor('requires-python = ">=3.15.2"\n') == "3.15.2"
+    assert update.requires_python_floor('name = "p"\n') is None
+
+
+def test_set_workflow_python_rewrites_every_job() -> None:
+    text = 'UV_PYTHON: "3.15.2"\n  UV_PYTHON: 3.15.2\nUV_PYTHON_PREFERENCE: x\n'
+    assert update.set_workflow_python(text, "3.15.3") == (
+        'UV_PYTHON: "3.15.3"\n  UV_PYTHON: 3.15.3\nUV_PYTHON_PREFERENCE: x\n'
+    )
+
+
+def test_workflow_python_matches_requires_python() -> None:
+    root = SCRIPT.parents[1]
+    floor = update.requires_python_floor(
+        (root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    found = []
+    for path in (root / ".github" / "workflows").glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        assert update.set_workflow_python(text, floor) == text, path.name
+        found += update.UV_PYTHON.findall(text)
+    assert found
+
+
+def test_sync_workflow_python_keeps_line_endings(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('requires-python = ">=3.15.3"\n')
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "ci.yml").write_bytes(b'UV_PYTHON: "3.15.2"\n')
+    assert update.sync_workflow_python(tmp_path) == ["ci.yml"]
+    assert (workflows / "ci.yml").read_bytes() == b'UV_PYTHON: "3.15.3"\n'
+    assert update.sync_workflow_python(tmp_path) == []

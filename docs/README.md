@@ -96,8 +96,9 @@ Updates `uv` itself (a warning only if a package manager owns it), the uv-manage
 the newest stable CPython installed, runs `uv lock --upgrade`, raises each plain `>=` constraint in `pyproject.toml`
 (dependencies, extras, groups) to the locked version and syncs with `--all-extras`. Exact `==` pins, ranges with an
 upper bound and the project's own extras are left alone, so move those by hand. `--bump-requires-python` also sets
-`requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). It never
-commits: review `git diff`, run the full suite, then commit. On Windows uv cannot replace the Python that is running
+`requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). Every run sets
+the workflows' `UV_PYTHON` to the `requires-python` floor, so CI and the release use the lowest supported Python. It
+never commits: review `git diff`, run the full suite, then commit. On Windows uv cannot replace the Python that is running
 it, so `just update` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
 from `.venv`: without one, install it first.
 

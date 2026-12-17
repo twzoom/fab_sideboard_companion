@@ -3,8 +3,8 @@
     just update [--bump-requires-python] [--skip-self]
 
 Steps: `uv self update`, `uv python upgrade`, pin `.python-version` to the newest
-installed stable CPython, optionally raise `requires-python` to it, `uv lock
---upgrade`, raise every plain `>=` constraint in `pyproject.toml` (main, extras and
+installed stable CPython, optionally raise `requires-python` to it, set the
+workflows' `UV_PYTHON` to the `requires-python` floor, `uv lock --upgrade`, raise every plain `>=` constraint in `pyproject.toml` (main, extras and
 dependency groups) to the locked version, then `uv sync --upgrade --all-extras`.
 Exact `==` pins, ranges with an upper bound and the project's own extras are left
 alone. The recipe starts it outside `.venv` and uv's Pythons (uv cannot replace a
@@ -25,7 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RELAUNCHED = "FAB_UPDATE_RELAUNCHED"
 # Stable CPython only: the "-" after the patch rules out "3.15.0a1" and "+freethreaded".
 CPYTHON = re.compile(r"cpython-(\d+)\.(\d+)\.(\d+)-")
-REQUIRES_PYTHON = re.compile(r'(requires-python\s*=\s*["\']>=)\d+\.\d+(?:\.\d+)?')
+REQUIRES_PYTHON = re.compile(r'(requires-python\s*=\s*["\']>=)(\d+\.\d+(?:\.\d+)?)')
+# The interpreter every workflow job asks uv for.
+UV_PYTHON = re.compile(r'(\bUV_PYTHON:[ \t]*["\']?)[^"\'\s]+')
 # "name[extras]>=version" with an optional marker, and nothing else (no "<" bound).
 FLOOR = re.compile(
     r"^(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)(?P<extras>\[[^\]]*\])?\s*"
@@ -58,6 +60,38 @@ def newest_cpython(listing: str) -> tuple[int, int, int] | None:
 def bump_requires_python(text: str, version: str) -> str:
     """Return pyproject text with `requires-python` set to `>=version`."""
     return REQUIRES_PYTHON.sub(rf"\g<1>{version}", text)
+
+
+def requires_python_floor(text: str) -> str | None:
+    """Return the version `requires-python` starts at, if it has a `>=` floor."""
+    match = REQUIRES_PYTHON.search(text)
+    return match[2] if match else None
+
+
+def set_workflow_python(text: str, version: str) -> str:
+    """Return workflow text with every `UV_PYTHON` set to `version`."""
+    return UV_PYTHON.sub(rf"\g<1>{version}", text)
+
+
+def sync_workflow_python(root: Path) -> list[str]:
+    """Set the workflows' Python to the `requires-python` floor.
+
+    Return the names of the files changed.
+    """
+    version = requires_python_floor(
+        (root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    if version is None:
+        return []
+    changed = []
+    for path in sorted((root / ".github" / "workflows").glob("*.yml")):
+        # Bytes keep the file's own line endings.
+        text = path.read_bytes().decode("utf-8")
+        new = set_workflow_python(text, version)
+        if new != text:
+            path.write_bytes(new.encode("utf-8"))
+            changed.append(path.name)
+    return changed
 
 
 def locked_versions(lock: dict) -> dict[str, str]:
@@ -182,11 +216,14 @@ def main(argv: list[str] | None = None) -> int:
             if uv("self", "update", check=False).returncode != 0:
                 sys.stderr.write("Warning: `uv self update` failed; continuing.\n")
         update_python(bump_requires=args.bump_requires_python)
-        say("\n5. Upgrading uv.lock and raising constraints in pyproject.toml...")
+        say("\n5. Keeping the workflows' Python at requires-python...")
+        changed = sync_workflow_python(ROOT)
+        say("\n".join(f"  {name} changed" for name in changed) or "  already in step")
+        say("\n6. Upgrading uv.lock and raising constraints in pyproject.toml...")
         uv("lock", "--upgrade")
         changes = raise_floors(ROOT / "pyproject.toml", ROOT / "uv.lock")
         say("\n".join(f"  {change}" for change in changes) or "  no constraint changed")
-        say("\n6. Syncing the environment (all extras)...")
+        say("\n7. Syncing the environment (all extras)...")
         uv("sync", "--upgrade", "--all-extras")
     except subprocess.CalledProcessError as error:
         sys.stderr.write(f"update: `{' '.join(map(str, error.cmd))}` failed.\n")

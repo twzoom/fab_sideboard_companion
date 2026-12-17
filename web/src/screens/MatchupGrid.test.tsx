@@ -334,17 +334,30 @@ function big(): GridOut {
 
 test("60 matchups: quick presses edit in order and fetch the grid once more", async () => {
   const { answers, seen, state } = api(big());
-  openApp(PATH, answers);
+  // The first save is held until all presses are in: how long a press takes on a loaded
+  // machine must not decide whether the presses queue behind it.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const save = answers["/api/decks/1/matchup/copies"] as (request: Request) => Promise<unknown>;
+  openApp(PATH, {
+    ...answers,
+    "/api/decks/1/matchup/copies": async (request: Request) => {
+      await gate;
+      return save(request);
+    },
+  });
   const start = await screen.findByRole("button", { name: /^Card 0 against Hero 0:/ });
   expect(screen.getAllByRole("button", { name: / against / })).toHaveLength(MANY * 8);
   start.focus();
   await userEvent.keyboard("-");
   await userEvent.keyboard("-");
   await userEvent.keyboard("-");
+  release();
   await waitFor(() => expect(seen).toHaveLength(3));
   expect(seen.map((call) => (call.body as { count: number }).count)).toEqual([2, 1, 0]);
   await waitFor(() => expect(state.fetched).toBe(2));
-  expect(state.fetched).toBe(2);
 });
 
 test("an edit keeps its count until the grid shows it, and the next press goes on from it", async () => {

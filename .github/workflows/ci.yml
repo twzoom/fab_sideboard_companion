@@ -69,8 +69,8 @@ jobs:
       - name: Check unused code
         run: uv run unref
 
-  # The full suite, in two shards that run side by side. The second one ignores
-  # exactly what the first one names, so a new test folder runs without a change here.
+  # The full suite, in shards that run side by side. The last one ignores exactly
+  # what the others name, so a new test folder runs without a change here.
   #
   # No card data here: fabtcg.com answers GitHub runners with 403, so the
   # card data and legality lists (scripts/fetch_cards.py) can't be built in
@@ -84,10 +84,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - shard: pdf-api
-            paths: tests/pdf tests/api
+          - shard: pdf
+            paths: tests/pdf
+          - shard: api-changes
+            paths: tests/api tests/changes
           - shard: rest
-            paths: --ignore=tests/pdf --ignore=tests/api
+            paths: --ignore=tests/pdf --ignore=tests/api --ignore=tests/changes
     env:
       UV_PYTHON: "3.15.2"
       UV_PYTHON_PREFERENCE: only-managed

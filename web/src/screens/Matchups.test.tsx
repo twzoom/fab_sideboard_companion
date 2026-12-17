@@ -755,3 +755,11 @@ test("a late answer never overwrites newer text", async () => {
   expect(await screen.findByText("Saved")).toBeVisible();
   expect(box).toHaveValue("Keep blades");
 });
+
+test("leaving the page right after typing saves the note", async () => {
+  const { answers, seen, record } = api();
+  open({ ...answers, "/api/decks/1/matchup/note": record("note", () => page("Dorinthea")) });
+  await userEvent.type(await notesBox(), "Keep");
+  await userEvent.click(screen.getByRole("link", { name: "Deck" }));
+  await waitFor(() => expect(noteCalls(seen)).toMatchObject([{ text: "Keep" }]));
+});

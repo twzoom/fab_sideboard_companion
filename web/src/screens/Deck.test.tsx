@@ -450,14 +450,33 @@ test("closing the page warns only while changes are unsaved", async () => {
 test("switching decks on the Deck tab starts from the other deck's saved deck", async () => {
   const asked: string[] = [];
   const { history } = open({
+    // A draft that is not dirty: nothing asks on the way out.
+    "/api/decks/1/edit/moves": { ...moved(), dirty: false },
     "/api/decks/2": { ...DECK, deck_id: 2, name: "Blitz Ira" },
     "/api/decks/2/edit": (request: Request) => {
       asked.push(new URL(request.url).search);
       return editPage(2);
     },
   });
-  await screen.findByRole("list", { name: "Cards" });
+  const move = () => screen.findByRole("button", { name: "Move Red card to sideboard" });
+  // Only a deck seen before opens without remounting the screen.
+  await move();
   history.push("/decks/2/deck");
-  await waitFor(() => expect(asked).not.toHaveLength(0));
-  expect(asked.every((search) => search === "")).toBe(true);
+  await waitFor(() => expect(asked).toHaveLength(1));
+  await screen.findByText("3 / 0");
+  history.push("/decks/1/deck");
+  await screen.findByRole("heading", { name: "Fang aggro" });
+  await userEvent.click(await move());
+  await screen.findByText("2 / 1");
+  history.push("/decks/2/deck");
+  await waitFor(() => expect(asked).toHaveLength(2));
+  expect(asked).toEqual(["", ""]);
+});
+
+test("switching to another deck asks too", async () => {
+  const { history } = await openMoved();
+  history.push("/decks/2/deck");
+  await choose("Stay");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(history.location.pathname).toBe("/decks/1/deck");
 });

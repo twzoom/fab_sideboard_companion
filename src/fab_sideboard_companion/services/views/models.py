@@ -370,7 +370,8 @@ class NewDeckImport:
 class EditView:
     """The Deck screen's card split and equipment, as one edit shows them.
 
-    ``rows`` are the deck cards with their sideboard copies; ``dirty`` says the
+    ``rows`` are the deck cards with their sideboard copies and ``metrics`` the
+    deck counts, both as the edit leaves them; ``dirty`` says the
     edit differs from the saved deck and ``can_save`` that Save is allowed
     (also for a deck whose unreadable cards the save drops). ``locked`` is a
     deck waiting for its matchup review: nothing edits, ``notice`` says why.
@@ -383,7 +384,7 @@ class EditView:
     rows: tuple[SplitRow, ...]
     main: int
     side: int
-    count_line: str
+    metrics: tuple[Metric, ...]
     equipment: EquipmentView
     dirty: bool
     can_save: bool

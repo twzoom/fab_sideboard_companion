@@ -402,7 +402,7 @@ breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Card
 equipment and weapons, including spare copies the slots can't hold ("60 deck cards + 6 equipment"); **Sideboard
 Cards** = sideboard deck cards plus sideboard equipment and weapons plus Demi-Heroes, which always count on the
 sideboard side ("6 deck cards + 7 equipment cards + 1 Demi-Hero", the Demi-Hero part only when there are any). Main +
-Sideboard = Decklist. The split editor shows the same labels and captions. These are display counts
+Sideboard = Decklist. They are shown once and follow the unsaved edit of the card split and equipment. These are display counts
 only: the format checks (match deck sizes) are unchanged. Deck checks are information only until matchups (acknowledging
 is M2); the section, and each of its Errors / Warnings / Info groups, is hidden when it has nothing to say. The default
 loadout sits under the header and Deck settings, lists the hands first ("(2H)" for a two-handed weapon), and each

@@ -274,7 +274,7 @@ class EditOut(_Out):
     rows: list[SplitRowOut]
     main: int
     side: int
-    count_line: str
+    metrics: list[MetricOut]
     equipment: EquipmentOut
     dirty: bool
     can_save: bool
@@ -298,7 +298,7 @@ def edit_out(view: EditView, draft: str | None) -> EditOut:
         rows=[SplitRowOut.model_validate(row) for row in view.rows],
         main=view.main,
         side=view.side,
-        count_line=view.count_line,
+        metrics=[MetricOut.model_validate(metric) for metric in view.metrics],
         equipment=equipment,
         dirty=view.dirty,
         can_save=view.can_save,

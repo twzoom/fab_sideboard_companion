@@ -4,7 +4,7 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { errorMessage } from "../api";
 import { deckOptions } from "../client/@tanstack/react-query.gen";
-import type { DeckOut, FlagOut } from "../client/types.gen";
+import type { DeckOut, FlagOut, MetricOut } from "../client/types.gen";
 import classes from "./Deck.module.css";
 import { DeckCards, useTagEdit } from "./DeckCards";
 import { DeckEquipment } from "./DeckEquipment";
@@ -35,11 +35,8 @@ function OpenDeck({ deck }: { deck: DeckOut }) {
   const [settings, setSettings] = useState(false);
   return (
     <>
-      <Metrics deck={deck} />
-      <Group mb="sm" justify="space-between">
-        <Text size="sm" c="dimmed">
-          {edit?.count_line}
-        </Text>
+      <Metrics metrics={edit?.metrics ?? deck.metrics} />
+      <Group mb="sm" justify="flex-end">
         <Button
           variant="default"
           size="xs"
@@ -136,10 +133,10 @@ function SaveBar({ editing }: { editing: ReturnType<typeof useDeckEdit> }) {
   );
 }
 
-function Metrics({ deck }: { deck: DeckOut }) {
+function Metrics({ metrics }: { metrics: MetricOut[] }) {
   return (
     <div className={classes.metrics}>
-      {deck.metrics.map((metric) => (
+      {metrics.map((metric) => (
         <div key={metric.label}>
           <Text size="sm" c="dimmed">
             {metric.label}

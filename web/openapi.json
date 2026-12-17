@@ -8067,9 +8067,12 @@
             "type": "integer",
             "title": "Side"
           },
-          "count_line": {
-            "type": "string",
-            "title": "Count Line"
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricOut"
+            },
+            "type": "array",
+            "title": "Metrics"
           },
           "equipment": {
             "$ref": "#/components/schemas/EquipmentOut"
@@ -8127,7 +8130,7 @@
           "rows",
           "main",
           "side",
-          "count_line",
+          "metrics",
           "equipment",
           "dirty",
           "can_save",

@@ -14,7 +14,6 @@ from fab_sideboard_companion.changes import deck_edit
 from fab_sideboard_companion.changes.review import ReviewPendingError
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.review_flow import (
-    count_line,
     equipment_view,
     initial_worn,
     loadout_answer,
@@ -130,7 +129,7 @@ def edit_view(deck_id: int, draft: EditDraft | None = None) -> EditView:
         rows=tuple(split_rows(answer.decklist, shown.staged.decklist)),
         main=main,
         side=side,
-        count_line=count_line(answer.decklist),
+        metrics=deck_views.deck_counts(answer.decklist),
         equipment=equipment_view(answer.decklist, shown.worn),
         dirty=dirty,
         can_save=not locked and (dirty or bool(left_out)) and answer.ready,

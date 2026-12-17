@@ -25,7 +25,13 @@ const DECK: DeckOut = {
 beforeEach(forgetScrollPositions);
 
 function open(extra: Record<string, unknown> = {}, deck: DeckOut = DECK) {
-  return openApp("/decks/1/deck", { ...ANSWERS, "/api/decks/1": deck, ...extra });
+  const edit = { ...editPage(), metrics: deck.metrics };
+  return openApp("/decks/1/deck", {
+    ...ANSWERS,
+    "/api/decks/1": deck,
+    "/api/decks/1/edit": edit,
+    ...extra,
+  });
 }
 
 /** An edit that has one copy of the red card moved to the sideboard. */
@@ -33,6 +39,7 @@ function moved(): EditOut {
   const edit = editPage();
   return {
     ...edit,
+    metrics: DECK.metrics,
     draft: "d1",
     dirty: true,
     can_save: true,
@@ -320,4 +327,16 @@ test("two quick tag removals are sent one after the other", async () => {
     expect(screen.getByRole("button", { name: "Remove tag defense from Red card" })).toBeDisabled(),
   );
   await waitFor(() => expect(roles.seen).toHaveLength(1));
+});
+
+test("the counts are shown once and follow a move", async () => {
+  const metrics = [{ label: "Main Cards", value: 65, caption: "59 deck cards + 6 equipment" }];
+  open({
+    "/api/decks/1/edit": { ...editPage(), metrics: DECK.metrics },
+    "/api/decks/1/edit/moves": { ...moved(), metrics },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Move Red card to sideboard" }));
+  expect(await screen.findByText("65")).toBeVisible();
+  expect(screen.getAllByText("Main Cards")).toHaveLength(1);
+  expect(screen.queryByText("66")).toBeNull();
 });

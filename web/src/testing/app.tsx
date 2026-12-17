@@ -89,7 +89,7 @@ export function editPage(deckId = 1): EditOut {
     ],
     main: 4,
     side: 1,
-    count_line: "Main Cards: 4 · Sideboard: 1",
+    metrics: [],
     equipment: {
       rows: [
         {

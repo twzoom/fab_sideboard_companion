@@ -144,5 +144,11 @@ def test_relaunch_fails_without_a_python_outside_uv(
 def test_recipe_starts_the_script_outside_the_venv() -> None:
     # A parent in .venv stays alive during the re-run and blocks recreating it.
     justfile = (SCRIPT.parents[1] / "justfile").read_text(encoding="utf-8")
-    recipe = justfile.split("\nupdate-deps *args:", 1)[1].split("\n\n", 1)[0]
+    recipe = justfile.split("\nupdate *args:", 1)[1].split("\n\n", 1)[0]
     assert "uv run --no-project --no-managed-python " in recipe
+
+
+def test_no_update_deps_recipe_left() -> None:
+    root = SCRIPT.parents[1]
+    for name in ["justfile", "docs/README.md", "scripts/update.py"]:
+        assert "update-deps" not in (root / name).read_text(encoding="utf-8"), name

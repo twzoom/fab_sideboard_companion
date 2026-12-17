@@ -1,6 +1,6 @@
 """Update uv, the uv-managed Pythons and the project's dependencies (owner's tool).
 
-    just update-deps [--bump-requires-python] [--skip-self]
+    just update [--bump-requires-python] [--skip-self]
 
 Steps: `uv self update`, `uv python upgrade`, pin `.python-version` to the newest
 installed stable CPython, optionally raise `requires-python` to it, `uv lock

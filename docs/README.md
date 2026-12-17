@@ -89,7 +89,7 @@ Running it and writing its step files: `docs/ui_check.md`.
 ## Updating tools and dependencies (owner)
 
 ```sh
-just update-deps   # --bump-requires-python, --skip-self (scripts/update.py)
+just update   # --bump-requires-python, --skip-self (scripts/update.py)
 ```
 
 Updates `uv` itself (a warning only if a package manager owns it), the uv-managed Pythons, pins `.python-version` to
@@ -98,7 +98,7 @@ the newest stable CPython installed, runs `uv lock --upgrade`, raises each plain
 upper bound and the project's own extras are left alone, so move those by hand. `--bump-requires-python` also sets
 `requires-python` to the pinned version (`ruff` `target-version` and `pyrefly` `python-version` stay). It never
 commits: review `git diff`, run the full suite, then commit. On Windows uv cannot replace the Python that is running
-it, so `just update-deps` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
+it, so `just update` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
 from `.venv`: without one, install it first.
 
 ## Matchup sheets (`pdf/`)

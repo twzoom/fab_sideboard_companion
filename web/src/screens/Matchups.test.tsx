@@ -700,8 +700,9 @@ test("a Living Legend deck offers the missing heroes' matchups and creates them"
   });
   await userEvent.click(await screen.findByRole("button", { name: "Create 2 matchups" }));
   await waitFor(() => expect(seen).toHaveLength(1));
-  expect(await screen.findByText("Every Living Legend hero has a matchup.")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Create 0 matchups" })).toBeDisabled();
+  await waitFor(() =>
+    expect(screen.queryByText("Living Legend heroes without a matchup")).toBeNull(),
+  );
 });
 
 test("only a Living Legend deck shows the missing heroes box", async () => {
@@ -766,4 +767,53 @@ test("leaving the page right after typing saves the note", async () => {
   await userEvent.type(await notesBox(), "Keep");
   await userEvent.click(screen.getByRole("link", { name: "Deck" }));
   await waitFor(() => expect(noteCalls(seen)).toMatchObject([{ text: "Keep" }]));
+});
+
+const over: FlagViewOut = { ...WARNING, message: "61 cards." };
+const rowFlag = { level: "warning" as const, code: over.code, short: over.short, message: "x" };
+const overRow = (hero: string) => row(hero, { status: "needs_attention", flags: [rowFlag] });
+
+test("a warning shared by other matchups is acknowledged in all after confirming", async () => {
+  const open1 = page("Dorinthea", { flags: { open: [over], infos: [], acknowledged: [] } });
+  const list = tab({ rows: [overRow("Dorinthea"), overRow("Fang")] });
+  const { answers, seen, record } = api({ Dorinthea: open1 }, list);
+  open({
+    ...answers,
+    "/api/decks/1/matchups/acknowledge": record("acknowledge", () => tab()),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Acknowledge in all matchups" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Dorinthea",
+    "Fang",
+  ]);
+  expect(seen.filter((call) => call.path === "acknowledge")).toHaveLength(0);
+  await userEvent.click(dialog.getByRole("button", { name: "Acknowledge in 2 matchups" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(seen.filter((call) => call.path === "acknowledge").map((call) => call.body)).toEqual([
+    { code: over.code },
+  ]);
+});
+
+test("an error and a stacking flag offer no Acknowledge in all matchups", async () => {
+  const error: FlagViewOut = { ...over, level: "error", kind: "error", fingerprint: "a" };
+  const open1 = page("Dorinthea", {
+    flags: { open: [error, STACKING], infos: [], acknowledged: [] },
+  });
+  const flags = [
+    { ...rowFlag, level: "error" as const },
+    { ...rowFlag, code: STACKING.code },
+  ];
+  const list = tab({ rows: [row("Dorinthea", { flags }), row("Fang", { flags })] });
+  open(api({ Dorinthea: open1 }, list).answers);
+  expect(await screen.findByRole("button", { name: "Acknowledge" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Acknowledge in all matchups" })).toBeNull();
+});
+
+test("no Acknowledge in all matchups when no other matchup has the warning", async () => {
+  const open1 = page("Dorinthea", { flags: { open: [over], infos: [], acknowledged: [] } });
+  const list = tab({ rows: [overRow("Dorinthea"), row("Fang")] });
+  open(api({ Dorinthea: open1 }, list).answers);
+  expect(await screen.findByRole("button", { name: "Acknowledge" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Acknowledge in all matchups" })).toBeNull();
 });

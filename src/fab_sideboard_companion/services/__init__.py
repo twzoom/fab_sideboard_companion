@@ -196,6 +196,9 @@ from fab_sideboard_companion.services.matchups import (
     acknowledge as acknowledge,
 )
 from fab_sideboard_companion.services.matchups import (
+    acknowledge_everywhere as acknowledge_everywhere,
+)
+from fab_sideboard_companion.services.matchups import (
     acknowledge_pair as acknowledge_pair,
 )
 from fab_sideboard_companion.services.matchups import (

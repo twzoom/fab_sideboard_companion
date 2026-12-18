@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from fab_sideboard_companion import services
 from fab_sideboard_companion.api.errors import DeckUnreadableError
 from fab_sideboard_companion.api.matchup_schemas import (
+    CodeIn,
     CopiesIn,
     DeleteDialogOut,
     EquipmentIn,
@@ -192,6 +193,17 @@ def pick_hero(deck_id: DeckId, body: PickIn) -> MatchupOut:
 def create_matchups(deck_id: DeckId, body: HeroesIn) -> MatchupsOut:
     """Create an empty matchup per hero (one that has one already is skipped)."""
     services.create_matchups(deck_id, body.heroes)
+    return matchups(deck_id)
+
+
+@matchups_router.post(
+    "/decks/{deck_id}/matchups/acknowledge",
+    operation_id="acknowledge_everywhere",
+    response_model=MatchupsOut,
+)
+def acknowledge_everywhere(deck_id: DeckId, body: CodeIn) -> MatchupsOut:
+    """Acknowledge a warning in every matchup that isn't archived."""
+    services.acknowledge_everywhere(deck_id, body.code)
     return matchups(deck_id)
 
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { NewCardsOut } from "../client/types.gen";
 import { ANSWERS, openApp } from "../testing/app";
+import { row, tab } from "../testing/matchups";
 
 const PLAN = { hero: "Fang, Dracai of Blades", kind: "plain" as const, name: "" };
 
@@ -22,23 +23,7 @@ const FOUND: NewCardsOut = {
   ],
 };
 
-const TAB = {
-  rows: [
-    {
-      plan: PLAN,
-      label: "Fang",
-      status: "ready",
-      flags: 0,
-    },
-  ],
-  not_started: [],
-  unreleased: [],
-  covered: [],
-  archived: [],
-  archive_suggestions: [],
-  deck_target: 60,
-  message: null,
-};
+const TAB = tab({ rows: [row("Fang", { plan: PLAN })], not_started: [] });
 
 test("the box lists the new cards and Dismiss drops one", async () => {
   const dismissed: unknown[] = [];

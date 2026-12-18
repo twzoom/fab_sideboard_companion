@@ -27,14 +27,16 @@ export const row = (hero: string, extra: Partial<MatchupRowOut> = {}): MatchupRo
   marker: "",
   covers: "",
   without_hero: false,
+  flags: [],
+  traits: [],
   ...extra,
 });
 
 export const tab = (extra: Partial<MatchupsOut> = {}): MatchupsOut => ({
   rows: [row("Dorinthea"), row("Fang", { deck_size: 56 })],
   not_started: [
-    { hero: "Azalea", label: "Azalea" },
-    { hero: "Cindra", label: "Cindra" },
+    { hero: "Azalea", label: "Azalea", traits: [] },
+    { hero: "Cindra", label: "Cindra", traits: [] },
   ],
   unreleased: [],
   message: null,

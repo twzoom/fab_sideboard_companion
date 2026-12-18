@@ -28,11 +28,38 @@ from fab_sideboard_companion.domain.enums import (
     PlanKind,
     TurnOrder,
 )
-from fab_sideboard_companion.domain.loadout import assign_modular
+from fab_sideboard_companion.domain.loadout import (
+    EMPTY_SLOT,
+    SPARE_MODULAR,
+    UNUSED_QUIVER,
+    assign_modular,
+)
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
+from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
+from fab_sideboard_companion.engine.deck_resolution import HERO_NOT_IN_DATA
+from fab_sideboard_companion.engine.loadout_actions import MODULAR_DROPPED
 from fab_sideboard_companion.engine.matching import rule_label
+from fab_sideboard_companion.engine.matchup import (
+    IMPORT_ADJUSTED,
+    TURN_ORDER_MISMATCH,
+)
+from fab_sideboard_companion.engine.resolve import CORE_CUT_SKIPPED
 from fab_sideboard_companion.engine.stacking import STACKING
-from fab_sideboard_companion.engine.validate import MATCH_DECK_OVER
+from fab_sideboard_companion.engine.validate import (
+    MATCH_DECK_NOT_EXACT,
+    MATCH_DECK_OVER,
+    MATCH_DECK_TOO_SMALL,
+    OVER_DECKLIST,
+)
+from fab_sideboard_companion.formats.validate import (
+    CARD_BANNED,
+    CARD_NOT_LEGAL,
+    CARDS_UNRELEASED,
+    HERO_BANNED,
+    HERO_NOT_LEGAL,
+    TOO_MANY_COPIES,
+    TOO_MANY_RESTRICTED,
+)
 from fab_sideboard_companion.services.views import deck_views
 
 if TYPE_CHECKING:
@@ -215,6 +242,7 @@ class HeroEntry:
 
     hero: str
     label: str
+    traits: tuple[str, ...] = ()
 
 
 def filter_heroes(entries: Iterable[HeroEntry], text: str) -> tuple[HeroEntry, ...]:
@@ -240,6 +268,7 @@ class UnreleasedHero:
     hero: str
     label: str
     release_date: dt.date | None
+    traits: tuple[str, ...] = ()
 
     @property
     def date_text(self) -> str:
@@ -260,11 +289,12 @@ def split_by_release(
     unreleased: list[UnreleasedHero] = []
     for card in heroes:
         name = card.key.name
+        traits = hero_traits(card)
         if card.released_by(today):
-            released.append(HeroEntry(name, namer.label(name)))
+            released.append(HeroEntry(name, namer.label(name), traits))
         else:
             unreleased.append(
-                UnreleasedHero(name, namer.label(name), card.release_date)
+                UnreleasedHero(name, namer.label(name), card.release_date, traits)
             )
     released.sort(key=lambda entry: namer.sort_key(entry.hero))
     unreleased.sort(
@@ -274,6 +304,60 @@ def split_by_release(
 
 
 # --- Status and the list row --------------------------------------------------
+
+SHORT_LENGTH = 32
+"""The most characters of a message cut for a flag without a short text."""
+
+_SHORT_TEXTS = {
+    MATCH_DECK_OVER: "Match deck too big",
+    MATCH_DECK_TOO_SMALL: "Match deck too small",
+    MATCH_DECK_NOT_EXACT: "Wrong match deck size",
+    OVER_DECKLIST: "More copies than the deck",
+    STACKING: "Two rules stack",
+    TURN_ORDER_MISMATCH: "Turn order differs from tag",
+    CORE_CUT_SKIPPED: "Core cut skipped",
+    UNUSED_QUIVER: "Quiver left unused",
+    SPARE_MODULAR: "Modular item unused",
+    MODULAR_DROPPED: "Modular item dropped",
+    IMPORT_ADJUSTED: "Import adjusted",
+    CARDS_UNRELEASED: "Unreleased cards",
+    NOT_FULLY_APPLIED: "Not fully applied",
+    TOO_MANY_COPIES: "Too many copies",
+    TOO_MANY_RESTRICTED: "Too many restricted cards",
+    CARD_NOT_LEGAL: "Card not legal",
+    CARD_BANNED: "Card banned",
+    HERO_NOT_LEGAL: "Hero not legal",
+    HERO_BANNED: "Hero banned",
+    HERO_NOT_IN_DATA: "Hero not in card data",
+}
+
+
+def short_text(flag: Flag) -> str:
+    """Return the flag in a few words, for the list and the dialog's title.
+
+    An empty slot names the slot; an unknown code cuts the message.
+    """
+    if flag.code == EMPTY_SLOT:
+        return f"{flag.subject.capitalize()} slot empty"
+    found = _SHORT_TEXTS.get(flag.code)
+    if found is not None:
+        return found
+    return _cut(flag.message, SHORT_LENGTH)
+
+
+def hero_traits(card: Card) -> tuple[str, ...]:
+    """Return the hero's classes and talents as words, sorted (no Essence)."""
+    return tuple(sorted(s.replace("-", " ").capitalize() for s in card.supertypes))
+
+
+@dataclass(frozen=True)
+class RowFlag:
+    """One open flag of a list row: ``short`` is shown, ``message`` in the tooltip."""
+
+    level: FlagLevel
+    code: str
+    short: str
+    message: str
 
 
 def status_reasons(result: MatchupResult) -> tuple[str, ...]:
@@ -308,10 +392,17 @@ def note_preview(note: str) -> str:
         return "-"
     first = lines[0].rstrip()
     if len(first) > NOTE_PREVIEW_LENGTH:
-        space = first.rfind(" ", 0, NOTE_PREVIEW_LENGTH + 1)
-        cut = first[:space].rstrip() if space > 0 else first[:NOTE_PREVIEW_LENGTH]
-        return f"{cut} …"
+        return _cut(first, NOTE_PREVIEW_LENGTH)
     return f"{first} …" if len(lines) > 1 else first
+
+
+def _cut(text: str, length: int) -> str:
+    """Return ``text`` cut at its last space up to ``length``, marked " …"."""
+    if len(text) <= length:
+        return text
+    space = text.rfind(" ", 0, length + 1)
+    cut = text[:space].rstrip() if space > 0 else text[:length]
+    return f"{cut} …"
 
 
 @dataclass(frozen=True)
@@ -335,6 +426,10 @@ class MatchupRowView:
     """A target's "covers N heroes", "" for a hero."""
     without_hero: bool = False
     """Whether it is an imported matchup whose hero is not picked yet."""
+    flags: tuple[RowFlag, ...] = ()
+    """The open flags, errors first."""
+    traits: tuple[str, ...] = ()
+    """The hero's classes and talents (``hero_traits``), for the search."""
 
 
 def list_row(
@@ -371,6 +466,12 @@ def list_row(
         preferred=preferred,
         marker=marker_of(matchup.hero),
         without_hero=without_hero(matchup.hero),
+        flags=()
+        if result.status is MatchupStatus.ARCHIVED
+        else tuple(
+            RowFlag(f.level, f.code, short_text(f), f.message)
+            for f in result.open_flags
+        ),
     )
 
 
@@ -398,6 +499,7 @@ class CoveredHero:
     hero: str
     label: str
     by: str
+    traits: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -455,6 +557,7 @@ class ArchivedRow:
     plan: PlanKey
     label: str
     reason: str
+    traits: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -561,6 +664,9 @@ class FlagView:
     kind: str
     message: str
     fingerprint: str
+    code: str
+    short: str
+    """``short_text`` of the flag."""
     pair: RulePair | None = None
 
 
@@ -590,7 +696,19 @@ def _open_view(result: MatchupResult, flag: Flag) -> FlagView:
         kind = KIND_FAT_DECK
     else:
         kind = KIND_WARNING
-    return FlagView(flag.level, kind, flag.message, flag.fingerprint, pair)
+    return _flag_view(flag, kind, pair)
+
+
+def _flag_view(flag: Flag, kind: str, pair: RulePair | None = None) -> FlagView:
+    return FlagView(
+        flag.level,
+        kind,
+        flag.message,
+        flag.fingerprint,
+        flag.code,
+        short_text(flag),
+        pair,
+    )
 
 
 def flag_views(result: MatchupResult, pair_acks: Collection[RulePair]) -> FlagsView:
@@ -599,7 +717,7 @@ def flag_views(result: MatchupResult, pair_acks: Collection[RulePair]) -> FlagsV
     matchup = result.matchup
     acked_prints = matchup.acknowledged_fingerprints
     acknowledged = [
-        FlagView(f.level, KIND_WARNING, f.message, f.fingerprint)
+        _flag_view(f, KIND_WARNING)
         for f in config_flags
         if f.level is FlagLevel.WARNING
         and f.code != STACKING
@@ -607,22 +725,14 @@ def flag_views(result: MatchupResult, pair_acks: Collection[RulePair]) -> FlagsV
         and not (f.code == MATCH_DECK_OVER and matchup.fat_deck)
     ]
     acknowledged.extend(
-        FlagView(
-            found.flag.level,
-            KIND_STACKING,
-            found.flag.message,
-            found.flag.fingerprint,
-            found.pair,
-        )
+        _flag_view(found.flag, KIND_STACKING, found.pair)
         for found in result.resolved.stacking
         if found.pair in pair_acks
     )
     return FlagsView(
         open=tuple(_open_view(result, f) for f in result.open_flags),
         infos=tuple(
-            FlagView(f.level, KIND_INFO, f.message, f.fingerprint)
-            for f in config_flags
-            if f.level is FlagLevel.INFO
+            _flag_view(f, KIND_INFO) for f in config_flags if f.level is FlagLevel.INFO
         ),
         acknowledged=tuple(acknowledged),
     )

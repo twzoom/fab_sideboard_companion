@@ -460,3 +460,66 @@ def test_delete_dialog_wording(
     label = "Wall" if facts.is_target else "Fang"
     dialog = mv.delete_dialog(plan, label, facts)
     assert (dialog.title, dialog.confirm, dialog.text) == (title, confirm, text)
+
+
+def test_list_row_lists_open_flags_in_order() -> None:
+    warning = flag(FlagLevel.WARNING, MATCH_DECK_OVER, "61 cards")
+    error = flag(FlagLevel.ERROR, "x.error", "broken")
+    info = flag(FlagLevel.INFO, "x.info", "note")
+    result = synthetic(Matchup(hero=HERO), (warning, error, info))
+    row = mv.list_row(result, TurnOrder.FIRST, "Aurora")
+    assert row.flags == (
+        mv.RowFlag(FlagLevel.ERROR, "x.error", "broken", "broken"),
+        mv.RowFlag(
+            FlagLevel.WARNING, MATCH_DECK_OVER, "Match deck too big", "61 cards"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "short"),
+    [
+        (MATCH_DECK_OVER, "Match deck too big"),
+        (STACKING, "Two rules stack"),
+        ("resolve.core_cut_skipped", "Core cut skipped"),
+        ("loadout.empty_slot", "Head slot empty"),
+    ],
+)
+def test_short_text_of_known_codes(code: str, short: str) -> None:
+    found = Flag.create(FlagLevel.WARNING, code, "long message", "head")
+    assert mv.short_text(found) == short
+
+
+def test_short_text_falls_back_to_the_cut_message() -> None:
+    message = "Something unexpected happened to this matchup today"
+    found = flag(FlagLevel.WARNING, "x.new", message)
+    assert mv.short_text(found) == "Something unexpected happened to …"
+
+
+def test_flag_views_carry_the_code() -> None:
+    warning = flag(FlagLevel.WARNING, MATCH_DECK_OVER, "61 cards")
+    result = synthetic(Matchup(hero=HERO), (warning,))
+    (view,) = mv.flag_views(result, frozenset()).open
+    assert (view.code, view.short) == (MATCH_DECK_OVER, "Match deck too big")
+
+
+def test_hero_traits_are_classes_and_talents() -> None:
+    card = make_card(
+        "Traits",
+        Pitch.WHITE,
+        classes=frozenset({"warrior"}),
+        talents=frozenset({"light"}),
+        essence=frozenset({"ice"}),
+    )
+    assert mv.hero_traits(card) == ("Light", "Warrior")
+
+
+def test_split_by_release_carries_traits() -> None:
+    warrior = frozenset({"warrior"})
+    soon = TODAY + dt.timedelta(days=5)
+    heroes = [
+        make_card("Now", Pitch.WHITE, classes=warrior, release_date=TODAY),
+        make_card("Soon", Pitch.WHITE, classes=warrior, release_date=soon),
+    ]
+    released, unreleased = mv.split_by_release(heroes, TODAY, _namer(heroes))
+    assert released[0].traits == unreleased[0].traits == ("Warrior",)

@@ -457,3 +457,13 @@ def test_living_legend_box_is_hidden_outside_living_legend(
     client: TestClient, deck: int
 ) -> None:
     assert client.get(_url(deck, "matchups")).json()["living_legend_missing"] is None
+
+
+def test_acknowledge_everywhere_route(client: TestClient, deck: int) -> None:
+    url = _url(deck, "matchups/acknowledge")
+    found = client.post(url, json={"code": "matchup.match_deck_over"})
+    assert found.status_code == 200
+    assert found.json()["rows"]
+    missing = client.post(_url(999, "matchups/acknowledge"), json={"code": "x"})
+    assert missing.status_code == 404
+    assert client.post(url, json={"code": "resolve.stacking"}).status_code == 422

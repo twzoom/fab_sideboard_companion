@@ -242,11 +242,16 @@ test("a taken target is refused with the reason", async () => {
 
 const sections = () =>
   tab({
-    unreleased: [{ hero: "Kano", label: "Kano", release_date: "2027-01-15" }],
-    covered: [{ hero: "Levia", label: "Levia", by: "Wall, Guardian" }],
+    unreleased: [{ hero: "Kano", label: "Kano", release_date: "2027-01-15", traits: [] }],
+    covered: [{ hero: "Levia", label: "Levia", by: "Wall, Guardian", traits: [] }],
     archived: [
-      { plan: plan("Katsu"), label: "Katsu", reason: "not legal in Blitz" },
-      { plan: plan("Oldhim", "first"), label: "Oldhim — Going first", reason: "banned" },
+      { plan: plan("Katsu"), label: "Katsu", reason: "not legal in Blitz", traits: [] },
+      {
+        plan: plan("Oldhim", "first"),
+        label: "Oldhim — Going first",
+        reason: "banned",
+        traits: [],
+      },
     ],
   });
 

@@ -9,11 +9,12 @@ from fab_sideboard_companion.cards.database import (
 from fab_sideboard_companion.changes import matchup_lifecycle
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckListError
-from fab_sideboard_companion.domain.enums import Format, NoticeKind
+from fab_sideboard_companion.domain.enums import FlagLevel, Format, NoticeKind
 from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.matching import target_covers
+from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.services import core
 from fab_sideboard_companion.services.core import _cards, _session
@@ -237,6 +238,55 @@ def acknowledge(deck_id: int, plan: PlanKey, fingerprint: str) -> None:
     _change_set(deck_id, plan, "acknowledged_fingerprints", lambda s: s | {fingerprint})
 
 
+def acknowledge_everywhere(deck_id: int, code: str) -> list[PlanKey]:
+    """Acknowledge the open warnings with ``code`` in every live matchup.
+
+    The card and counts don't matter. Archived matchups and errors are left as
+    they are; matchups made later are not affected. Nothing changes while the
+    matchups can't be resolved (``matchups_tab`` says why).
+
+    Returns:
+        The plans that changed.
+
+    Raises:
+        ValueError: ``code`` is the stacking warning, acknowledged per rule pair.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    if code == STACKING:
+        msg = "Stacking warnings are acknowledged per pair of rules."
+        raise ValueError(msg)
+    cards = _cards()
+    changed: list[PlanKey] = []
+    with _session() as session:
+        deck = repo.get_deck(session, deck_id)
+        try:
+            results = resolve_all(session, deck_id, cards, today=core.today())
+        except (
+            LoadoutChoiceNeededError,
+            DeckListError,
+            UnknownCardError,
+            repo.NoDeckVersionError,
+        ):
+            return []
+        for result in results:
+            matchup = result.matchup
+            prints = frozenset(
+                flag.fingerprint
+                for flag in result.open_flags
+                if flag.level is FlagLevel.WARNING and flag.code == code
+            )
+            if matchup.archived or not prints:
+                continue
+            acked = matchup.acknowledged_fingerprints | prints
+            plans.save_matchup(
+                session, deck, matchup.replace(acknowledged_fingerprints=acked)
+            )
+            changed.append(matchup.key)
+        session.commit()
+    return changed
+
+
 def withdraw_acknowledgment(deck_id: int, plan: PlanKey, fingerprint: str) -> None:
     """Withdraw an acknowledgment from the matchup (idempotent).
 
@@ -334,7 +384,10 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
         rows = tuple(
             sorted(
                 (
-                    _row(result, default, namer, heroes, tags)
+                    replace(
+                        _row(result, default, namer, heroes, tags),
+                        traits=_traits(cards, result.matchup.hero),
+                    )
                     for result in results
                     if not result.matchup.archived
                 ),
@@ -410,6 +463,11 @@ def _row(
     return replace(row, covers=matchup_views.covers_text(count))
 
 
+def _traits(cards: CardDatabase, hero: CardKey) -> tuple[str, ...]:
+    """Return the hero's traits; none for a target or a hero gone from the data."""
+    return matchup_views.hero_traits(cards.get(hero)) if hero in cards else ()
+
+
 def _covered_heroes(
     found: list[tuple[Card, tuple[Target, ...]]], namer: HeroNamer
 ) -> tuple[matchup_views.CoveredHero, ...]:
@@ -419,6 +477,7 @@ def _covered_heroes(
             card.key.name,
             namer.label(card.key.name),
             ", ".join(target.title for target in by),
+            matchup_views.hero_traits(card),
         )
         for card, by in ordered
     )
@@ -495,6 +554,7 @@ def _archived_rows(
             result.matchup.key.display(namer.label(result.matchup.hero.name)),
             matchup_lifecycle.archive_reason(cards, result.matchup.hero, deck)
             or "archived",
+            _traits(cards, result.matchup.hero),
         )
         for result in results
         if result.matchup.archived

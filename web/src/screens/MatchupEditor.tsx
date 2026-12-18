@@ -7,13 +7,16 @@ import {
   Menu,
   SegmentedControl,
   Select,
+  Stack,
   Text,
   Textarea,
   Title,
 } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
+import { matchupsOptions } from "../client/@tanstack/react-query.gen";
 import type {
   EditorLineOut,
   EquipSlotOut,
@@ -25,11 +28,13 @@ import type {
 import { Face } from "../frame/Banner";
 import { PITCH_COLORS } from "../frame/PitchBar";
 import { useLeaveWarning } from "../frame/useLeaveWarning";
+import { AcknowledgeAllDialog } from "./AcknowledgeAllDialog";
 import classes from "./Matchups.module.css";
 import { DeleteDialog, NewPlanDialog, RenameDialog } from "./PlanDialogs";
 import { ShareDialog } from "./ShareDialog";
 import { type Answer, SharedChoice } from "./SharedChoice";
 import { SuggestionHint } from "./SuggestionHint";
+import { rowKey } from "./useAttentionFilter";
 import { cardId, planRef, samePlan, usePlanEdits } from "./usePlanEdits";
 import { useShare } from "./useShare";
 
@@ -180,7 +185,9 @@ export function MatchupEditor({
             </Alert>
           )}
           {notices}
-          {page.flags !== null && <Flags page={page} edits={edits} disabled={readOnly} />}
+          {page.flags !== null && (
+            <Flags deckId={deckId} page={page} edits={edits} disabled={readOnly} />
+          )}
           <SuggestionHint deckId={deckId} hero={page.plan.hero} />
         </aside>
       </div>
@@ -333,10 +340,12 @@ function FlagRow({
   flag,
   action,
   label,
+  more,
 }: {
   flag: FlagViewOut;
   action?: () => void;
   label?: string;
+  more?: ReactNode;
 }) {
   const color = flag.level === "error" ? "red" : flag.level === "warning" ? "yellow" : "blue";
   return (
@@ -348,15 +357,36 @@ function FlagRow({
         {flag.message}
       </Text>
       {action !== undefined && (
-        <Button size="compact-xs" variant="default" onClick={action}>
-          {label}
-        </Button>
+        <Stack gap={4} align="flex-end">
+          <Button size="compact-xs" variant="default" onClick={action}>
+            {label}
+          </Button>
+          {more}
+        </Stack>
       )}
     </Group>
   );
 }
 
-function Flags({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disabled: boolean }) {
+function Flags({
+  deckId,
+  page,
+  edits,
+  disabled,
+}: {
+  deckId: number;
+  page: MatchupOut;
+  edits: Edits;
+  disabled: boolean;
+}) {
+  const [everywhere, setEverywhere] = useState<FlagViewOut | null>(null);
+  const list = useQuery(matchupsOptions({ path: { deck_id: deckId } }));
+  /** The live matchups with an open warning of this kind. */
+  const sharing = (code: string) =>
+    (list.data?.rows ?? []).filter((row) =>
+      row.flags.some((flag) => flag.level === "warning" && flag.code === code),
+    );
+  const here = rowKey(page.plan);
   const flags = page.flags;
   if (flags === null) return null;
   const any = flags.open.length + flags.infos.length + flags.acknowledged.length > 0;
@@ -371,6 +401,15 @@ function Flags({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
             flag.level === "warning" && !disabled ? () => void edits.acknowledge(flag) : undefined
           }
           label="Acknowledge"
+          more={
+            // A stacking warning is acknowledged for the whole deck already.
+            flag.kind !== "stacking" &&
+            sharing(flag.code).some((row) => rowKey(row.plan) !== here) && (
+              <Button size="compact-xs" variant="subtle" onClick={() => setEverywhere(flag)}>
+                Acknowledge in all matchups
+              </Button>
+            )
+          }
         />
       ))}
       {flags.infos.map((flag) => (
@@ -384,6 +423,14 @@ function Flags({ page, edits, disabled }: { page: MatchupOut; edits: Edits; disa
           label="Withdraw"
         />
       ))}
+      {everywhere !== null && (
+        <AcknowledgeAllDialog
+          deckId={deckId}
+          flag={everywhere}
+          rows={sharing(everywhere.code)}
+          onClose={() => setEverywhere(null)}
+        />
+      )}
     </section>
   );
 }

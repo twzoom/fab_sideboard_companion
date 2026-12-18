@@ -1,4 +1,4 @@
-import { Alert, Button, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Text, TextInput, Tooltip } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -11,12 +11,20 @@ import { ArchivedRows, CoveredRows, Section, UnreleasedRows } from "./ListSectio
 import classes from "./Matchups.module.css";
 import { DeleteDialog, NewPlanDialog } from "./PlanDialogs";
 import { TargetDialog } from "./TargetDialog";
+import { needsAttention, rowKey, useAttentionFilter } from "./useAttentionFilter";
 import { type PlanRef, planRef, samePlan } from "./usePlanEdits";
+
+/** The first open flag in short form, "+N" when there are more. */
+function problemLine(row: MatchupRowOut): string {
+  const [first, ...more] = row.flags;
+  if (first === undefined) return row.reasons[0] ?? "Needs attention";
+  return more.length === 0 ? first.short : `${first.short} +${more.length}`;
+}
 
 /** What a row says under the name: what is wrong, how far from a full deck, or Ready. */
 export function statusLine(row: MatchupRowOut, target: number): string {
   if (row.without_hero) return "Which hero is this?";
-  if (row.status === "needs_attention") return row.reasons[0] ?? "Needs attention";
+  if (row.status === "needs_attention") return problemLine(row);
   if (row.deck_size < target) return `${target - row.deck_size} short of ${target}`;
   if (row.deck_size > target) return `${row.deck_size - target} over ${target}`;
   return "Ready";
@@ -53,11 +61,25 @@ export function MatchupList({ deckId, tab, open }: Props) {
   const needle = find.trim().toLowerCase();
   const matches = (...texts: string[]) =>
     needle === "" || texts.some((text) => text.toLowerCase().includes(needle));
-  const rows = tab.rows.filter((row) => matches(row.label, row.plan.hero));
-  const notStarted = tab.not_started.filter((hero) => matches(hero.label, hero.hero));
-  const unreleased = tab.unreleased.filter((hero) => matches(hero.label, hero.hero));
-  const covered = tab.covered.filter((hero) => matches(hero.label, hero.hero));
-  const archived = tab.archived.filter((row) => matches(row.label, row.plan.hero));
+  const attention = useAttentionFilter(tab.rows, open === undefined ? "" : rowKey(open));
+  const rows = tab.rows.filter(
+    (row) => attention.shows(row) && matches(row.label, row.plan.hero, ...row.traits),
+  );
+  /** The other sections have nothing that needs attention: the filter hides them. */
+  const others = <T,>(entries: T[], texts: (entry: T) => string[]) =>
+    attention.on ? [] : entries.filter((entry) => matches(...texts(entry)));
+  const heroTexts = (hero: { label: string; hero: string; traits: string[] }) => [
+    hero.label,
+    hero.hero,
+    ...hero.traits,
+  ];
+  const notStarted = others(tab.not_started, heroTexts);
+  const unreleased = others(tab.unreleased, heroTexts);
+  const covered = others(tab.covered, heroTexts);
+  const archived = others(tab.archived, (row) => [row.label, row.plan.hero, ...row.traits]);
+  const noMatches =
+    (needle !== "" || attention.on) &&
+    [rows, notStarted, unreleased, covered, archived].every((found) => found.length === 0);
   const show = (plan: PlanRef) => void navigate({ to: ".", search: plan });
 
   const create = useMutation({
@@ -110,24 +132,30 @@ export function MatchupList({ deckId, tab, open }: Props) {
           onChange={(event) => setFind(event.currentTarget.value)}
         />
       </div>
+      {(attention.count > 0 || attention.on) && (
+        <div className={classes.targetButton}>
+          <Button
+            variant={attention.on ? "filled" : "default"}
+            size="xs"
+            fullWidth
+            aria-pressed={attention.on}
+            onClick={attention.toggle}
+          >
+            Needs attention ({attention.count})
+          </Button>
+        </div>
+      )}
       <div className={classes.targetButton}>
         <Button variant="default" size="xs" fullWidth onClick={() => setNewTarget(true)}>
           New class/tag matchup…
         </Button>
       </div>
-      {missing !== null && (
+      {missing !== null && missing > 0 && (
         <Alert color="blue" m="xs" title="Living Legend heroes without a matchup">
           <Text size="sm" mb="xs">
-            {missing === 0
-              ? "Every Living Legend hero has a matchup."
-              : `${plural(missing, "hero has", "heroes have")} reached Living Legend without a matchup.`}
+            {plural(missing, "hero has", "heroes have")} reached Living Legend without a matchup.
           </Text>
-          <Button
-            size="xs"
-            disabled={missing === 0}
-            loading={legends.isPending}
-            onClick={() => legends.mutate()}
-          >
+          <Button size="xs" loading={legends.isPending} onClick={() => legends.mutate()}>
             Create {plural(missing, "matchup", "matchups")}
           </Button>
         </Alert>
@@ -154,29 +182,44 @@ export function MatchupList({ deckId, tab, open }: Props) {
       )}
       <ul className={classes.rows}>
         {rows.map((row) => (
-          <li key={`${row.plan.hero}|${row.plan.kind}|${row.plan.name}`}>
-            <Link
-              to="/decks/$deckId/matchups"
-              params={{ deckId: String(deckId) }}
-              search={planRef(row.plan)}
-              className={classes.hero}
-              data-open={open !== undefined && samePlan(open, planRef(row.plan))}
-              aria-current={
-                open !== undefined && samePlan(open, planRef(row.plan)) ? "true" : undefined
-              }
+          <li key={rowKey(row.plan)}>
+            {/* On the whole link, so that the keyboard shows it too. */}
+            <Tooltip
+              multiline
+              maw={320}
+              position="right"
+              events={{ hover: true, focus: true, touch: false }}
+              disabled={row.flags.length === 0}
+              label={row.flags.map((flag) => (
+                <div key={`${flag.code}|${flag.message}`}>{flag.message}</div>
+              ))}
             >
-              <Face hero={row.without_hero ? row.label : row.plan.hero} />
-              <span className={classes.heroText}>
-                <span>{row.label}</span>
-                <small data-warn={row.status === "needs_attention" || row.without_hero}>
-                  {statusLine(row, tab.deck_target)}
-                </small>
-              </span>
-              <span className={classes.size}>{row.deck_size}</span>
-            </Link>
+              <Link
+                to="/decks/$deckId/matchups"
+                params={{ deckId: String(deckId) }}
+                search={planRef(row.plan)}
+                className={classes.hero}
+                data-open={open !== undefined && samePlan(open, planRef(row.plan))}
+                aria-current={
+                  open !== undefined && samePlan(open, planRef(row.plan)) ? "true" : undefined
+                }
+              >
+                <Face hero={row.without_hero ? row.label : row.plan.hero} />
+                <span className={classes.heroText}>
+                  <span>{row.label}</span>
+                  <small data-warn={needsAttention(row)}>{statusLine(row, tab.deck_target)}</small>
+                </span>
+                <span className={classes.size}>{row.deck_size}</span>
+              </Link>
+            </Tooltip>
           </li>
         ))}
       </ul>
+      {noMatches && (
+        <Text size="sm" c="dimmed" px="md" py="xs">
+          No matches
+        </Text>
+      )}
       {notStarted.length > 0 && (
         <Section
           title="Not started"

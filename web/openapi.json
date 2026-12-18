@@ -2764,6 +2764,88 @@
         }
       }
     },
+    "/api/decks/{deck_id}/matchups/acknowledge": {
+      "post": {
+        "summary": "Acknowledge Everywhere",
+        "description": "Acknowledge a warning in every matchup that isn't archived.",
+        "operationId": "acknowledge_everywhere",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchupsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{deck_id}/matchups/living-legends": {
       "post": {
         "summary": "Create Living Legend Matchups",
@@ -7075,13 +7157,21 @@
           "reason": {
             "type": "string",
             "title": "Reason"
+          },
+          "traits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Traits"
           }
         },
         "type": "object",
         "required": [
           "plan",
           "label",
-          "reason"
+          "reason",
+          "traits"
         ],
         "title": "ArchivedRowOut",
         "description": "One archived plan (``ArchivedRow``)."
@@ -7613,6 +7703,20 @@
         "title": "ChoiceIn",
         "description": "Choose Apply or Ignore of a cause for one matchup."
       },
+      "CodeIn": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "CodeIn",
+        "description": "A warning by its flag code, whatever its card or counts."
+      },
       "ColorWarningModel": {
         "properties": {
           "enabled": {
@@ -7760,13 +7864,21 @@
           "by": {
             "type": "string",
             "title": "By"
+          },
+          "traits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Traits"
           }
         },
         "type": "object",
         "required": [
           "hero",
           "label",
-          "by"
+          "by",
+          "traits"
         ],
         "title": "CoveredHeroOut",
         "description": "A hero a class or tag matchup covers (``CoveredHero``)."
@@ -8610,6 +8722,14 @@
             "type": "string",
             "title": "Fingerprint"
           },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "short": {
+            "type": "string",
+            "title": "Short"
+          },
           "pair": {
             "anyOf": [
               {
@@ -8627,6 +8747,8 @@
           "kind",
           "message",
           "fingerprint",
+          "code",
+          "short",
           "pair"
         ],
         "title": "FlagViewOut",
@@ -9014,12 +9136,20 @@
           "label": {
             "type": "string",
             "title": "Label"
+          },
+          "traits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Traits"
           }
         },
         "type": "object",
         "required": [
           "hero",
-          "label"
+          "label",
+          "traits"
         ],
         "title": "HeroOut",
         "description": "A hero without a matchup: ``hero`` is the full name, ``label`` what is shown."
@@ -9568,6 +9698,20 @@
           "without_hero": {
             "type": "boolean",
             "title": "Without Hero"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/RowFlagOut"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "traits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Traits"
           }
         },
         "type": "object",
@@ -9583,7 +9727,9 @@
           "preferred",
           "marker",
           "covers",
-          "without_hero"
+          "without_hero",
+          "flags",
+          "traits"
         ],
         "title": "MatchupRowOut",
         "description": "One row of the matchup list (``MatchupRowView``)."
@@ -10786,6 +10932,34 @@
         "title": "ReviewState",
         "description": "What a pending sync waits for."
       },
+      "RowFlagOut": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/FlagLevel"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "short": {
+            "type": "string",
+            "title": "Short"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "code",
+          "short",
+          "message"
+        ],
+        "title": "RowFlagOut",
+        "description": "One open flag of a list row (``RowFlag``)."
+      },
       "RowIn": {
         "properties": {
           "draft": {
@@ -11758,13 +11932,21 @@
               }
             ],
             "title": "Release Date"
+          },
+          "traits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Traits"
           }
         },
         "type": "object",
         "required": [
           "hero",
           "label",
-          "release_date"
+          "release_date",
+          "traits"
         ],
         "title": "UnreleasedOut",
         "description": "A hero not released yet (``UnreleasedHero``)."

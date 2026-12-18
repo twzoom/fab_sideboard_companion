@@ -79,7 +79,7 @@ def test_workflow_toml_keeps_the_values_the_project_relies_on() -> None:
     assert (
         (WORKFLOW / "workflow.toml")
         .read_text(encoding="utf-8")
-        .startswith("# py-flow version: 0.23.1\n")
+        .startswith("# py-flow version: 0.24.1\n")
     )
     # The app of the agent checks never opens the user's database or a copy.
     app = config["visible"]["app"]

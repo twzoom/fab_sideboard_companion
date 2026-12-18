@@ -1,6 +1,9 @@
 name: CI
+# The merge workflow (merge.yml) merges a `merge:auto` pull request when this workflow succeeds: keep its name,
+# or list the new one there.
 
 on:
+  # Once per PR. No `paths-ignore`: a docs-only run must still finish with success, or nothing merges.
   pull_request:
 
 permissions:
@@ -12,9 +15,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Only prose and pictures changed: the jobs below skip, a skipped job counts as success. The `check`
+  # job still runs the hooks and the tests that guard the docs (length limits, named files).
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the PR's merge commit and its base, for the changed files
+
+      - name: Docs only?
+        id: changes
+        shell: python
+        run: |
+          import os
+          import subprocess
+
+          IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
+
+
+          def is_docs(path):
+              name = path.rsplit("/", 1)[-1]
+              picture = path.startswith("docs/") and name.lower().endswith(IMAGES)
+              return name.endswith(".md") or name.startswith("LICENSE") or picture
+
+
+          command = ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"]
+          result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+          files = [x for x in result.stdout.split("\0") if x]
+          docs_only = result.returncode == 0 and bool(files) and all(map(is_docs, files))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"docs_only={str(docs_only).lower()}\n")
+
   # The web app: Biome, types, Vitest, and the API client is up to date (the job
   # below compares web/openapi.json with the API).
   web:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -39,6 +79,7 @@ jobs:
         run: npm run build
 
   check:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -65,10 +106,17 @@ jobs:
         run: uv run prek run --all-files
 
       - name: Type check
+        if: needs.changes.outputs.docs_only != 'true'
         run: uv run pyrefly check
 
       - name: Check unused code
+        if: needs.changes.outputs.docs_only != 'true'
         run: uv run unref
+
+      # The docs' own tests (length limits, named files): the full suite skips on a docs-only change.
+      - name: Docs tests
+        if: needs.changes.outputs.docs_only == 'true'
+        run: uv run pytest tests/test_workflow_files.py -m "slow or not slow" --no-cov
 
   # The full suite, in shards that run side by side. The last one ignores exactly
   # what the others name, so a new test folder runs without a change here.
@@ -79,6 +127,8 @@ jobs:
   # locally (owner decision); the fetch, parsers and legality rules stay
   # covered by hand-made fixtures.
   tests:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -154,6 +204,8 @@ jobs:
   # The one browser test (tests/browser): the built web app on a mini card set, so no
   # card data. Runs next to the other jobs; it opts in with FAB_BROWSER_TEST.
   browser:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -207,6 +259,8 @@ jobs:
   # what the installed app needs, installed with its extras into a throwaway tool folder
   # with no repository around, and started once.
   wheel:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

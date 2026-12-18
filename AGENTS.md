@@ -9,7 +9,7 @@ FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fab
 One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/py-flow:issue-work`, then
 `/py-flow:pr-creation` (new issues: `/py-flow:issue-creation`). Run `pr-flow paths <n>` from the main checkout to find
 the rules, settings, plan and worktree (plans, reviews and mockups are local only). Issues are labeled `merge:auto` or
-`merge:manual` (the owner merges). Use py-flow 0.23.1. The skills, agents, hooks, `pr-flow` and `py-check` come from
+`merge:manual` (the owner merges). Use py-flow 0.24.1. The skills, agents, hooks, `pr-flow` and `py-check` come from
 `twzoom/dev-mods`. File plugin issues and changes there.
 
 ## Rules
@@ -20,6 +20,8 @@ the rules, settings, plan and worktree (plans, reviews and mockups are local onl
   behavior gets tests, bug fixes regression tests. Keep docs, `AGENTS.md` and `CLAUDE.md` under 75 lines
   (except `docs/README.md`, `docs/spec.md`, `docs/card_data.md` and `docs/fabrary.md`).
 - **uv only:** run Python tools through uv. Write a commit message to a file and use `git commit -F <file>`.
+- **Unused code:** the edit hook runs ruff but neither fixes nor reports F401, F821 and F841; `py-check` and prek
+  still fail on them, so run `py-check` before assuming an edit is clean.
 - **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf, fetch (the downloads) ->
   `services` (the services and their view models, plain text) -> the `api` (FastAPI, routes and schemas only, and the
   built app); never the other way round (`test_layering.py`). `web/` (React, Mantine) is the UI and reaches the app

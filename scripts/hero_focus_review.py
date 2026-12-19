@@ -5,9 +5,8 @@
 It reads the art ``scripts/fetch_cards.py`` saved in ``data/cards/hero_art/`` and
 writes one page (it needs no server). It shows the pictures by their path from the
 folder of ``--out``, so it names no local folder above what the two share, and it
-has to stay where it was written. Click a hero's face and the
-marker moves, the round preview shows the portrait the app will draw; "Copy
-table" copies the heroes whose point differs from the default, as the entries of
+has to stay where it was written. Click a hero's face and the marker moves, the
+round preview shows the portrait the app will draw; "Copy table" copies the heroes whose point differs from the default, as the entries of
 ``HERO_FOCUS`` in ``domain/hero_focus.py``. Paste them there (replacing the old
 entries: the page starts from the table's current ones).
 

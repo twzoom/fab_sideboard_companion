@@ -121,6 +121,25 @@ def test_page_points_at_the_art_from_where_it_is_written(
     assert quote(tmp_path.as_posix()) not in page
 
 
+def test_main_reports_art_it_cannot_reach_from_the_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Windows has no relative path between two drives."""
+    version = _install(tmp_path)
+    (tmp_path / "VERSION").write_text(version + "\n", encoding="utf-8")
+    _art(tmp_path / ART_DIR / art_file_name("Kano"))
+    monkeypatch.setattr(review, "CARDS_DIR", tmp_path)
+
+    def other_drive(picture: Path, page_dir: Path) -> str:
+        message = "path is on mount 'C:', start on mount 'D:'"
+        raise ValueError(message)
+
+    monkeypatch.setattr(review, "picture_url", other_drive)
+    assert review.main(["--out", str(tmp_path / "page.html")]) == 1
+    assert "hero_focus_review: path is on mount" in capsys.readouterr().err
+    assert not (tmp_path / "page.html").exists()
+
+
 def test_banner_section_shows_the_shared_values() -> None:
     heroes = [review.HeroEntry("Kano", "kano.webp", hero_focus.DEFAULT_FOCUS)]
     page = review.build_page(heroes)

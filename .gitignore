@@ -256,6 +256,8 @@ node_modules/
 
 # Sample PDFs (scripts/render_sample_pdfs.py)
 /out/
+# The review page of scripts/hero_focus_review.py
+hero_focus.html
 
 # Project-local MSYS2 with Pango (scripts/setup_pango.py)
 /.tools/

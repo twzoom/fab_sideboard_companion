@@ -3,7 +3,9 @@
     uv run python scripts/hero_focus_review.py [--out hero_focus.html]
 
 It reads the art ``scripts/fetch_cards.py`` saved in ``data/cards/hero_art/`` and
-writes one self-contained page (it needs no server). Click a hero's face and the
+writes one page (it needs no server). It shows the pictures by their path from the
+folder of ``--out``, so it names no local folder above what the two share, and it
+has to stay where it was written. Click a hero's face and the
 marker moves, the round preview shows the portrait the app will draw; "Copy
 table" copies the heroes whose point differs from the default, as the entries of
 ``HERO_FOCUS`` in ``domain/hero_focus.py``. Paste them there (replacing the old
@@ -21,9 +23,11 @@ The previews use ``PORTRAIT_ZOOM`` and the ``BANNER_*`` values of
 import argparse
 import html
 import json
+import os
 import sys
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import quote
 
 from fab_sideboard_companion.cards.database import (
     CardDatabase,
@@ -230,8 +234,17 @@ def build_page(heroes: list[HeroEntry]) -> str:
     )
 
 
-def entries(cards_dir: Path, version: str) -> list[HeroEntry]:
-    """Return the heroes of ``version`` that have art in ``cards_dir``."""
+def picture_url(picture: Path, page_dir: Path) -> str:
+    """Return the address of ``picture`` relative to a page in ``page_dir``.
+
+    Raises:
+        ValueError: On Windows, when the two are on different drives.
+    """
+    return quote(Path(os.path.relpath(picture, page_dir)).as_posix())
+
+
+def entries(cards_dir: Path, version: str, page_dir: Path) -> list[HeroEntry]:
+    """Return the heroes of ``version`` that have art, for a page in ``page_dir``."""
     database = CardDatabase.load(version, cards_dir)
     names = sorted(
         card.key.name
@@ -240,7 +253,9 @@ def entries(cards_dir: Path, version: str) -> list[HeroEntry]:
     )
     folder = cards_dir / ART_DIR
     return [
-        HeroEntry(name, (folder / art_file_name(name)).as_uri(), focus_of(name))
+        HeroEntry(
+            name, picture_url(folder / art_file_name(name), page_dir), focus_of(name)
+        )
         for name in names
         if (folder / art_file_name(name)).is_file()
     ]
@@ -252,8 +267,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=Path("hero_focus.html"))
     args = parser.parse_args(argv)
     try:
-        heroes = entries(CARDS_DIR, installed_version(CARDS_DIR))
-    except (CardDataMissingError, CardDataError, OSError) as error:
+        heroes = entries(CARDS_DIR, installed_version(CARDS_DIR), args.out.parent)
+    except (CardDataMissingError, CardDataError, OSError, ValueError) as error:
         sys.stderr.write(f"hero_focus_review: {error}\n")
         return 1
     if not heroes:

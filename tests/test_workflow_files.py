@@ -222,3 +222,24 @@ def test_ci_shards_cover_the_whole_suite() -> None:
     assert rest.split() == [f"--ignore={path}" for path in paths]
     assert len(set(paths)) == len(paths)
     assert all((ROOT / path).is_dir() for path in paths)
+
+
+def test_workflows_are_safe_for_fork_pull_requests() -> None:
+    """A fork's pull request never runs with write access or secrets, or auto-merges.
+
+    The owner also sets "Approval for running fork pull request workflows" to "Require
+    approval for all external contributors" in the repository settings (`docs/README.md`).
+    """
+    workflows = sorted((ROOT / ".github/workflows").glob("*.yml"))
+    assert workflows
+    for path in workflows:
+        text = path.read_text(encoding="utf-8")
+        assert "pull_request_target" not in text, path.name
+    merge = (ROOT / ".github/workflows/merge.yml").read_text(encoding="utf-8")
+    assert "github.event.workflow_run.event == 'pull_request'" in merge
+    same_repository = (
+        "github.event.workflow_run.head_repository.full_name == github.repository"
+    )
+    assert same_repository in merge
+    ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "\npermissions:\n  contents: read\n" in ci

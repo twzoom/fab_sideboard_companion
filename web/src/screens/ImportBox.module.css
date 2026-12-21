@@ -1,35 +1,61 @@
-.drop {
+.pick {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 24px 16px;
   border: 2px dashed var(--app-border);
   border-radius: 14px;
   background: var(--app-surface);
-}
-
-.pick {
-  width: 100%;
-  border: 0;
-  background: none;
   color: inherit;
   cursor: pointer;
   font: inherit;
   text-align: center;
 }
 
+.pick > * {
+  pointer-events: none;
+}
+
+.pick[aria-disabled="true"] {
+  cursor: progress;
+}
+
+.pick[aria-disabled="false"]:hover,
+.pick:focus-visible {
+  border-color: var(--app-border-strong);
+  background: var(--app-hover);
+}
+
+/* The Import new deck shortcut can move focus here with a mouse or keyboard. */
+.pick:focus {
+  outline: 2px solid var(--app-warn);
+  outline-offset: 3px;
+}
+
+.pick[aria-disabled="false"][data-dragging] {
+  border: 2px solid var(--app-warn);
+  background: var(--app-notice);
+}
+
+.choose {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .first {
   max-width: 640px;
-  margin: 8vh auto 0;
+  margin: 5vh auto 0;
 }
 
 .first .pick {
-  padding: 72px 20px;
+  padding: clamp(24px, 6vh, 60px) 20px;
   font-size: 18px;
 }
 
 .more {
   margin-top: 16px;
-}
-
-.more .pick {
-  padding: 30px 20px;
 }
 
 .items {
@@ -38,10 +64,8 @@
   list-style: none;
 }
 
-.file {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
+.filename {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

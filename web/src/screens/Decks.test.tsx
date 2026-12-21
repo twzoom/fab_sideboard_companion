@@ -19,14 +19,21 @@ test("a deck's name opens its matchups", async () => {
 
 test("a first visit is the drop area", async () => {
   openApp("/decks", { ...ANSWERS, "/api/decks": [] });
-  expect(await screen.findByText("Drop your Fabrary registration PDF here")).toBeVisible();
+  expect(
+    await screen.findByRole("button", { name: /Drop a registration PDF.*card list.*or both/ }),
+  ).toBeVisible();
+  expect(screen.getByText("Up to 2 MB each")).toBeVisible();
+  expect(screen.getByText(/PDF includes matchups and notes/)).toBeVisible();
   expect(screen.getByText("Welcome")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
 });
 
-test("with decks the drop area comes below them", async () => {
+test("players can jump to the new deck picker or find the update instructions", async () => {
   openApp("/decks");
-  expect(await screen.findByText("Drop a PDF here to add another deck")).toBeVisible();
+  await userEvent.click(await screen.findByRole("button", { name: "Import new deck" }));
+  expect(screen.getByRole("button", { name: /Choose files/ })).toHaveFocus();
+  expect(screen.getByText("Update from Fabrary")).toBeVisible();
+  expect(screen.getByText("Import creates a new deck")).toBeVisible();
 });
 
 test("deleting a deck asks first", async () => {

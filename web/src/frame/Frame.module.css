@@ -96,7 +96,14 @@
 .header[data-scene] {
   background: var(--mantine-color-body);
   padding-left: 20px;
-  text-shadow: 0 0 8px var(--app-shadow);
+}
+
+/* Soften just the artwork behind the heading and subtitle in either theme. */
+.header[data-scene] > :last-child {
+  --mantine-color-dimmed: var(--mantine-color-text);
+  --backdrop: color-mix(in srgb, var(--app-shadow) 85%, transparent);
+  background: var(--backdrop);
+  box-shadow: 0 0 28px 22px var(--backdrop);
 }
 
 /* A banner in a list: its own rounded border, with its buttons in a strip below. */

@@ -106,7 +106,15 @@ test("reads pasted text before the browser closes clipboard access", async () =>
 });
 
 test("pasting in a field or an unrelated dialog leaves the import alone", async () => {
-  openApp("/decks");
+  const alias = { hero: "Fang", aliases: ["F"], selected: null, in_card_data: true };
+  let rows = [alias];
+  openApp("/decks", {
+    ...ANSWERS,
+    "/api/aliases": (request: Request) => {
+      if (request.method === "DELETE") rows = [];
+      return { rows, options: ["Fang"] };
+    },
+  });
   const getData = vi.fn(() => "Not a deck");
   const clipboardData = { files: [], getData };
   const field = document.createElement("textarea");
@@ -114,6 +122,10 @@ test("pasting in a field or an unrelated dialog leaves the import alone", async 
   fireEvent.paste(field, { clipboardData });
   await userEvent.click(screen.getByRole("button", { name: "Settings" }));
   fireEvent.paste(await screen.findByRole("dialog"), { clipboardData });
+  const remove = await screen.findByRole("button", { name: "Remove F from Fang" });
+  await userEvent.click(remove);
+  await waitFor(() => expect(remove).not.toBeInTheDocument());
+  fireEvent.paste(document.body, { clipboardData });
   expect(getData).not.toHaveBeenCalled();
 });
 

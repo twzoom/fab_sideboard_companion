@@ -77,9 +77,10 @@ export function useDropBox({ active = true, submitting, onChange, onError }: Opt
     if (!data || event.defaultPrevented || !input.current) return;
     const target = event.target instanceof Element ? event.target : document.activeElement;
     if (target?.closest('input, textarea, [contenteditable], [role="textbox"]')) return;
-    // Settings and other dialogs can cover the Decks page. Only the active box owns paste.
-    const dialog = '[role="dialog"], [role="alertdialog"], dialog';
-    if (target?.closest(dialog) !== input.current.closest(dialog)) return;
+    // Removing a focused control can return focus to the body while a modal is still open.
+    const dialog = '[role="dialog"], [role="alertdialog"], dialog[open]';
+    const owner = target?.closest(dialog) ?? document.querySelector('[aria-modal="true"]');
+    if (owner !== input.current.closest(dialog)) return;
     // Clipboard contents are only guaranteed to be readable during the event.
     void add(data.files, data.files.length ? "" : data.getData("text/plain"));
   });

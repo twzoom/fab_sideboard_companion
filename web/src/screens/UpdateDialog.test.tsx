@@ -64,6 +64,10 @@ test("paste in the update dialog adds a card list and waits for Check update", a
   fireEvent.paste(dialog, { clipboardData: { files: [], getData: () => "Name: Deck" } });
   expect(await within(dialog).findByText("Card list: pasted text")).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Check update" })).toBeEnabled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Remove pasted text" }));
+  expect(within(dialog).getByRole("button", { name: "Check update" })).toBeDisabled();
+  fireEvent.paste(document.body, { clipboardData: { files: [], getData: () => "Name: Deck" } });
+  expect(await within(dialog).findByText("Card list: pasted text")).toBeVisible();
 });
 
 test("a wrong hero is refused inside the dialog", async () => {

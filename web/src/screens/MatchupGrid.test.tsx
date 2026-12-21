@@ -422,6 +422,25 @@ test("Show all main deck cards can be undone with Show fewer", async () => {
   expect(screen.getByRole("button", { name: "Show all 4 more main deck cards" })).toBeVisible();
 });
 
+test("a row set back to its default stays until Show fewer", async () => {
+  const many = Array.from({ length: 12 }, (_, at) =>
+    row(`Card ${at}`, at === 10 ? { now: [2, 3, 3] } : {}),
+  );
+  const { answers } = api(grid({ rows: many }));
+  openApp(PATH, answers);
+  // Changed in one matchup, so it shows without "Show all".
+  (await screen.findByRole("button", { name: /^Card 10 against Dorinthea/ })).focus();
+  await userEvent.keyboard("+");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: /^Card 10 against Dorinthea: 3/ })).toBeVisible(),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(screen.getByText("Card 10")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show all 3 more main deck cards" }));
+  await userEvent.click(screen.getByRole("button", { name: "Show fewer main deck cards" }));
+  expect(screen.queryByText("Card 10")).toBeNull();
+});
+
 test("a column header keeps the full name as its tooltip", async () => {
   openApp(PATH, api().answers);
   const header = await screen.findByRole("columnheader", { name: /Dorinthea/ });

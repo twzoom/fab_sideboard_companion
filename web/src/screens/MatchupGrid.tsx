@@ -172,6 +172,9 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   const { counts, setCopies } = useGridEdits(deckId, setError);
   const { mutateAsync: shareAgain } = useShare(deckId);
   const [all, setAll] = useState(false);
+  // Main deck cards that had a change while this grid was open: a row stays after its change is
+  // set back, and leaves on "Show fewer" or when the grid is opened again.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [active, setActive] = useState<Spot>({ row: 0, col: 0 });
   const [open, setOpen] = useState<Open | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -186,7 +189,15 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   }, [back, choice, sharing]);
 
   const data = grid.data;
-  const view = useMemo(() => layout(data, all), [data, all]);
+  const view = useMemo(() => layout(data, all, kept), [data, all, kept]);
+  useEffect(() => {
+    const changed = (data?.rows ?? [])
+      .filter((row) => row.main > 0 && changedAnywhere(row))
+      .map((row) => cardId(row.card));
+    setKept((now) =>
+      changed.every((card) => now.has(card)) ? now : new Set([...now, ...changed]),
+    );
+  }, [data?.rows]);
   const { rows } = view;
   const ids = useMemo(
     () => (data?.columns ?? []).map((c) => planId(planRef(c.plan))),
@@ -366,7 +377,15 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
           </tbody>
         </table>
         {view.hidden > 0 && (
-          <Button size="compact-sm" variant="subtle" m="sm" onClick={() => setAll(!all)}>
+          <Button
+            size="compact-sm"
+            variant="subtle"
+            m="sm"
+            onClick={() => {
+              if (all) setKept(new Set());
+              setAll(!all);
+            }}
+          >
             {all ? "Show fewer main deck cards" : `Show all ${view.hidden} more main deck cards`}
           </Button>
         )}
@@ -424,10 +443,12 @@ interface Layout {
 }
 
 /** The sideboard rows, then the main deck rows that are shown, with the row numbers. */
-function layout(data: GridOut | undefined, all: boolean): Layout {
+function layout(data: GridOut | undefined, all: boolean, kept: ReadonlySet<string>): Layout {
   const side = (data?.rows ?? []).filter((row) => row.main === 0);
   const main = (data?.rows ?? []).filter((row) => row.main > 0);
-  const short = main.filter((row, place) => place < MAIN_ROWS || changedAnywhere(row));
+  const short = main.filter(
+    (row, place) => place < MAIN_ROWS || changedAnywhere(row) || kept.has(cardId(row.card)),
+  );
   const shown = all ? main : short;
   const rows = [...side, ...shown];
   return {

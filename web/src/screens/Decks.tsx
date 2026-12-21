@@ -1,7 +1,7 @@
 import { Badge, Button, Group, Modal, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage, FORMAT_NAMES } from "../api";
 import {
   decksOptions,
@@ -21,6 +21,7 @@ import { ImportBox } from "./ImportBox";
 
 /** The saved decks. */
 export function Decks() {
+  const picker = useRef<HTMLButtonElement>(null);
   const { data: decks, error } = useQuery(decksOptions());
   if (decks === undefined) {
     if (error === null) return null;
@@ -46,14 +47,30 @@ export function Decks() {
       />
       <div className={frame.row}>
         <Text size="sm" c="dimmed" className={frame.rowText}>
-          {first ? "Import your first deck to start." : "Choose a deck, or import a new one below."}
+          {first ? (
+            "Open your deck on Fabrary and export a registration PDF or card list."
+          ) : (
+            <>
+              To update a saved deck, open it and choose <b>Update from Fabrary</b>.
+            </>
+          )}
         </Text>
+        {!first && (
+          <Button
+            size="xs"
+            ml="auto"
+            style={{ flexShrink: 0 }}
+            onClick={() => picker.current?.focus()}
+          >
+            Import new deck
+          </Button>
+        )}
       </div>
       <main className={frame.content} data-scroll>
         {decks.map((deck) => (
           <DeckRow key={deck.deck_id} deck={deck} />
         ))}
-        <ImportBox first={first} />
+        <ImportBox first={first} picker={picker} />
       </main>
     </>
   );

@@ -55,6 +55,7 @@ export function UpdateDialog({ deckId, opened, onClose }: Props) {
   const cancel = useMutation(cancelUpdateMutation());
   const box = useDropBox({
     active: opened && staged === null,
+    submitting: stage.isPending,
     onChange: () => setFailure(null),
     onError: setFailure,
   });
@@ -118,11 +119,7 @@ export function UpdateDialog({ deckId, opened, onClose }: Props) {
           <Text size="sm" c="dimmed" mb="sm">
             Your matchups, notes and tags stay. You review what changes before anything is saved.
           </Text>
-          <DropArea
-            box={box}
-            title="Drop the registration PDF here"
-            hint="or click to choose it. You can also paste the card list."
-          />
+          <DropArea box={box} />
           <BoxItems box={box} />
           {box.problems.map((problem) => (
             <Alert key={problem} color="yellow" mt="sm">

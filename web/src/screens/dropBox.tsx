@@ -1,6 +1,6 @@
 import { Button, Group, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import { checkImportMutation } from "../client/@tanstack/react-query.gen";
 import type { BoxEntryIn, BoxItemOut } from "../client/types.gen";
@@ -14,6 +14,7 @@ function readBase64(file: File): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
     reader.onerror = () => reject(reader.error);
+    reader.onabort = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
 }
@@ -26,6 +27,7 @@ async function fileEntry(file: File): Promise<BoxEntryIn> {
 interface Options {
   /** Paste adds to the box only while it is shown. */
   active?: boolean;
+  submitting: boolean;
   /** Called before the box changes (a question about the old entries no longer holds). */
   onChange?: () => void;
   /** Called with the message when the server can't check the entries. */
@@ -33,16 +35,31 @@ interface Options {
 }
 
 /** The entries of a drop box (a Fabrary pdf and/or card list): add, remove, paste. */
-export function useDropBox({ active = true, onChange, onError }: Options = {}) {
+export function useDropBox({ active = true, submitting, onChange, onError }: Options) {
   const [entries, setEntries] = useState<BoxEntryIn[]>([]);
   const [items, setItems] = useState<BoxItemOut[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
   const check = useMutation(checkImportMutation());
+  const input = useRef<HTMLInputElement>(null);
+  const [checking, setChecking] = useState(false);
+  const busy = checking || submitting;
 
-  async function add(added: BoxEntryIn[]) {
-    if (added.length === 0) return;
-    const next = [...entries, ...added];
+  async function add(files: FileList | null, text = "") {
+    if (busy || files === null || (!files.length && !text.trim())) return;
+    setChecking(true);
     onChange?.();
+    setProblems([]);
+    let added: BoxEntryIn[];
+    try {
+      added = files.length
+        ? await Promise.all([...files].map(fileEntry))
+        : [{ text, size: new TextEncoder().encode(text).length }];
+    } catch {
+      onError?.("Couldn't read the selected files. Try choosing them again.");
+      setChecking(false);
+      return;
+    }
+    const next = [...entries, ...added];
     try {
       const box = await check.mutateAsync({ body: { entries: next } });
       setEntries(box.items.map((item) => next[item.entry] as BoxEntryIn));
@@ -50,83 +67,98 @@ export function useDropBox({ active = true, onChange, onError }: Options = {}) {
       setProblems(box.problems);
     } catch (error) {
       onError?.(errorMessage(error));
+    } finally {
+      setChecking(false);
     }
   }
 
-  // Ctrl+V anywhere on the page adds the clipboard's text or files.
-  const addRef = useRef(add);
-  addRef.current = add;
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    const data = event.clipboardData;
+    if (!data || event.defaultPrevented || !input.current) return;
+    const target = event.target instanceof Element ? event.target : document.activeElement;
+    if (target?.closest('input, textarea, [contenteditable], [role="textbox"]')) return;
+    // Removing a focused control can return focus to the body while a modal is still open.
+    const dialog = '[role="dialog"], [role="alertdialog"], dialog[open]';
+    const owner = target?.closest(dialog) ?? document.querySelector('[aria-modal="true"]');
+    if (owner !== input.current.closest(dialog)) return;
+    // Clipboard contents are only guaranteed to be readable during the event.
+    void add(data.files, data.files.length ? "" : data.getData("text/plain"));
+  });
   useEffect(() => {
     if (!active) return;
-    async function onPaste(event: ClipboardEvent) {
-      const data = event.clipboardData;
-      if (data === null) return;
-      const found: BoxEntryIn[] = await Promise.all([...data.files].map(fileEntry));
-      const text = data.getData("text/plain");
-      if (found.length === 0 && text.trim() !== "") {
-        found.push({ text, size: new TextEncoder().encode(text).length });
-      }
-      if (found.length > 0) await addRef.current(found);
-    }
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [active]);
 
-  async function addFiles(files: FileList | null) {
-    if (files === null) return;
-    await add(await Promise.all([...files].map(fileEntry)));
-  }
-
   function remove(at: number) {
     onChange?.();
+    setProblems([]);
     const keep = (_: unknown, index: number) => index !== at;
     setEntries(entries.filter(keep));
     setItems(items.filter(keep).map((item, index) => ({ ...item, entry: index })));
   }
 
-  return { entries, items, problems, checking: check.isPending, addFiles, remove };
+  return { entries, items, problems, checking, busy, input, add, remove };
 }
 
 type Box = ReturnType<typeof useDropBox>;
 
 interface AreaProps {
   box: Box;
-  title: ReactNode;
-  hint: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** The dashed area: drop files, or click to choose them. */
-export function DropArea({ box, title, hint }: AreaProps) {
-  const picker = useRef<HTMLInputElement>(null);
-  function onDrop(event: DragEvent) {
-    event.preventDefault();
-    void box.addFiles(event.dataTransfer.files);
-  }
+export function DropArea({ box, ref }: AreaProps) {
+  const [dragging, setDragging] = useState(false);
   return (
-    <div className={classes.drop}>
+    <div>
       <button
+        ref={ref}
         type="button"
         className={classes.pick}
-        onClick={() => picker.current?.click()}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={onDrop}
+        aria-disabled={box.busy}
+        data-dragging={(dragging && !box.busy) || undefined}
+        onClick={() => !box.busy && box.input.current?.click()}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(event.dataTransfer.types.includes("Files"));
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          void box.add(event.dataTransfer.files);
+        }}
       >
-        <b>{title}</b>
-        <br />
+        <b>Drop a registration PDF, a card list (.txt), or both</b>
+        <Text span size="sm">
+          <span className={classes.choose}>Choose files</span> or paste a card list
+        </Text>
         <Text span size="sm" c="dimmed">
-          {hint}
+          Up to 2 MB each
         </Text>
       </button>
+      <Text size="sm" mt="sm" ta="center">
+        The registration PDF includes matchups and notes.
+        <br />
+        The card list adds the deck name, format and Fabrary link.
+      </Text>
+      {box.checking && (
+        <Text size="sm" mt="sm" role="status">
+          Checking files…
+        </Text>
+      )}
       <input
-        ref={picker}
+        ref={box.input}
         type="file"
         multiple
         accept=".pdf,.txt"
-        className={classes.file}
+        hidden
         aria-label="Choose Fabrary files"
         data-testid="file-input"
         onChange={(event) => {
-          void box.addFiles(event.target.files);
+          void box.add(event.target.files);
           event.target.value = "";
         }}
       />
@@ -141,13 +173,14 @@ export function BoxItems({ box }: { box: Box }) {
     <ul className={classes.items} aria-label="Ready to import">
       {box.items.map((item) => (
         <li key={`${item.kind}-${item.entry}`}>
-          <Group gap="sm">
-            <Text size="sm">
+          <Group gap="sm" wrap="nowrap">
+            <Text size="sm" className={classes.filename}>
               {item.kind === "pdf" ? "PDF" : "Card list"}: {item.name ?? "pasted text"}
             </Text>
             <Button
               size="compact-xs"
               variant="subtle"
+              disabled={box.busy}
               onClick={() => box.remove(item.entry)}
               aria-label={`Remove ${item.name ?? "pasted text"}`}
             >

@@ -1,7 +1,7 @@
 import { Alert, Button, Select, Text } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { errorMessage, FORMAT_NAMES } from "../api";
 import { decksQueryKey, importDeckMutation } from "../client/@tanstack/react-query.gen";
 import type { Format, FormatNeededOut } from "../client/types.gen";
@@ -20,17 +20,41 @@ function isFormatNeeded(error: unknown): error is FormatNeededOut {
 interface Props {
   /** The first visit: the drop area is the whole page. */
   first: boolean;
+  picker: Ref<HTMLButtonElement>;
 }
 
 /** One place to add a Fabrary pdf and/or card list; Import makes the deck. */
-export function ImportBox({ first }: Props) {
+export function ImportBox({ first, picker }: Props) {
   const [format, setFormat] = useState<Format | null>(null);
   const [options, setOptions] = useState<Format[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  const section = useRef<HTMLElement>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const importDeck = useMutation(importDeckMutation());
-  const box = useDropBox({ onChange: clearQuestion, onError: setFailure });
+  const importDeck = useMutation({
+    ...importDeckMutation(),
+    // Keep Import disabled until the new deck opens so a second click can't create a copy.
+    onSuccess: async (done) => {
+      await queryClient.invalidateQueries({ queryKey: decksQueryKey() });
+      await navigate({
+        to: "/decks/$deckId/matchups",
+        params: { deckId: String(done.deck_id) },
+        state: { imported: done },
+      });
+    },
+  });
+  const box = useDropBox({
+    submitting: importDeck.isPending,
+    onChange: clearQuestion,
+    onError: setFailure,
+  });
+
+  // Paste works from the top of a long list. Bring the result and its next action into view.
+  useEffect(() => {
+    if (box.checking || box.items.length || box.problems.length || failure) {
+      section.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [box.checking, box.items.length, box.problems.length, failure]);
 
   function clearQuestion() {
     setFailure(null);
@@ -41,13 +65,7 @@ export function ImportBox({ first }: Props) {
   async function submit() {
     setFailure(null);
     try {
-      const done = await importDeck.mutateAsync({ body: { entries: box.entries, format } });
-      await queryClient.invalidateQueries({ queryKey: decksQueryKey() });
-      await navigate({
-        to: "/decks/$deckId/matchups",
-        params: { deckId: String(done.deck_id) },
-        state: { imported: done },
-      });
+      await importDeck.mutateAsync({ body: { entries: box.entries, format } });
     } catch (error) {
       if (isFormatNeeded(error)) {
         setOptions(error.error.options);
@@ -60,22 +78,14 @@ export function ImportBox({ first }: Props) {
   }
 
   const needsFormat = options.length > 0;
-  const busy = importDeck.isPending || box.checking;
   return (
-    <section className={first ? classes.first : classes.more}>
-      <DropArea
-        box={box}
-        title={
-          first ? "Drop your Fabrary registration PDF here" : "Drop a PDF here to add another deck"
-        }
-        hint="or click to choose it. You can also paste the card list."
-      />
-      {first && box.items.length === 0 && (
-        <Text size="sm" c="dimmed" mt="sm">
-          On Fabrary, open your deck and choose the registration PDF export. Your matchups and notes
-          come along, ready to print.
+    <section ref={section} className={first ? classes.first : classes.more}>
+      {!first && (
+        <Text size="sm" mb="sm">
+          <b>Import creates a new deck</b>, even if you've imported it before.
         </Text>
       )}
+      <DropArea box={box} ref={picker} />
       <BoxItems box={box} />
       {box.problems.map((problem) => (
         <Alert key={problem} color="yellow" mt="sm">
@@ -98,7 +108,7 @@ export function ImportBox({ first }: Props) {
         />
       )}
       {box.items.length > 0 && (
-        <Button mt="sm" onClick={() => void submit()} loading={busy}>
+        <Button mt="sm" onClick={() => void submit()} loading={box.busy}>
           Import
         </Button>
       )}

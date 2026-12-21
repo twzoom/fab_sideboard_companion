@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { BoxOut, ErrorOut, UpdatedOut, UpdateOut } from "../client/types.gen";
@@ -50,6 +50,25 @@ async function openDialog() {
   await userEvent.upload(await screen.findByTestId("file-input"), pdf());
   await screen.findByText(/PDF: Fang deck list.pdf/);
 }
+
+test("paste in the update dialog adds a card list and waits for Check update", async () => {
+  openApp("/decks/1/deck", {
+    ...ANSWERS,
+    "/api/imports/check": {
+      items: [{ kind: "text", name: null, size: 10, entry: 0 }],
+      problems: [],
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Update from Fabrary" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.paste(dialog, { clipboardData: { files: [], getData: () => "Name: Deck" } });
+  expect(await within(dialog).findByText("Card list: pasted text")).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Check update" })).toBeEnabled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Remove pasted text" }));
+  expect(within(dialog).getByRole("button", { name: "Check update" })).toBeDisabled();
+  fireEvent.paste(document.body, { clipboardData: { files: [], getData: () => "Name: Deck" } });
+  expect(await within(dialog).findByText("Card list: pasted text")).toBeVisible();
+});
 
 test("a wrong hero is refused inside the dialog", async () => {
   const refused: ErrorOut = {

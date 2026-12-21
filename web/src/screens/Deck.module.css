@@ -19,6 +19,11 @@
 .aside {
   flex: none;
   width: 360px;
+  /* Stays in view while the cards scroll, so a save result or error is never off screen. */
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
 }
 
 .zoneTitle {

@@ -9,7 +9,7 @@ FaB Sideboard Companion: a companion tool for Flesh and Blood decks built on Fab
 One GitHub issue, worktree, PR and session per issue (`/clear` in between): `/py-flow:issue-work`, then
 `/py-flow:pr-creation` (new issues: `/py-flow:issue-creation`). Run `pr-flow paths <n>` from the main checkout to find
 the rules, settings, plan and worktree (plans, reviews and mockups are local only). Issues are labeled `merge:auto` or
-`merge:manual` (the owner merges). Use py-flow 0.24.1. The skills, agents, hooks, `pr-flow` and `py-check` come from
+`merge:manual` (the owner merges). Use py-flow 0.30.0. The skills, agents, hooks, `pr-flow` and `py-check` come from
 `twzoom/dev-mods`. File plugin issues and changes there.
 
 ## Rules

@@ -20,6 +20,9 @@ the rules, settings, plan and worktree (plans, reviews and mockups are local onl
   behavior gets tests, bug fixes regression tests. Keep docs, `AGENTS.md` and `CLAUDE.md` under 75 lines
   (except `docs/README.md`, `docs/spec.md`, `docs/card_data.md` and `docs/fabrary.md`).
 - **uv only:** run Python tools through uv. Write a commit message to a file and use `git commit -F <file>`.
+- **Python:** never run bare `python`, `python3` or `pip`, heredocs and pipes included: a hook blocks the whole
+  command. Use `uv run --no-project --python ">=3.14" python -` for scripts, or `uv run python` when the project's
+  packages are needed.
 - **Unused code:** the edit hook runs ruff but neither fixes nor reports F401, F821 and F841; `py-check` and prek
   still fail on them, so run `py-check` before assuming an edit is clean.
 - **Layers:** library (domain, cards, formats, engine, importers) -> store, changes, pdf, fetch (the downloads) ->

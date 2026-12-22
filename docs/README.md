@@ -104,6 +104,15 @@ never commits: review `git diff`, run `just test-full` and `npm --prefix web run
 it, so `just update` starts the script under an installed Python (3.11 or newer) outside uv's folder, never
 from `.venv`: without one, install it first.
 
+## Pull requests from forks
+
+CI runs on `pull_request` with read-only access and no secrets; no workflow uses `pull_request_target`. The Merge
+workflow (`workflow_run`, write access) only merges a pull request whose head repository is this one, so a fork's
+pull request is never auto-merged; the owner merges it by hand. `test_workflow_files.py` fails if either changes.
+Owner setting (Settings > Actions > General): "Approval for running fork pull request workflows from contributors" is
+"Require approval for all external contributors", "Workflow permissions" stay read-only and "Allow GitHub Actions to
+create and approve pull requests" stays off.
+
 ## Matchup sheets (`pdf/`)
 
 `pdf.sheet.build_sheets(results, deck_default=, cards=, stat_tags=(), names=None)` turns `engine.deck_resolution`

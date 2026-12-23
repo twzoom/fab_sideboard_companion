@@ -17,6 +17,7 @@ body,
   --app-good: #6fcf97;
   --app-bad: #f08a8a;
   --app-warn: var(--mantine-color-yellow-5);
+  --app-swap: var(--mantine-color-amber-3);
   --app-shadow: #000;
   --app-popup-shadow: rgb(0 0 0 / 40%);
   --hero-tint-mix: 0%;
@@ -33,6 +34,7 @@ body,
   --app-good: #1f8a4c;
   --app-bad: #c4373d;
   --app-warn: #8a5a00;
+  --app-swap: #7a5200;
   --app-shadow: #fff;
   --app-popup-shadow: rgb(0 0 0 / 15%);
   --hero-tint-mix: 80%;

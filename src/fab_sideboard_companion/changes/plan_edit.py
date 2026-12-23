@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
     from fab_sideboard_companion.engine.config import Configuration
     from fab_sideboard_companion.engine.deck_resolution import (
@@ -387,10 +388,15 @@ def set_copies(target: EditTarget, key: CardKey, count: int) -> MatchupResult:
     )
 
 
-def _swapped(edit: _Edit, worn: CardKey, replacement: CardKey) -> Configuration:
+def _swapped(
+    now: MatchupResult,
+    decklist: DeckList,
+    cards: CardDatabase,
+    worn: CardKey,
+    replacement: CardKey,
+) -> Configuration:
     """Return the plan's configuration with ``replacement`` in place of ``worn``."""
-    config = edit.goal
-    decklist = edit.inputs.decklist
+    config = now.resolved.config
     if worn not in config.loadout.items:
         msg = f"{worn} isn't worn in this matchup"
         raise PlanEditError(msg)
@@ -399,11 +405,11 @@ def _swapped(edit: _Edit, worn: CardKey, replacement: CardKey) -> Configuration:
         raise PlanEditError(msg)
     removed = Line.card(Side.REMOVE, worn, 1)
     swap = Swap(worn, removed, (Line.card(Side.ADD, replacement, 1, worn),))
-    problem = swap.problem(edit.cards)
+    problem = swap.problem(cards)
     if problem is not None:
         msg = f"{problem}: only an item of the same slot can"
         raise PlanEditError(msg)
-    ctx = ActionContext(decklist, edit.cards, edit.now.tags, "The swap", "")
+    ctx = ActionContext(decklist, cards, now.tags, "The swap", "")
     swapped = apply_swap(config, swap, ctx)
     refused = [f.message for f in swapped.flags if f not in config.flags]
     if swapped.loadout == config.loadout and refused:
@@ -428,7 +434,7 @@ def set_equipment(
 
     """
     edit = _edit(target, [worn, replacement])
-    goal = _swapped(edit, worn, replacement)
+    goal = _swapped(edit.now, edit.inputs.decklist, edit.cards, worn, replacement)
     if goal.loadout == edit.goal.loadout:
         return edit.now
     edit = replace(edit, goal=goal)
@@ -448,16 +454,25 @@ def equipment_options(target: EditTarget) -> dict[CardKey, tuple[CardKey, ...]]:
 
     """
     edit = _edit(target, ())
-    decklist = edit.inputs.decklist
+    return options_of(edit.now, edit.inputs.decklist, edit.cards)
+
+
+def options_of(
+    now: MatchupResult, decklist: DeckList, cards: CardDatabase
+) -> dict[CardKey, tuple[CardKey, ...]]:
+    """Return ``equipment_options`` of the resolved plan ``now``, without the store.
+
+    They depend on the worn loadout only, for one deck and card data.
+    """
     candidates = sorted({*decklist.default_loadout, *decklist.side_equipment})
     options: dict[CardKey, tuple[CardKey, ...]] = {}
-    for worn in dict.fromkeys(edit.goal.loadout.items):
+    for worn in dict.fromkeys(now.resolved.config.loadout.items):
         fits: list[CardKey] = []
         for replacement in candidates:
             if replacement == worn:
                 continue
             try:
-                _swapped(edit, worn, replacement)
+                _swapped(now, decklist, cards, worn, replacement)
             except PlanEditError:
                 continue
             fits.append(replacement)
@@ -469,6 +484,7 @@ __all__ = [
     "EditTarget",
     "PlanEditError",
     "equipment_options",
+    "options_of",
     "set_copies",
     "set_equipment",
 ]

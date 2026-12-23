@@ -1293,6 +1293,10 @@ export type GridOut = {
      */
     rows: Array<GridRowOut>;
     /**
+     * Equipment
+     */
+    equipment: Array<GridSlotOut>;
+    /**
      * Swaps
      */
     swaps: Array<SharedSwapOut>;
@@ -1345,6 +1349,27 @@ export type GridRowOut = {
      * Shared
      */
     shared: Array<number>;
+};
+
+/**
+ * GridSlotOut
+ *
+ * One place of the loadout (``GridSlot``); the lists run by column.
+ */
+export type GridSlotOut = {
+    /**
+     * Group
+     */
+    group: string;
+    default: CardOut | null;
+    /**
+     * Worn
+     */
+    worn: Array<CardOut | null>;
+    /**
+     * Options
+     */
+    options: Array<Array<CardOut>>;
 };
 
 /**

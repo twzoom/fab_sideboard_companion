@@ -1,5 +1,6 @@
 import { SegmentedControl } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
+import { forgetGridPlace } from "./gridPlace";
 
 /**
  * One matchup at a time, all of them against the cards, or the shared rules and suggestions;
@@ -18,13 +19,14 @@ export function ViewToggle({ deckId, value }: { deckId: number; value: "one" | "
         { value: "all", label: "All matchups" },
         { value: "rules", label: "Shared rules" },
       ]}
-      onChange={(next) =>
+      onChange={(next) => {
+        if (next === "all") forgetGridPlace(deckId);
         void (next === "all"
           ? navigate({ to: "/decks/$deckId/matchups/all", params })
           : next === "rules"
             ? navigate({ to: "/decks/$deckId/matchups/rules", params })
-            : navigate({ to: "/decks/$deckId/matchups", params, search: {} }))
-      }
+            : navigate({ to: "/decks/$deckId/matchups", params, search: {} }));
+      }}
     />
   );
 }

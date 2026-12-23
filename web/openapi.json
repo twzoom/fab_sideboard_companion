@@ -8926,6 +8926,13 @@
             "type": "array",
             "title": "Rows"
           },
+          "equipment": {
+            "items": {
+              "$ref": "#/components/schemas/GridSlotOut"
+            },
+            "type": "array",
+            "title": "Equipment"
+          },
           "swaps": {
             "items": {
               "$ref": "#/components/schemas/SharedSwapOut"
@@ -8960,6 +8967,7 @@
         "required": [
           "columns",
           "rows",
+          "equipment",
           "swaps",
           "groups",
           "message",
@@ -9021,6 +9029,57 @@
         ],
         "title": "GridRowOut",
         "description": "One deck card of the grid (``GridRow``); ``now`` and ``shared`` run by column."
+      },
+      "GridSlotOut": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worn": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CardOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Worn"
+          },
+          "options": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/CardOut"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "default",
+          "worn",
+          "options"
+        ],
+        "title": "GridSlotOut",
+        "description": "One place of the loadout (``GridSlot``); the lists run by column."
       },
       "GroupHeroesIn": {
         "properties": {

@@ -371,6 +371,15 @@ class GridRowOut(_Out):
     shared: list[int]
 
 
+class GridSlotOut(_Out):
+    """One place of the loadout (``GridSlot``); the lists run by column."""
+
+    group: str
+    default: CardOut | None
+    worn: list[CardOut | None]
+    options: list[list[CardOut]]
+
+
 class SharedSwapOut(_Out):
     """A shared swap (``SharedSwapView``): where it is on, by plan."""
 
@@ -394,12 +403,13 @@ class GridOut(_Out):
 
     columns: list[GridColumnOut]
     rows: list[GridRowOut]
+    equipment: list[GridSlotOut]
     swaps: list[SharedSwapOut]
     groups: list[GridGroupOut]
     message: str | None
     deck_target: int
 
-    @field_validator("columns", "rows", "swaps", "groups", mode="before")
+    @field_validator("columns", "rows", "equipment", "swaps", "groups", mode="before")
     @classmethod
     def _as_list(cls, value: object) -> object:
         return list(value) if isinstance(value, tuple) else value

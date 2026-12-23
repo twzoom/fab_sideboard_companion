@@ -45,6 +45,7 @@ function grid(extra: Partial<GridOut> = {}): GridOut {
       row("Red card", { now: [3, 3, 2] }),
       row("Blue card"),
     ],
+    equipment: [],
     swaps: [],
     groups: [
       { name: "warrior", kind: "class or talent", plans: [plan("Dorinthea"), plan("Fang")] },

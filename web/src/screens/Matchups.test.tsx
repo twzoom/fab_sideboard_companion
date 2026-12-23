@@ -544,6 +544,7 @@ test("a changed card offers to use the swap in more matchups", async () => {
     "/api/decks/1/matchups/grid": {
       columns: [{ plan: plan("Dorinthea"), label: "Dorinthea", deck_size: 60 }],
       rows: [],
+      equipment: [],
       swaps: [],
       groups: [],
       message: null,

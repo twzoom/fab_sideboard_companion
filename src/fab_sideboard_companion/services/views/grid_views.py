@@ -45,6 +45,20 @@ class GridRow:
 
 
 @dataclass(frozen=True)
+class GridSlot:
+    """One place of the loadout; ``worn`` and ``options`` run parallel to the columns.
+
+    ``default`` is the item of the default loadout, ``worn`` what the plan wears
+    there (``None``: nothing) and ``options`` what it can wear instead.
+    """
+
+    group: str
+    default: CardKey | None
+    worn: tuple[CardKey | None, ...]
+    options: tuple[tuple[CardKey, ...], ...]
+
+
+@dataclass(frozen=True)
 class SharedSwapView:
     """A shared swap: ``change`` copies of ``card`` from the default, in ``plans``.
 
@@ -70,10 +84,11 @@ class GridGroup:
 
 @dataclass(frozen=True)
 class GridView:
-    """The grid: columns, rows, the shared swaps and the groups; or a message."""
+    """The grid: columns, rows, equipment, shared swaps and groups; or a message."""
 
     columns: tuple[GridColumn, ...] = ()
     rows: tuple[GridRow, ...] = ()
+    equipment: tuple[GridSlot, ...] = ()
     swaps: tuple[SharedSwapView, ...] = ()
     groups: tuple[GridGroup, ...] = ()
     message: str | None = None

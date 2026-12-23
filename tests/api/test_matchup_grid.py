@@ -51,6 +51,30 @@ def test_cells_show_the_played_count_and_its_limits(
     assert sink["shared"] == [-1, -1]
 
 
+def test_equipment_names_the_worn_item_and_what_fits(
+    client: TestClient, deck: int
+) -> None:
+    (hands,) = _grid(client, deck)["equipment"]
+    talishar = {"name": "Talishar, the Lost Prince", "pitch": 0}
+    assert (hands["group"], hands["default"]) == ("Hands", talishar)
+    assert hands["worn"] == [talishar, talishar]
+    (first, second) = hands["options"]
+    assert first == second
+    changed = client.put(
+        f"/api/decks/{deck}/matchup/equipment",
+        json={
+            "plan": BRAVO,
+            "worn": talishar["name"],
+            "replacement": first[0]["name"],
+        },
+    )
+    assert changed.status_code == 200
+    grid = _grid(client, deck)
+    column = [c["plan"]["hero"] for c in grid["columns"]].index(BRAVO_NAME)
+    assert grid["equipment"][0]["worn"][column] == first[0]
+    assert talishar in grid["equipment"][0]["options"][column]
+
+
 def test_a_shared_swap_is_in_the_cells_of_its_plans(
     client: TestClient, deck: int
 ) -> None:

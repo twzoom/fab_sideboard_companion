@@ -1,9 +1,10 @@
 """Services: the all-matchups grid and sharing a swap with chosen matchups."""
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.changes import shared_swap
+from fab_sideboard_companion.changes import plan_edit, shared_swap
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.rules import Side, shared_swap_line
 from fab_sideboard_companion.domain.targets import parse_target
@@ -13,14 +14,20 @@ from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.services import core
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.pdf_export import _hero_namer
-from fab_sideboard_companion.services.views import grid_views, matchup_views
+from fab_sideboard_companion.services.views import (
+    deck_views,
+    grid_views,
+    matchup_views,
+)
 from fab_sideboard_companion.store import repo, resolution
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Collection, Iterable, Sequence
 
+    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card, CardKey
     from fab_sideboard_companion.domain.hero_names import HeroNamer
+    from fab_sideboard_companion.domain.loadout import Loadout
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.engine.deck_resolution import (
@@ -85,6 +92,70 @@ def _groups(
     )
 
 
+def _worn(loadout: Loadout, cards: CardDatabase) -> dict[str, list[CardKey]]:
+    """Return the worn items by group, in the order and places the editor shows."""
+    found: dict[str, list[CardKey]] = {}
+    for line in deck_views.loadout_lines(loadout, cards):
+        items = found.setdefault(line.group, [])
+        if line.key is not None:
+            items.append(line.key)
+    return found
+
+
+def _in_place(
+    default: Sequence[CardKey], worn: Iterable[CardKey], size: int
+) -> list[CardKey | None]:
+    """Line up ``worn`` with the ``default`` items of one group, in ``size`` places.
+
+    An unchanged item keeps its place; the others fill the free places in key
+    order. Of two equal default items the last one stays, so the first place
+    shows the change.
+    """
+    left = Counter(worn)
+    places: list[CardKey | None] = [None] * size
+    for place in reversed(range(len(default))):
+        if left[default[place]]:
+            places[place] = default[place]
+            left[default[place]] -= 1
+    rest = iter(sorted(left.elements()))
+    return [next(rest, None) if key is None else key for key in places]
+
+
+def _slots(
+    shown: Sequence[MatchupResult], inputs: DeckInputs, cards: CardDatabase
+) -> tuple[grid_views.GridSlot, ...]:
+    """Return the places some plan or the default wears an item in."""
+    if not shown:
+        return ()
+    default = _worn(shown[0].start.loadout, cards)
+    loadouts = [result.resolved.config.loadout for result in shown]
+    plans = [_worn(loadout, cards) for loadout in loadouts]
+    # Most plans wear the same, and the options depend on the loadout only.
+    known: dict[Loadout, dict[CardKey, tuple[CardKey, ...]]] = {}
+    for result, loadout in zip(shown, loadouts, strict=True):
+        if loadout not in known:
+            known[loadout] = plan_edit.options_of(result, inputs.decklist, cards)
+    slots: list[grid_views.GridSlot] = []
+    for group in dict.fromkeys(name for worn in (default, *plans) for name in worn):
+        start = default.get(group, [])
+        size = max(len(worn.get(group, [])) for worn in (default, *plans))
+        columns = [_in_place(start, worn.get(group, []), size) for worn in plans]
+        for place in range(size):
+            items = tuple(column[place] for column in columns)
+            slots.append(
+                grid_views.GridSlot(
+                    group,
+                    start[place] if place < len(start) else None,
+                    items,
+                    tuple(
+                        () if key is None else known[loadout].get(key, ())
+                        for key, loadout in zip(items, loadouts, strict=True)
+                    ),
+                )
+            )
+    return tuple(slots)
+
+
 def matchup_grid(deck_id: int) -> grid_views.GridView | None:
     """Return the grid of the deck's hero plans against its deck cards.
 
@@ -145,6 +216,7 @@ def matchup_grid(deck_id: int) -> grid_views.GridView | None:
             for r in shown
         ),
         rows=rows,
+        equipment=_slots(shown, inputs, cards),
         swaps=swaps.views,
         groups=_groups(shown, inputs, heroes),
         deck_target=rules_for(deck.format).min_match_deck,

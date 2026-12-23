@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
-import type { GridOut, GridRowOut, PlanOut } from "../client/types.gen";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { CardOut, GridOut, GridRowOut, GridSlotOut, PlanOut } from "../client/types.gen";
+import { forgetScrollPositions } from "../frame/scrollMemory";
 import { ANSWERS, openApp } from "../testing/app";
 
 // Every render of a grid row reads the color of its card's pitch: count those reads.
@@ -18,6 +19,8 @@ vi.mock("../frame/PitchBar", async (original) => {
     }),
   };
 });
+
+beforeEach(forgetScrollPositions);
 
 const plan = (hero: string): PlanOut => ({ hero, kind: "plain", name: "" });
 
@@ -56,6 +59,32 @@ function grid(extra: Partial<GridOut> = {}): GridOut {
   };
 }
 
+const item = (name: string): CardOut => ({ name, pitch: 0 });
+
+function slot(group: string, start: string, options: string[], worn: string[] = []): GridSlotOut {
+  const now = HEROES.map((_, col) => worn[col] || start);
+  return {
+    group,
+    default: item(start),
+    worn: now.map(item),
+    options: now.map((name) => [start, ...options].filter((o) => o !== name).map(item)),
+  };
+}
+
+const LONG = "Blood Splattered Vest of the Endless Winter Night";
+
+/** Two equal weapons, a changed head and a chest with a long-named spare. */
+function geared(): GridOut {
+  return grid({
+    equipment: [
+      slot("Hands", "Knife", ["Axe"]),
+      slot("Hands", "Knife", ["Axe"]),
+      slot("Head", "Mask", ["Hood", "Crown"], ["", "Hood", ""]),
+      slot("Chest", "Tunic", [LONG]),
+    ],
+  });
+}
+
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** The grid API: the grid it answers with and every call sent to the edit routes. */
@@ -91,6 +120,26 @@ function api(start: GridOut = grid(), extra: Record<string, unknown> = {}) {
       const col = state.grid.columns.findIndex((c) => c.plan.hero === who.hero);
       const found = state.grid.rows.find((r) => r.card.name === card);
       if (found !== undefined) found.now[col] = count;
+      return {};
+    }),
+    "/api/decks/1/matchup/equipment": record("equipment", (body) => {
+      const {
+        plan: who,
+        worn,
+        replacement,
+      } = body as {
+        plan: PlanOut;
+        worn: string;
+        replacement: string;
+      };
+      const col = state.grid.columns.findIndex((c) => c.plan.hero === who.hero);
+      const slot = state.grid.equipment.find((s) => s.worn[col]?.name === worn);
+      if (slot !== undefined) {
+        slot.worn[col] = item(replacement);
+        slot.options[col] = (slot.options[col] ?? [])
+          .filter((option) => option.name !== replacement)
+          .concat(item(worn));
+      }
       return {};
     }),
     ...extra,
@@ -446,4 +495,183 @@ test("a column header keeps the full name as its tooltip", async () => {
   openApp(PATH, api().answers);
   const header = await screen.findByRole("columnheader", { name: /Dorinthea/ });
   expect(within(header).getByTitle("Dorinthea")).toBeVisible();
+});
+
+test("a column's portrait and name open its matchup, a variant's too", async () => {
+  const variant: PlanOut = { hero: "Fang", kind: "custom", name: "Fatigue" };
+  const start = grid();
+  start.columns[1] = { plan: variant, label: "Fang (Fatigue)", deck_size: 60 };
+  const { history } = openApp(PATH, api(start).answers);
+  await userEvent.click(await screen.findByRole("link", { name: "Fang (Fatigue)" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/1/matchups"));
+  expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual(variant);
+});
+
+test("going back shows the same rows at the same scroll position", async () => {
+  const many = Array.from({ length: 12 }, (_, at) => row(`Card ${at}`));
+  const { history } = openApp(PATH, api(grid({ rows: many })).answers);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Show all 4 more main deck cards" }),
+  );
+  const scroller = () =>
+    screen.getByRole("table", { name: "All matchups" }).parentElement as HTMLElement;
+  scroller().scrollTop = 120;
+  scroller().scrollLeft = 340;
+  fireEvent.scroll(scroller());
+  await userEvent.click(screen.getByRole("link", { name: "Ira" }));
+  await waitFor(() => expect(screen.queryByRole("table", { name: "All matchups" })).toBeNull());
+  history.back();
+  await screen.findByRole("table", { name: "All matchups" });
+  expect([scroller().scrollTop, scroller().scrollLeft]).toEqual([120, 340]);
+  expect(screen.getByText("Card 11")).toBeVisible();
+});
+
+test("the equipment names only what differs from the default", async () => {
+  openApp(PATH, api(geared()).answers);
+  const hood = await screen.findByRole("button", { name: "Head against Fang: Hood" });
+  expect(hood).toHaveTextContent("Hood");
+  expect(hood).toHaveAttribute("title", "Hood");
+  expect(screen.getByRole("button", { name: "Head against Ira: Mask" })).toHaveTextContent(/^$/);
+  // Both hands are rows, and the section stands above the main deck.
+  expect(screen.getByRole("button", { name: "Hands 1 against Ira: Knife" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Hands 2 against Ira: Knife" })).toBeVisible();
+  const titles = screen.getAllByText(/^(Sideboard|Equipment|Main deck)$/);
+  expect(titles.map((title) => title.textContent)).toEqual(["Sideboard", "Equipment", "Main deck"]);
+});
+
+test("a deck without equipment has no equipment section", async () => {
+  openApp(PATH, api().answers);
+  await screen.findByRole("table", { name: "All matchups" });
+  expect(screen.queryByText("Equipment")).toBeNull();
+});
+
+test("the picker offers the slot's items and saves a choice at once", async () => {
+  const { answers, seen } = api(geared());
+  openApp(PATH, answers);
+  await userEvent.click(await screen.findByRole("button", { name: "Chest against Ira: Tunic" }));
+  const menu = screen.getByRole("menu", { name: "Chest against Ira" });
+  const offered = within(menu).getAllByRole("menuitemradio");
+  expect(offered.map((option) => option.textContent)).toEqual(["✓TunicDefault", LONG]);
+  await userEvent.click(within(menu).getByRole("menuitemradio", { name: LONG }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  const changed = screen.getByRole("button", { name: `Chest against Ira: ${LONG}` });
+  expect(changed).toHaveAttribute("title", LONG);
+  expect(changed).toHaveFocus();
+  await waitFor(() => expect(seen).toHaveLength(1));
+  expect(seen[0]).toEqual({
+    path: "equipment",
+    body: { plan: plan("Ira"), worn: "Tunic", replacement: LONG },
+  });
+});
+
+test("choosing the default undoes a swap, choosing the worn item changes nothing", async () => {
+  const { answers, seen } = api(geared());
+  openApp(PATH, answers);
+  await userEvent.click(await screen.findByRole("button", { name: "Head against Fang: Hood" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Hood" }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(seen).toEqual([]);
+  await userEvent.click(screen.getByRole("button", { name: "Head against Fang: Hood" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: /Mask/ }));
+  const back = await screen.findByRole("button", { name: "Head against Fang: Mask" });
+  expect(back).toHaveTextContent(/^$/);
+  await waitFor(() => expect(seen).toHaveLength(1));
+  expect(seen[0]?.body).toMatchObject({ worn: "Hood", replacement: "Mask" });
+});
+
+test("a refused item shows why and leaves the cell as it was", async () => {
+  const { answers, record } = api(geared());
+  openApp(PATH, {
+    ...answers,
+    "/api/decks/1/matchup/equipment": record("equipment", () =>
+      json({ error: { code: "refused", message: "No free copy of Crown." } }, 422),
+    ),
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Head against Fang: Hood" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Crown" }));
+  expect(await screen.findByText("No free copy of Crown.")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Head against Fang: Hood" })).toBeVisible();
+});
+
+test("a cell can't be changed again before its choice is saved", async () => {
+  const { answers } = api(geared());
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const save = answers["/api/decks/1/matchup/equipment"] as (r: Request) => Promise<unknown>;
+  openApp(PATH, {
+    ...answers,
+    "/api/decks/1/matchup/equipment": async (request: Request) => {
+      await gate;
+      return save(request);
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Head against Ira: Mask" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Crown" }));
+  const waiting = screen.getByRole("button", { name: "Head against Ira: Crown" });
+  expect(waiting).toHaveAttribute("aria-busy", "true");
+  await userEvent.click(waiting);
+  expect(screen.queryByRole("menu")).toBeNull();
+  release();
+  await waitFor(() => expect(waiting).toHaveAttribute("aria-busy", "false"));
+  await userEvent.click(waiting);
+  expect(screen.getByRole("menu")).toBeVisible();
+});
+
+test("the keyboard reaches the equipment and works its picker", async () => {
+  const { answers, seen } = api(geared());
+  openApp(PATH, answers);
+  (await screen.findByRole("button", { name: /^Side card against Dorinthea/ })).focus();
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+  expect(screen.getByRole("button", { name: "Head against Dorinthea: Mask" })).toHaveFocus();
+  await userEvent.keyboard("{End}");
+  expect(screen.getByRole("button", { name: "Head against Ira: Mask" })).toHaveFocus();
+  await userEvent.keyboard("{Home}{ArrowRight}");
+  const hood = screen.getByRole("button", { name: "Head against Fang: Hood" });
+  expect(hood).toHaveFocus();
+  await userEvent.keyboard("+-");
+  expect(screen.queryByRole("menu")).toBeNull();
+  await userEvent.keyboard("{Enter}");
+  const option = (name: RegExp) => screen.getByRole("menuitemradio", { name });
+  expect(option(/Hood/)).toHaveFocus();
+  await userEvent.keyboard("{Home}");
+  expect(option(/Mask/)).toHaveFocus();
+  await userEvent.keyboard("{ArrowUp}");
+  expect(option(/Mask/)).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(hood).toHaveFocus();
+  await userEvent.keyboard("{Enter}{Home}{ArrowDown}{Enter}");
+  expect(screen.getByRole("button", { name: "Head against Fang: Crown" })).toHaveFocus();
+  await waitFor(() => expect(seen).toHaveLength(1));
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+  expect(cell("Red card", "Fang")).toHaveFocus();
+});
+
+test("the picker closes when the focus leaves it, and its own cell toggles it", async () => {
+  openApp(PATH, api(geared()).answers);
+  const hood = await screen.findByRole("button", { name: "Head against Fang: Hood" });
+  await userEvent.click(hood);
+  await userEvent.click(hood);
+  expect(screen.queryByRole("menu")).toBeNull();
+  await userEvent.click(hood);
+  await userEvent.click(screen.getByText("Main deck"));
+  expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("an equipment choice renders no card row", async () => {
+  const { answers, state } = api(geared());
+  openApp(PATH, answers);
+  await userEvent.click(await screen.findByRole("button", { name: "Head against Ira: Mask" }));
+  const before = reads.count;
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Crown" }));
+  await waitFor(() => expect(state.fetched).toBe(2));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Head against Ira: Crown" })).toHaveAttribute(
+      "aria-busy",
+      "false",
+    ),
+  );
+  expect(reads.count).toBe(before);
 });

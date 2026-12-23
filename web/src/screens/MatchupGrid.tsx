@@ -1,5 +1,6 @@
 import { ActionIcon, Alert, Button, Text } from "@mantine/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   memo,
@@ -12,9 +13,18 @@ import {
 } from "react";
 import { errorMessage } from "../api";
 import { matchupGridOptions } from "../client/@tanstack/react-query.gen";
-import type { GridColumnOut, GridOut, GridRowOut, SharedSwapOut } from "../client/types.gen";
+import type {
+  CardOut,
+  GridColumnOut,
+  GridOut,
+  GridRowOut,
+  GridSlotOut,
+  SharedSwapOut,
+} from "../client/types.gen";
 import { Face } from "../frame/Banner";
 import { PITCH_COLORS } from "../frame/PitchBar";
+import { useScrollMemory } from "../frame/scrollMemory";
+import { EquipmentRow } from "./GridEquipment";
 import classes from "./MatchupGrid.module.css";
 import { ShareDialog } from "./ShareDialog";
 import { type Answer, SharedChoice } from "./SharedChoice";
@@ -24,6 +34,12 @@ import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
 const MAIN_ROWS = 8;
+
+/**
+ * The rows of a deck's grid that was left for one of its matchups. Coming back shows them again,
+ * else the remembered scroll position would point at other rows.
+ */
+const left = new Map<number, { all: boolean; kept: ReadonlySet<string> }>();
 
 const MORE = new Set(["+", "="]);
 const LESS = new Set(["-", "−"]);
@@ -53,8 +69,8 @@ interface Spot {
 interface Open extends Spot {
   /** What was answered for a shared swap while this stepper stays open. */
   answer: Answer | null;
-  /** The card the stepper was opened on, so it closes when its row is another card. */
-  card: string;
+  /** The key of the row it was opened on, so it closes when that row is another one. */
+  key: string;
 }
 
 interface Choice extends Spot {
@@ -157,11 +173,43 @@ const GridRow = memo(function GridRow(props: RowProps) {
   );
 });
 
+interface HeadProps {
+  deckId: number;
+  column: GridColumnOut;
+  target: number;
+  /** Only the active cell's column is in the tab order, like the cells. */
+  active: boolean;
+  onLeave: () => void;
+}
+
+/** A column's head: the portrait and the name open the matchup. */
+const Head = memo(function Head({ deckId, column, target, active, onLeave }: HeadProps) {
+  return (
+    <th scope="col" className={classes.head}>
+      <Link
+        to="/decks/$deckId/matchups"
+        params={{ deckId: String(deckId) }}
+        search={planRef(column.plan)}
+        className={classes.headLink}
+        tabIndex={active ? 0 : -1}
+        onClick={onLeave}
+      >
+        <Face hero={column.plan.hero} />
+        <span className={classes.headName} title={column.label}>
+          {column.label}
+        </span>
+      </Link>
+      <span data-short={column.deck_size === target ? undefined : "true"}>{column.deck_size}</span>
+    </th>
+  );
+});
+
 /**
- * The cards against the matchups. Every cell is the change from the default; a cell opens a
- * stepper, and arrows, Home/End, `+` and `−` work from the keyboard (one cell is in the tab
- * order, the others are reached by arrows). A swap that other matchups share is marked, and
- * changing it asks whether it is meant here only or everywhere.
+ * The cards and the equipment against the matchups. A card cell is the change from the default
+ * and opens a stepper; an equipment cell names what is worn instead of the default and opens a
+ * picker. Arrows, Home/End, `+` and `−` work from the keyboard (one cell is in the tab order, the
+ * others are reached by arrows). A swap that other matchups share is marked, and changing it asks
+ * whether it is meant here only or everywhere.
  */
 export function MatchupGrid({ deckId }: { deckId: number }) {
   const [error, setError] = useState<unknown>(undefined);
@@ -169,12 +217,18 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
     ...matchupGridOptions({ path: { deck_id: deckId } }),
     placeholderData: keepPreviousData,
   });
-  const { counts, setCopies } = useGridEdits(deckId, setError);
+  const { counts, items, setCopies, setEquipment } = useGridEdits(deckId, setError);
   const { mutateAsync: shareAgain } = useShare(deckId);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(() => left.get(deckId)?.all ?? false);
   // Main deck cards that had a change while this grid was open: a row stays after its change is
-  // set back, and leaves on "Show fewer" or when the grid is opened again.
-  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  // set back, and leaves on "Show fewer" or when the grid is opened again, other than by coming
+  // back from a matchup opened here.
+  const [kept, setKept] = useState<ReadonlySet<string>>(
+    () => left.get(deckId)?.kept ?? new Set<string>(),
+  );
+  useEffect(() => {
+    left.delete(deckId);
+  }, [deckId]);
   const [active, setActive] = useState<Spot>({ row: 0, col: 0 });
   const [open, setOpen] = useState<Open | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -189,6 +243,10 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   }, [back, choice, sharing]);
 
   const data = grid.data;
+  const scroll = useScrollMemory<HTMLDivElement>(
+    `${deckId}|all-matchups`,
+    data !== undefined && data.columns.length > 0,
+  );
   const view = useMemo(() => layout(data, all, kept), [data, all, kept]);
   useEffect(() => {
     const changed = (data?.rows ?? [])
@@ -198,7 +256,7 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
       changed.every((card) => now.has(card)) ? now : new Set([...now, ...changed]),
     );
   }, [data?.rows]);
-  const { rows } = view;
+  const { rows, keys } = view;
   const ids = useMemo(
     () => (data?.columns ?? []).map((c) => planId(planRef(c.plan))),
     [data?.columns],
@@ -233,7 +291,7 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
     if (next === now) return;
     const same = open?.row === spot.row && open.col === spot.col;
     const answer = same ? open.answer : null;
-    setOpen({ ...spot, card: cardId(found.card), answer });
+    setOpen({ ...spot, key: cardId(found.card), answer });
     setActive(spot);
     const isShared = (found.shared[spot.col] ?? -1) >= 0;
     // At the default only "here only" exists, so a stored "everywhere" is not reused for it.
@@ -242,28 +300,46 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   }
 
   function openAt(spot: Spot) {
-    const found = rows[spot.row];
+    const key = keys[spot.row];
     setActive(spot);
+    // What a slot offers is known again once its last choice is saved.
+    const saving = items[key ?? ""]?.[ids[spot.col] ?? ""] !== undefined;
     setOpen((now) =>
-      found === undefined || (now?.row === spot.row && now.col === spot.col)
+      key === undefined || saving || (now?.row === spot.row && now.col === spot.col)
         ? null
-        : { ...spot, card: cardId(found.card), answer: null },
+        : { ...spot, key, answer: null },
     );
   }
 
+  function choose(spot: Spot, item: CardOut) {
+    const worn = view.slots.get(spot.row)?.slot.worn[spot.col] ?? null;
+    const column = data?.columns[spot.col];
+    const key = keys[spot.row];
+    focusCell(spot);
+    setOpen(null);
+    if (worn === null || column === undefined || key === undefined) return;
+    if (item.name !== worn.name) setEquipment(planRef(column.plan), key, worn, item);
+  }
+
   // The rows change under an open stepper (a card back at its default leaves the list, "Show
-  // all" adds rows): a stepper is closed when its row is no longer the card it was opened on.
-  const openRow = open === null ? undefined : rows[open.row];
+  // all" adds rows): a stepper is closed when its row is no longer the one it was opened on.
+  const openKey = open === null ? undefined : keys[open.row];
   useEffect(() => {
-    if (open !== null && (openRow === undefined || cardId(openRow.card) !== open.card))
-      setOpen(null);
-  }, [open, openRow]);
+    if (open !== null && openKey !== open.key) setOpen(null);
+  }, [open, openKey]);
   const latest = useRef(step);
   latest.current = step;
   const latestOpen = useRef(openAt);
   latestOpen.current = openAt;
   const onOpen = useCallback((spot: Spot) => latestOpen.current(spot), []);
   const onStep = useCallback((spot: Spot, delta: number) => latest.current(spot, delta), []);
+  const latestChoose = useRef(choose);
+  latestChoose.current = choose;
+  const onChoose = useCallback((spot: Spot, item: CardOut) => latestChoose.current(spot, item), []);
+  const onClose = useCallback(() => setOpen(null), []);
+  const onLeave = useCallback(() => {
+    left.set(deckId, { all, kept });
+  }, [deckId, all, kept]);
 
   function onKeyDown(event: KeyboardEvent<HTMLTableElement>) {
     const target = event.target as HTMLElement;
@@ -283,7 +359,7 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
     if (move !== undefined && target.matches("button[data-cell]")) {
       event.preventDefault();
       const to = {
-        row: Math.min(rows.length - 1, Math.max(0, move.row)),
+        row: Math.min(keys.length - 1, Math.max(0, move.row)),
         col: Math.min(columns - 1, Math.max(0, move.col)),
       };
       setOpen(null);
@@ -332,29 +408,48 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
           {errorMessage(error)}
         </Alert>
       )}
-      <div className={classes.scroll}>
+      <div className={classes.scroll} {...scroll}>
         <table className={classes.grid} aria-label="All matchups" onKeyDown={onKeyDown}>
           <thead>
             <tr>
               <th scope="col" className={classes.corner} />
               {data.columns.map((column, col) => (
-                <th key={ids[col]} scope="col" className={classes.head}>
-                  <Face hero={column.plan.hero} />
-                  <span className={classes.headName} title={column.label}>
-                    {column.label}
-                  </span>
-                  <span data-short={column.deck_size === data.deck_target ? undefined : "true"}>
-                    {column.deck_size}
-                  </span>
-                </th>
+                <Head
+                  key={ids[col]}
+                  deckId={deckId}
+                  column={column}
+                  target={data.deck_target}
+                  active={active.col === col}
+                  onLeave={onLeave}
+                />
               ))}
             </tr>
           </thead>
           <tbody>
             {view.groups.map((group) => (
               <Section key={group.title} title={group.title} span={data.columns.length + 1}>
-                {group.rows.map((row) => {
-                  const index = view.index.get(row) ?? 0;
+                {group.rows.map((index) => {
+                  const place = view.slots.get(index);
+                  const row = rows[index];
+                  if (place !== undefined) {
+                    return (
+                      <EquipmentRow
+                        key={place.key}
+                        slot={place.slot}
+                        label={place.label}
+                        index={index}
+                        columns={data.columns}
+                        ids={ids}
+                        pending={items[place.key]}
+                        active={active.row === index ? active.col : -1}
+                        open={open?.row === index ? open.col : -1}
+                        onOpen={onOpen}
+                        onChoose={onChoose}
+                        onClose={onClose}
+                      />
+                    );
+                  }
+                  if (row === undefined) return null;
                   return (
                     <GridRow
                       key={cardId(row.card)}
@@ -396,7 +491,7 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
           heroes={askedSwap?.heroes ?? []}
           change={choice.next - asked.start}
           onAnswer={(answer) => {
-            setOpen({ row: choice.row, col: choice.col, card: cardId(asked.card), answer });
+            setOpen({ row: choice.row, col: choice.col, key: cardId(asked.card), answer });
             setChoice(null);
             setBack(choice);
             apply(choice, choice.next, answer);
@@ -435,14 +530,43 @@ function Section({ title, span, children }: { title: string; span: number; child
   );
 }
 
+/** A slot of the loadout as a row; the hands are numbered when there are two. */
+interface SlotRow {
+  key: string;
+  label: string;
+  slot: GridSlotOut;
+}
+
 interface Layout {
-  groups: { title: string; rows: GridRowOut[] }[];
-  index: Map<GridRowOut, number>;
-  rows: GridRowOut[];
+  /** The sections with the numbers of their rows. */
+  groups: { title: string; rows: number[] }[];
+  /** The card of each row; an equipment row has none. */
+  rows: (GridRowOut | undefined)[];
+  /** The equipment rows by row number. */
+  slots: Map<number, SlotRow>;
+  /** What each row is about, by row number. */
+  keys: string[];
   hidden: number;
 }
 
-/** The sideboard rows, then the main deck rows that are shown, with the row numbers. */
+function slotRows(equipment: GridSlotOut[]): SlotRow[] {
+  const seen = new Map<string, number>();
+  return equipment.map((slot) => {
+    const nth = (seen.get(slot.group) ?? 0) + 1;
+    seen.set(slot.group, nth);
+    const several = equipment.filter((other) => other.group === slot.group).length > 1;
+    return {
+      key: `slot|${slot.group}|${nth}`,
+      label: several ? `${slot.group} ${nth}` : slot.group,
+      slot,
+    };
+  });
+}
+
+/**
+ * The sideboard rows, the equipment (above the main deck, so "Show all" never pushes it down)
+ * and the main deck rows that are shown, numbered through.
+ */
 function layout(data: GridOut | undefined, all: boolean, kept: ReadonlySet<string>): Layout {
   const side = (data?.rows ?? []).filter((row) => row.main === 0);
   const main = (data?.rows ?? []).filter((row) => row.main > 0);
@@ -450,14 +574,23 @@ function layout(data: GridOut | undefined, all: boolean, kept: ReadonlySet<strin
     (row, place) => place < MAIN_ROWS || changedAnywhere(row) || kept.has(cardId(row.card)),
   );
   const shown = all ? main : short;
-  const rows = [...side, ...shown];
+  const equipment = slotRows(data?.equipment ?? []);
+  const numbers = (from: number, count: number) =>
+    Array.from({ length: count }, (_, n) => from + n);
+  const worn = numbers(side.length, equipment.length);
   return {
     groups: [
-      ...(side.length > 0 ? [{ title: "Sideboard", rows: side }] : []),
-      { title: "Main deck", rows: shown },
+      ...(side.length > 0 ? [{ title: "Sideboard", rows: numbers(0, side.length) }] : []),
+      ...(worn.length > 0 ? [{ title: "Equipment", rows: worn }] : []),
+      { title: "Main deck", rows: numbers(side.length + worn.length, shown.length) },
     ],
-    index: new Map(rows.map((row, place) => [row, place])),
-    rows,
+    rows: [...side, ...equipment.map(() => undefined), ...shown],
+    slots: new Map(equipment.map((found, n) => [side.length + n, found])),
+    keys: [
+      ...side.map((row) => cardId(row.card)),
+      ...equipment.map((found) => found.key),
+      ...shown.map((row) => cardId(row.card)),
+    ],
     hidden: main.length - short.length,
   };
 }

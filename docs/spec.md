@@ -557,7 +557,8 @@ rule listing their heroes, a *shared swap*: one card line, a condition of listed
 
 The Matchups tab has a second view, "All matchups" (a switch beside "One matchup"): the deck's cards down the side, one
 column per hero plan (variants are columns of their own; archived, class, talent, tag and heroless plans are none).
-A cell shows the plan's change from the default; names and heroes stay in view while scrolling.
+A cell shows the plan's change from the default; names and heroes stay in view while scrolling. A column's portrait and
+name open its matchup; going back returns to the same place in the grid.
 
 * A cell opens a stepper (− / count / +) that makes a direct edit of that plan. The keyboard: arrows, Home and End move,
   `+` and `−` change the count, Escape closes the stepper.
@@ -567,6 +568,10 @@ A cell shows the plan's change from the default; names and heroes stay in view w
 * A cell whose plan reads a shared swap is marked and names its heroes. Changing it asks "Here only" (a direct
   edit) or "Everywhere" (the swap is shared again with the new count in the plans it is on in, archived ones too);
   at the default count only "Here only" is offered. The answer holds while the stepper stays open.
+* The Equipment section, between the sideboard and the main deck, has one row per slot of the loadout (each hand item its
+  own). A cell is empty when the plan wears the default, else it names the item.
+* An equipment cell opens a picker with the items the matchup editor offers for that slot (Enter opens it, Escape closes
+  it). A choice is a direct edit of that plan, and choosing the default undoes it. Equipment swaps are not shared.
 
 **How tag lines pick cards**
 

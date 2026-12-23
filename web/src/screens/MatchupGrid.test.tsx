@@ -750,3 +750,20 @@ test("a slot a matchup leaves empty says so and opens no picker", async () => {
   await userEvent.click(empty);
   expect(screen.queryByRole("menu")).toBeNull();
 });
+
+test("another deck's grid starts with its own rows", async () => {
+  const many = Array.from({ length: 12 }, (_, at) => row(`Card ${at}`));
+  const { answers } = api(grid({ rows: many }));
+  const { history } = openApp(PATH, {
+    ...answers,
+    "/api/decks/2/matchups/grid": grid({
+      rows: many.map((r) => ({ ...r, start: 2, now: [2, 2, 2] })),
+    }),
+  });
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Show all 4 more main deck cards" }),
+  );
+  history.push("/decks/2/matchups/all");
+  await screen.findByRole("button", { name: /^Card 0 against Ira: 2/ });
+  expect(screen.queryByText("Card 11")).toBeNull();
+});

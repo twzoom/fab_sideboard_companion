@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Text } from "@mantine/core";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
@@ -206,10 +206,7 @@ const Head = memo(function Head({ deckId, column, target, active }: HeadProps) {
  */
 export function MatchupGrid({ deckId }: { deckId: number }) {
   const [error, setError] = useState<unknown>(undefined);
-  const grid = useQuery({
-    ...matchupGridOptions({ path: { deck_id: deckId } }),
-    placeholderData: keepPreviousData,
-  });
+  const grid = useQuery(matchupGridOptions({ path: { deck_id: deckId } }));
   const { counts, items, setCopies, setEquipment } = useGridEdits(deckId, setError);
   const { mutateAsync: shareAgain } = useShare(deckId);
   const [all, setAll] = useState(() => savedRows(deckId).all);

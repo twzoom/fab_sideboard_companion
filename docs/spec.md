@@ -569,7 +569,8 @@ name open its matchup; going back returns to the same place in the grid.
   edit) or "Everywhere" (the swap is shared again with the new count in the plans it is on in, archived ones too);
   at the default count only "Here only" is offered. The answer holds while the stepper stays open.
 * The Equipment section, between the sideboard and the main deck, has one row per slot of the loadout (each hand item its
-  own). A cell is empty when the plan wears the default, else it names the item.
+  own; a slot neither the default nor any plan fills has none). A cell is empty when the plan wears the default, else it
+  names the item. An empty slot can't be filled here.
 * An equipment cell opens a picker with the items the matchup editor offers for that slot (Enter opens it, Escape closes
   it). A choice is a direct edit of that plan, and choosing the default undoes it. Equipment swaps are not shared.
 

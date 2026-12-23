@@ -8,6 +8,11 @@ export function forgetScrollPositions(): void {
   positions.clear();
 }
 
+/** Forget the position of one place. */
+export function forgetScroll(key: string): void {
+  positions.delete(key);
+}
+
 /** The saved vertical position of a place; 0 for one never scrolled. */
 export function savedScroll(key: string): number {
   return positions.get(key)?.top ?? 0;

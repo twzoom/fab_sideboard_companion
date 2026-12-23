@@ -18,7 +18,8 @@ export function MatchupsAll() {
       <div className={classes.viewToggle}>
         <ViewToggle deckId={id} value="all" />
       </div>
-      <MatchupGrid deckId={id} />
+      {/* Another deck is another grid: its rows and unsaved edits are its own. */}
+      <MatchupGrid key={id} deckId={id} />
     </div>
   );
 }

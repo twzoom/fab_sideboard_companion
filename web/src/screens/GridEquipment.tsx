@@ -25,7 +25,10 @@ interface Props {
   onClose: () => void;
 }
 
-/** One slot of the loadout: a cell is empty at the default, else it names the worn item. */
+/**
+ * One slot of the loadout: a cell is empty at the default, else it names the worn item. A cell
+ * whose matchup wears nothing there has no picker: an empty slot can't be filled here.
+ */
 export const EquipmentRow = memo(function EquipmentRow(props: Props) {
   const { slot, label, index, columns, ids, pending, active, open } = props;
   const start = slot.default?.name;
@@ -58,15 +61,15 @@ export const EquipmentRow = memo(function EquipmentRow(props: Props) {
               data-cell
               tabIndex={active === col ? 0 : -1}
               aria-label={`${label} against ${column.label}: ${name}`}
-              aria-haspopup="menu"
+              aria-haspopup={worn === null ? undefined : "menu"}
               aria-expanded={open === col}
               aria-busy={waiting !== undefined}
-              title={changed ? name : undefined}
+              title={worn === null ? "Nothing worn here" : changed ? name : undefined}
               onClick={() => props.onOpen(spot)}
             >
               {changed && <span className={classes.itemName}>{name}</span>}
             </button>
-            {open === col && (
+            {open === col && worn !== null && (
               <Picker
                 title={`${slot.group} against ${column.label}`}
                 worn={worn}
@@ -87,7 +90,7 @@ export const EquipmentRow = memo(function EquipmentRow(props: Props) {
 
 interface PickerProps {
   title: string;
-  worn: CardOut | null;
+  worn: CardOut;
   start: CardOut | null;
   options: CardOut[];
   end: boolean;
@@ -101,8 +104,7 @@ function Picker({ title, worn, start, options, end, onChoose, onClose }: PickerP
   useEffect(() => {
     menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
   }, []);
-  const items = worn === null ? options : [worn, ...options];
-  const sorted = items.toSorted(
+  const sorted = [worn, ...options].toSorted(
     (a, b) =>
       Number(b.name === start?.name) - Number(a.name === start?.name) ||
       a.name.localeCompare(b.name),
@@ -144,13 +146,13 @@ function Picker({ title, worn, start, options, end, onChoose, onClose }: PickerP
           key={item.name}
           type="button"
           role="menuitemradio"
-          aria-checked={item.name === worn?.name}
+          aria-checked={item.name === worn.name}
           tabIndex={-1}
           className={classes.option}
           onClick={() => onChoose(item)}
         >
           <span className={classes.check} aria-hidden>
-            {item.name === worn?.name ? "✓" : ""}
+            {item.name === worn.name ? "✓" : ""}
           </span>
           {item.name}
           {item.name === start?.name && <span className={classes.isDefault}>Default</span>}

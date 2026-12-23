@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { CardOut, GridOut, GridRowOut, GridSlotOut, PlanOut } from "../client/types.gen";
-import { forgetScrollPositions } from "../frame/scrollMemory";
 import { ANSWERS, openApp } from "../testing/app";
+import { forgetGridPlace } from "./gridPlace";
 
 // Every render of a grid row reads the color of its card's pitch: count those reads.
 const reads = vi.hoisted(() => ({ count: 0 }));
@@ -20,7 +20,7 @@ vi.mock("../frame/PitchBar", async (original) => {
   };
 });
 
-beforeEach(forgetScrollPositions);
+beforeEach(() => forgetGridPlace(1));
 
 const plan = (hero: string): PlanOut => ({ hero, kind: "plain", name: "" });
 
@@ -524,6 +524,20 @@ test("going back shows the same rows at the same scroll position", async () => {
   await screen.findByRole("table", { name: "All matchups" });
   expect([scroller().scrollTop, scroller().scrollLeft]).toEqual([120, 340]);
   expect(screen.getByText("Card 11")).toBeVisible();
+  // Again, this time without a click on the column's head.
+  history.forward();
+  await waitFor(() => expect(screen.queryByRole("table", { name: "All matchups" })).toBeNull());
+  history.back();
+  await screen.findByRole("table", { name: "All matchups" });
+  expect([scroller().scrollTop, scroller().scrollLeft]).toEqual([120, 340]);
+  expect(screen.getByText("Card 11")).toBeVisible();
+  // The view switch opens the grid afresh.
+  await userEvent.click(screen.getByText("One matchup"));
+  await waitFor(() => expect(screen.queryByRole("table", { name: "All matchups" })).toBeNull());
+  await userEvent.click(screen.getByText("All matchups"));
+  await screen.findByRole("table", { name: "All matchups" });
+  expect([scroller().scrollTop, scroller().scrollLeft]).toEqual([0, 0]);
+  expect(screen.queryByText("Card 11")).toBeNull();
 });
 
 test("the equipment names only what differs from the default", async () => {
@@ -674,4 +688,65 @@ test("an equipment choice renders no card row", async () => {
     ),
   );
   expect(reads.count).toBe(before);
+});
+
+/** The equipment saves of `api`, each held until `release` is called with its number. */
+function held(answers: Record<string, unknown>, refused: number[] = []) {
+  const save = answers["/api/decks/1/matchup/equipment"] as (r: Request) => Promise<unknown>;
+  const releases: (() => void)[] = [];
+  const gates = [0, 1].map((n) => new Promise<void>((resolve) => (releases[n] = resolve)));
+  let calls = 0;
+  return {
+    release: (number: number) => releases[number]?.(),
+    answers: {
+      ...answers,
+      "/api/decks/1/matchup/equipment": async (request: Request) => {
+        const number = calls++;
+        await gates[number];
+        return refused.includes(number)
+          ? json({ error: { code: "refused", message: "No free copy." } }, 422)
+          : save(request);
+      },
+    },
+  };
+}
+
+test.each([
+  ["saved", []],
+  ["refused", [1]],
+])("a saved item stays while the next edit waits, also when that is %s", async (_, refused) => {
+  const { answers, seen, state } = api(geared());
+  const gated = held(answers, refused);
+  openApp(PATH, gated.answers);
+  await userEvent.click(await screen.findByRole("button", { name: /^Head against Dorinthea/ }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Hood" }));
+  await userEvent.click(screen.getByRole("button", { name: "Head against Ira: Mask" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Crown" }));
+  gated.release(0);
+  await waitFor(() => expect(seen).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // The grid still has the old item, so the cell keeps the saved one and offers nothing yet.
+  expect(state.fetched).toBe(1);
+  const first = screen.getByRole("button", { name: "Head against Dorinthea: Hood" });
+  await userEvent.click(first);
+  expect(screen.queryByRole("menu")).toBeNull();
+  gated.release(1);
+  await waitFor(() => expect(first).toHaveAttribute("aria-busy", "false"));
+  expect(first).toHaveAccessibleName("Head against Dorinthea: Hood");
+  const last = refused.length > 0 ? "Mask" : "Crown";
+  expect(screen.getByRole("button", { name: `Head against Ira: ${last}` })).toBeVisible();
+  expect(state.fetched).toBe(2);
+});
+
+test("a slot a matchup leaves empty says so and opens no picker", async () => {
+  const start = geared();
+  const second = start.equipment[1];
+  if (second === undefined) throw new Error("no second hand");
+  second.worn[1] = null;
+  second.options[1] = [];
+  openApp(PATH, api(start).answers);
+  const empty = await screen.findByRole("button", { name: "Hands 2 against Fang: Empty" });
+  expect(empty).toHaveAttribute("title", "Nothing worn here");
+  await userEvent.click(empty);
+  expect(screen.queryByRole("menu")).toBeNull();
 });

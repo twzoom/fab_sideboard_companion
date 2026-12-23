@@ -25,6 +25,7 @@ import { Face } from "../frame/Banner";
 import { PITCH_COLORS } from "../frame/PitchBar";
 import { useScrollMemory } from "../frame/scrollMemory";
 import { EquipmentRow } from "./GridEquipment";
+import { gridScrollKey, savedRows, saveRows } from "./gridPlace";
 import classes from "./MatchupGrid.module.css";
 import { ShareDialog } from "./ShareDialog";
 import { type Answer, SharedChoice } from "./SharedChoice";
@@ -34,12 +35,6 @@ import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
 const MAIN_ROWS = 8;
-
-/**
- * The rows of a deck's grid that was left for one of its matchups. Coming back shows them again,
- * else the remembered scroll position would point at other rows.
- */
-const left = new Map<number, { all: boolean; kept: ReadonlySet<string> }>();
 
 const MORE = new Set(["+", "="]);
 const LESS = new Set(["-", "−"]);
@@ -179,11 +174,10 @@ interface HeadProps {
   target: number;
   /** Only the active cell's column is in the tab order, like the cells. */
   active: boolean;
-  onLeave: () => void;
 }
 
 /** A column's head: the portrait and the name open the matchup. */
-const Head = memo(function Head({ deckId, column, target, active, onLeave }: HeadProps) {
+const Head = memo(function Head({ deckId, column, target, active }: HeadProps) {
   return (
     <th scope="col" className={classes.head}>
       <Link
@@ -192,7 +186,6 @@ const Head = memo(function Head({ deckId, column, target, active, onLeave }: Hea
         search={planRef(column.plan)}
         className={classes.headLink}
         tabIndex={active ? 0 : -1}
-        onClick={onLeave}
       >
         <Face hero={column.plan.hero} />
         <span className={classes.headName} title={column.label}>
@@ -219,16 +212,11 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   });
   const { counts, items, setCopies, setEquipment } = useGridEdits(deckId, setError);
   const { mutateAsync: shareAgain } = useShare(deckId);
-  const [all, setAll] = useState(() => left.get(deckId)?.all ?? false);
+  const [all, setAll] = useState(() => savedRows(deckId).all);
   // Main deck cards that had a change while this grid was open: a row stays after its change is
-  // set back, and leaves on "Show fewer" or when the grid is opened again, other than by coming
-  // back from a matchup opened here.
-  const [kept, setKept] = useState<ReadonlySet<string>>(
-    () => left.get(deckId)?.kept ?? new Set<string>(),
-  );
-  useEffect(() => {
-    left.delete(deckId);
-  }, [deckId]);
+  // set back, and leaves on "Show fewer" or when the view switch opens the grid again.
+  const [kept, setKept] = useState(() => savedRows(deckId).kept);
+  useEffect(() => saveRows(deckId, { all, kept }), [deckId, all, kept]);
   const [active, setActive] = useState<Spot>({ row: 0, col: 0 });
   const [open, setOpen] = useState<Open | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -244,7 +232,7 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
 
   const data = grid.data;
   const scroll = useScrollMemory<HTMLDivElement>(
-    `${deckId}|all-matchups`,
+    gridScrollKey(deckId),
     data !== undefined && data.columns.length > 0,
   );
   const view = useMemo(() => layout(data, all, kept), [data, all, kept]);
@@ -302,10 +290,14 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   function openAt(spot: Spot) {
     const key = keys[spot.row];
     setActive(spot);
-    // What a slot offers is known again once its last choice is saved.
-    const saving = items[key ?? ""]?.[ids[spot.col] ?? ""] !== undefined;
+    const slot = view.slots.get(spot.row)?.slot;
+    // What a slot offers is known again once the grid has its last choice; nothing can take the
+    // place of nothing.
+    const closed =
+      items[key ?? ""]?.[ids[spot.col] ?? ""] !== undefined ||
+      (slot !== undefined && slot.worn[spot.col] == null);
     setOpen((now) =>
-      key === undefined || saving || (now?.row === spot.row && now.col === spot.col)
+      key === undefined || closed || (now?.row === spot.row && now.col === spot.col)
         ? null
         : { ...spot, key, answer: null },
     );
@@ -337,9 +329,6 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
   latestChoose.current = choose;
   const onChoose = useCallback((spot: Spot, item: CardOut) => latestChoose.current(spot, item), []);
   const onClose = useCallback(() => setOpen(null), []);
-  const onLeave = useCallback(() => {
-    left.set(deckId, { all, kept });
-  }, [deckId, all, kept]);
 
   function onKeyDown(event: KeyboardEvent<HTMLTableElement>) {
     const target = event.target as HTMLElement;
@@ -420,7 +409,6 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
                   column={column}
                   target={data.deck_target}
                   active={active.col === col}
-                  onLeave={onLeave}
                 />
               ))}
             </tr>

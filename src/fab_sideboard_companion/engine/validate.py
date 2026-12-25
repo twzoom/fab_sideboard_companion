@@ -49,6 +49,7 @@ from fab_sideboard_companion.formats.validate import (
     TOO_MANY_RESTRICTED,
     copy_limit_flag,
     legality_flags,
+    legality_reason,
     restricted_flags,
     unreleased_flag,
 )
@@ -203,27 +204,13 @@ def pitch_shift_flag(
     )
 
 
-def hero_legality_reason(card: Card, fmt: Format) -> str | None:
-    """Return why the hero ``card`` can't be played in ``fmt``, or None.
-
-    ``"not legal in CC"`` (with ``" (Living Legend)"`` for a Living Legend) or
-    ``"banned in SAGE"``; benched Silver Age heroes count as banned.
-    """
-    if not card.legality.get(fmt, False):
-        why = " (Living Legend)" if card.living_legend else ""
-        return f"not legal in {fmt.value}{why}"
-    if card.banned.get(fmt, False):
-        return f"banned in {fmt.value}"
-    return None
-
-
 def hero_legality_flag(card: Card, fmt: Format) -> Flag | None:
     """Return an error if the opponent hero ``card`` is not legal or is banned.
 
-    The message ends in ``hero_legality_reason``'s text; the subject is the
+    The message ends in ``legality_reason``'s text; the subject is the
     card key.
     """
-    reason = hero_legality_reason(card, fmt)
+    reason = legality_reason(card, fmt)
     if reason is None:
         return None
     return Flag.create(

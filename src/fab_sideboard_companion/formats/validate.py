@@ -1,7 +1,7 @@
 """Deck-level validation: hero, decklist size, copy limits, legality, card pool.
 
 ``validate_deck`` checks a whole decklist. The helpers
-(``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``restricted_flags``,
+(``legality_reason``, ``legality_flags``, ``copy_limit``, ``copy_limit_flag``, ``restricted_flags``,
 ``unreleased_flag``) are public so that matchup validation reuses the same
 checks and flag codes.
 
@@ -83,6 +83,20 @@ def _names(slugs: frozenset[str], sep: str) -> str:
     return sep.join(display_name(slug) for slug in sorted(slugs))
 
 
+def legality_reason(card: Card, fmt: Format) -> str | None:
+    """Return why ``card`` can't be played in ``fmt``, or None.
+
+    ``"not legal in CC"`` (with ``" (Living Legend)"`` for a Living Legend) or
+    ``"banned in SAGE"``; benched Silver Age heroes count as banned.
+    """
+    if not card.legality.get(fmt, False):
+        why = " (Living Legend)" if card.living_legend else ""
+        return f"not legal in {fmt.value}{why}"
+    if card.banned.get(fmt, False):
+        return f"banned in {fmt.value}"
+    return None
+
+
 def legality_flags(card: Card, fmt: Format) -> list[Flag]:
     """Return an error if ``card`` is not legal or is banned in ``fmt``.
 
@@ -90,31 +104,22 @@ def legality_flags(card: Card, fmt: Format) -> list[Flag]:
     A hero gets ``HERO_NOT_LEGAL``/``HERO_BANNED``, other cards
     ``CARD_NOT_LEGAL``/``CARD_BANNED``. The subject is the card key.
     """
-    hero = card.is_hero
-    condition = {"card": card.key, "format": fmt}
-    what = "Hero" if hero else "Card"
-    if not card.legality.get(fmt, False):
-        why = " (Living Legend)" if card.living_legend else ""
-        return [
-            Flag.create(
-                FlagLevel.ERROR,
-                HERO_NOT_LEGAL if hero else CARD_NOT_LEGAL,
-                f"{what} {card.key} is not legal in {fmt.value}{why}",
-                str(card.key),
-                condition=condition,
-            )
-        ]
-    if card.banned.get(fmt, False):
-        return [
-            Flag.create(
-                FlagLevel.ERROR,
-                HERO_BANNED if hero else CARD_BANNED,
-                f"{what} {card.key} is banned in {fmt.value}",
-                str(card.key),
-                condition=condition,
-            )
-        ]
-    return []
+    reason = legality_reason(card, fmt)
+    if reason is None:
+        return []
+    if card.legality.get(fmt, False):
+        code = HERO_BANNED if card.is_hero else CARD_BANNED
+    else:
+        code = HERO_NOT_LEGAL if card.is_hero else CARD_NOT_LEGAL
+    return [
+        Flag.create(
+            FlagLevel.ERROR,
+            code,
+            f"{'Hero' if card.is_hero else 'Card'} {card.key} is {reason}",
+            str(card.key),
+            condition={"card": card.key, "format": fmt},
+        )
+    ]
 
 
 def copy_limit(card: Card, rules: FormatRules) -> int | None:

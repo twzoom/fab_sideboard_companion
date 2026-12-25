@@ -114,6 +114,10 @@ test("search finds heroes by class and talent in every section", async () => {
     expect(list.getByText(hero)).toBeVisible();
   }
   expect(list.queryByText("Kano")).toBeNull();
+  // A label search leaves out the sections without a match.
+  await find("victor");
+  expect(list.getByText("Covered by Wall")).toBeVisible();
+  expect(list.queryByRole("button", { name: /Archived|Unreleased|Not started/ })).toBeNull();
 });
 
 test("a search without a match says No matches", async () => {

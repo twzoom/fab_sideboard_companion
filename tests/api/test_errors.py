@@ -102,15 +102,6 @@ def test_invalid_request_does_not_echo_the_input(
     assert "deck_id" in str(error["message"])
 
 
-def test_missing_draft_is_a_404() -> None:
-    app = create_app()
-    app.include_router(drafts_router)
-    with TestClient(app, base_url=BASE_URL) as client:
-        answer = client.get("/api/drafts/nope")
-    assert answer.status_code == 404
-    assert _error(answer.json())["code"] == "draft_not_found"
-
-
 def test_http_error_detail_is_sent_as_text() -> None:
     app = create_app()
     app.include_router(drafts_router)

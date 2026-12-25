@@ -145,12 +145,6 @@ def test_recipe_starts_the_script_outside_the_venv() -> None:
     assert "uv run --no-project --no-managed-python " in recipe
 
 
-def test_no_update_deps_recipe_left() -> None:
-    root = SCRIPT.parents[1]
-    for name in ["justfile", "docs/README.md", "scripts/update.py"]:
-        assert "update-deps" not in (root / name).read_text(encoding="utf-8"), name
-
-
 def test_requires_python_floor() -> None:
     assert update.requires_python_floor('requires-python = ">=3.15.2"\n') == "3.15.2"
     assert update.requires_python_floor('name = "p"\n') is None

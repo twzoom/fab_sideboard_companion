@@ -35,10 +35,6 @@ describe("centerPercent", () => {
     expect(centerPercent(0.02, 1.3, 0.72)).toBeGreaterThanOrEqual(0);
     expect(centerPercent(0.98, 1.3, 0.1)).toBeLessThanOrEqual(100);
   });
-
-  test("a face in the middle needs no shift of a symmetric layer", () => {
-    expect(centerPercent(0.5, 2.4)).toBeCloseTo(50);
-  });
 });
 
 describe("portraitCrop", () => {

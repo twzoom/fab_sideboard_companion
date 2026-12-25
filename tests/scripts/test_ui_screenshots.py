@@ -815,11 +815,16 @@ def test_import_fixture_needs_a_fixture() -> None:
     assert "a text or a pdf fixture" in message
 
 
+@pytest.mark.parametrize(
+    "fixture",
+    [{"pdf": "../secret.pdf"}, {"text": "../secret.txt"}],
+    ids=["pdf", "text"],
+)
 def test_run_checks_import_fixtures_before_the_browser(
-    run_args: list[str], capsys: pytest.CaptureFixture[str]
+    run_args: list[str], capsys: pytest.CaptureFixture[str], fixture: dict[str, str]
 ) -> None:
     Path(run_args[4]).write_text(
-        json.dumps({"steps": [{"do": "import_fixture", "pdf": "../secret.pdf"}]}),
+        json.dumps({"steps": [{"do": "import_fixture", **fixture}]}),
         encoding="utf-8",
     )
     launch = FakeLaunch()
@@ -920,19 +925,6 @@ def test_run_keeps_existing_browsers_path(
     launch = FakeLaunch()
     assert ui_screenshots.main(run_args, launch=launch) == 0
     assert launch.calls[0][2] == str(browsers)
-
-
-def test_run_checks_fixtures_before_the_browser(
-    run_args: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    Path(run_args[4]).write_text(
-        json.dumps({"steps": [{"do": "import_fixture", "text": "../secret.txt"}]}),
-        encoding="utf-8",
-    )
-    launch = FakeLaunch()
-    assert ui_screenshots.main(run_args, launch=launch) == 2
-    assert "step 1 (import_fixture):" in capsys.readouterr().err
-    assert launch.calls == []
 
 
 @pytest.mark.parametrize("app", [[], ["--issue", "1", "--url", APP], ["--issue", "0"]])

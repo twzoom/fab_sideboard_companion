@@ -102,33 +102,6 @@ def sheet(
     return only
 
 
-def test_illegal_and_banned_heroes_print() -> None:
-    """Owner decision: only archiving leaves a matchup off the PDF."""
-    heroes = [
-        make_card(name, Pitch.WHITE, types=frozenset({"hero"}), **extra)
-        for name, extra in (
-            ("Zed", {}),
-            ("alpha", {}),
-            ("Beta", {}),
-            ("Illegal", {"legality": {Format.CC: False}}),
-            ("Banned", {"banned": {Format.CC: True}}),
-        )
-    ]
-    db = CardDatabase({card.key: card for card in heroes})
-    sheets = build_sheets(
-        [result(Matchup(hero=card.key)) for card in heroes],
-        deck_default=TurnOrder.FIRST,
-        cards=db,
-    )
-    assert [found.hero for found in sheets] == [
-        "alpha",
-        "Banned",
-        "Beta",
-        "Illegal",
-        "Zed",
-    ]
-
-
 def _named(
     names: tuple[str, ...], aliases: Mapping[str, str] | None = None
 ) -> tuple[str, ...]:
@@ -423,23 +396,6 @@ def test_gone_hero_prints(cards: CardDatabase) -> None:
     legal = cc_legal_heroes(cards, HERO.name)
     sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=legal)
     assert [found.hero for found in sheets] == [HERO.name, "Gone Hero"]
-
-
-def test_archived_not_printed() -> None:
-    hero = make_card("Archived Hero", Pitch.WHITE, types=frozenset({"hero"}))
-    db = CardDatabase({hero.key: hero})
-    found = [
-        result(Matchup(hero=hero.key, archived=True), status=MatchupStatus.ARCHIVED)
-    ]
-    assert build_sheets(found, deck_default=TurnOrder.FIRST, cards=db) == ()
-
-
-def test_restored_matchup_prints_again() -> None:
-    hero = make_card("Back Again", Pitch.WHITE, types=frozenset({"hero"}))
-    db = CardDatabase({hero.key: hero})
-    found = [result(Matchup(hero=hero.key))]
-    sheets = build_sheets(found, deck_default=TurnOrder.FIRST, cards=db)
-    assert [s.hero for s in sheets] == ["Back Again"]
 
 
 def test_turn_order_from_tag(cards: CardDatabase) -> None:

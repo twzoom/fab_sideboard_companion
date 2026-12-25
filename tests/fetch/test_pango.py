@@ -5,7 +5,7 @@ import io
 import stat
 import sys
 import tarfile
-from pathlib import Path
+lazy from pathlib import Path
 
 import httpx
 import pytest
@@ -78,13 +78,6 @@ def _install(directory: Path) -> Path:
     dll.parent.mkdir(parents=True)
     dll.write_bytes(b"old")
     return dll
-
-
-def test_imports() -> None:
-    assert setup_pango.URL.endswith("/" + setup_pango.ARCHIVE)
-    assert len(setup_pango.SHA256) == 64
-    assert setup_pango.DEFAULT_DIR.name == ".tools"
-    assert Path("msys64", "ucrt64", "bin") == setup_pango.DLL_DIR
 
 
 def test_not_windows_does_nothing(

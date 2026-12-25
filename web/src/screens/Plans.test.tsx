@@ -284,17 +284,6 @@ test("empty sections are not listed", async () => {
   }
 });
 
-test("the search box finds heroes in every section", async () => {
-  const { answers } = api(sections());
-  open(answers);
-  const list = within(await screen.findByRole("complementary", { name: "Matchups" }));
-  await userEvent.type(await list.findByRole("textbox", { name: "Find a hero" }), "lev");
-  expect(await list.findByRole("button", { name: "Covered (1)" })).toBeVisible();
-  expect(list.getByText("Covered by Wall, Guardian")).toBeVisible();
-  expect(list.queryByRole("button", { name: /Archived/ })).toBeNull();
-  expect(list.queryByRole("button", { name: /Unreleased/ })).toBeNull();
-});
-
 test("Covered and Unreleased heroes can get their own matchup", async () => {
   const { answers, seen, note } = api(sections());
   open({

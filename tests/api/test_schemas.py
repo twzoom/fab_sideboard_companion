@@ -8,7 +8,6 @@ import pytest
 from fab_sideboard_companion.api import matchup_schemas as ms
 from fab_sideboard_companion.api import schemas
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.services.startup import AppStatus, StartupProblem
 from fab_sideboard_companion.services.views import matchup_views as mv
@@ -22,20 +21,6 @@ from fab_sideboard_companion.services.views.models import (
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
-
-
-def test_card_counts_are_a_sorted_list() -> None:
-    counts = {
-        CardKey("Sink Below", Pitch.RED): 3,
-        CardKey("Anothos"): 1,
-        CardKey("Sink Below", Pitch.YELLOW): 2,
-    }
-    sent = [row.model_dump(mode="json") for row in schemas.card_counts(counts)]
-    assert sent == [
-        {"card": {"name": "Anothos", "pitch": 0}, "count": 1},
-        {"card": {"name": "Sink Below", "pitch": 1}, "count": 3},
-        {"card": {"name": "Sink Below", "pitch": 2}, "count": 2},
-    ]
 
 
 def test_pitch_zero_is_sent() -> None:

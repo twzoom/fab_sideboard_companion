@@ -111,6 +111,25 @@ def errors_of(pages: list[PdfPage]) -> tuple[str, ...]:
     return info.value.errors
 
 
+def _fields(values: dict[str, object]) -> str:
+    return " ".join(f"{name}={value!r}" for name, value in values.items())
+
+
+def one_per_line(export: FabraryPdfExport) -> str:
+    """Return the export for a snapshot: a line per card, matchup and change.
+
+    Fields at their default value are left out, so any other value shows.
+    """
+    data = export.model_dump(mode="json", exclude_defaults=True)
+    lines, matchups = data.pop("lines"), data.pop("matchups")
+    out = [_fields(data), *(_fields(line) for line in lines)]
+    for matchup in matchups:
+        changes = matchup.pop("changes")
+        out.append(f"matchup {_fields(matchup)}")
+        out.extend(f"  {_fields(change)}" for change in changes)
+    return "\n".join(out)
+
+
 @pytest.fixture(scope="module")
 def deck1(deck1_pdf_path: Path, pdf_export: PdfExport) -> FabraryPdfExport:
     """Return Deck 1's parsed decklist registration pdf."""
@@ -122,7 +141,7 @@ def test_parse_deck1_pdf(deck1: FabraryPdfExport, snapshot: SnapshotAssertion) -
     assert len(deck1.matchups) == 22
     assert sum(line.count for line in deck1.lines) == 80
     assert not deck1.warnings
-    assert deck1.model_dump(mode="json") == snapshot
+    assert one_per_line(deck1) == snapshot
 
 
 def test_deck1_matchups_in_name_order(deck1: FabraryPdfExport) -> None:
@@ -561,7 +580,7 @@ def test_parse_sage_pdf(
         "Wizard",
     ]
     assert sum(line.count for line in export.lines) == 55
-    assert export.model_dump(mode="json") == snapshot
+    assert one_per_line(export) == snapshot
 
 
 def test_sage_pdf_matches_card_list_txt(
@@ -690,7 +709,7 @@ def test_parse_overflow_pdf(
     assert export.matchups[1].note == (
         "Mario, Cindra, Dori, Dash, Kayo (if 1st), Uzuri"
     )
-    assert export.model_dump(mode="json") == snapshot
+    assert one_per_line(export) == snapshot
 
 
 def test_overflow_pdf_matches_card_list_txt(
@@ -829,7 +848,7 @@ def test_parse_levia_pdf(
         False,
     )
     assert not [line for line in export.lines if line.truncated]
-    assert export.model_dump(mode="json") == snapshot
+    assert one_per_line(export) == snapshot
 
 
 def test_levia_pdf_matches_card_list_txt(
@@ -944,7 +963,7 @@ def test_parse_soul_of_existence_pdf(
     assert SheetColumn.PURPLE.pitches == (Pitch.PURPLE,)
     assert columns["Doomsday"] is SheetColumn.BLUE
     assert columns["Soul Harvest"] is SheetColumn.BLUE
-    assert export.model_dump(mode="json") == snapshot
+    assert one_per_line(export) == snapshot
 
 
 def test_soul_of_existence_pdf_matches_card_list_txt(

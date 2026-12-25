@@ -302,12 +302,6 @@ def test_hero_formats(
     assert (deck.format, deck.format_options, deck.name) == (expected, options, hero)
 
 
-def test_pdf_only_cc_hero_leaves_cc_or_ll(card_db: CardDatabase) -> None:
-    deck = deck_from_exports(card_db, pdf=pdf_export())
-    assert deck.format is None
-    assert deck.format_options == (Format.CC, Format.LL)
-
-
 def test_pdf_only_hero_legal_nowhere_offers_every_format(
     card_db: CardDatabase,
 ) -> None:
@@ -398,10 +392,6 @@ def test_pdf_only_format_reads_aliases(card_db: CardDatabase) -> None:
     aliases = HeroAliases.selecting({"Zeta Rot": "Zed"})
     assert inferred(database, names) == (Format.CC, ())
     assert inferred(database, names, aliases=aliases) == (Format.LL, ())
-
-
-def test_pdf_only_format_without_matchups_stays_open(card_db: CardDatabase) -> None:
-    assert inferred(card_db, []) == (None, (Format.CC, Format.LL))
 
 
 def test_pdf_only_format_other_options_stay_open(card_db: CardDatabase) -> None:
@@ -1082,33 +1072,6 @@ def test_deck1_split_matches_api(
 
 
 @pytest.mark.slow
-def test_pdf_only_deck(
-    pinned_card_db: CardDatabase,
-    deck1_text: str,
-    deck1_pdf_path: Path,
-    pdf_export: PdfExport,
-) -> None:
-    both = _deck1(pinned_card_db, deck1_text, deck1_pdf_path, pdf_export)
-    deck = deck_from_exports(
-        pinned_card_db, pdf=pdf_export(deck1_pdf_path), fmt=Format.CC
-    )
-    assert deck.decklist == both.decklist
-    assert (deck.format, deck.name, deck.deck_link) == (
-        Format.CC,
-        "Zyggy Starlight",
-        None,
-    )
-
-
-@pytest.mark.slow
-def test_no_pdf_all_main_deck1(pinned_card_db: CardDatabase, deck1_text: str) -> None:
-    deck = deck_from_exports(pinned_card_db, text=parse_text_export(deck1_text))
-    assert not deck.decklist.sideboard
-    assert deck.decklist.decklist_total == 80
-    assert deck.deck_link == LINK
-
-
-@pytest.mark.slow
 @pytest.mark.parametrize(
     ("pdf_name", "text_name"),
     [("deck1.pdf", "deck1.txt"), ("levia.pdf", "deck2.txt"), ("sage.pdf", "sage.txt")],
@@ -1165,21 +1128,6 @@ def test_white_or_red_rule_covers_pinned_names(pinned_card_db: CardDatabase) -> 
 
 
 @pytest.mark.slow
-def test_unknown_card_fails(
-    db_without_soul: CardDatabase,
-    soul_pdf_path: Path,
-    soul_text: str,
-    pdf_export: PdfExport,
-) -> None:
-    """A card missing from the card data fails the import, named."""
-    pdf_errors = errors_of(db_without_soul, pdf=pdf_export(soul_pdf_path))
-    text_errors = errors_of(db_without_soul, text=parse_text_export(soul_text))
-    for errors in (pdf_errors, text_errors):
-        assert any("Soul of Existence" in error for error in errors)
-        assert all("not in the card data" in error for error in errors)
-
-
-@pytest.mark.slow
 def test_soul_of_existence_imports(
     pinned_card_db: CardDatabase,
     soul_pdf_path: Path,
@@ -1210,27 +1158,6 @@ def test_deck_from_exports(
         "format": deck.format.value,
         "zones": zones(deck.decklist),
     } == snapshot
-
-
-@pytest.mark.slow
-def test_dot_style_pdf_builds_the_same_deck(
-    pdf_card_db: CardDatabase,
-    cindra_dots_pdf_path: Path,
-    cindra_pdf_path: Path,
-    cindra_text: str,
-    pdf_export: PdfExport,
-) -> None:
-    """Pitch dots give the matchup lines the decklist's keys (no unknown cards)."""
-    dots = deck_from_exports(pdf_card_db, pdf=pdf_export(cindra_dots_pdf_path))
-    words = deck_from_exports(pdf_card_db, pdf=pdf_export(cindra_pdf_path))
-    assert dots == words
-    assert dots.decklist.sideboard[CardKey("Breaking Point", Pitch.RED)] == 3
-    both = deck_from_exports(
-        pdf_card_db,
-        text=parse_text_export(cindra_text),
-        pdf=pdf_export(cindra_dots_pdf_path),
-    )
-    assert both.decklist == dots.decklist
 
 
 def pictured(

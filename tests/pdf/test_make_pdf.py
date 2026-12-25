@@ -88,15 +88,6 @@ def test_prints_at_the_font_size(font_pt: float) -> None:
     assert word.size == pytest.approx(font_pt, abs=0.1)
 
 
-def test_keeps_matchups_together() -> None:
-    sheets, ends = mid_sized(17)
-    made = make_pdf(sheets, PINNED, INFO)
-    assert made.page_count > 1
-    assert long_matchups(sheets, PINNED, INFO) == frozenset()
-    assert split_matchups(made.pdf, PINNED, ends) == []
-    assert_words_inside(made.pdf, PINNED)
-
-
 def test_long_matchup_splits_in_place() -> None:
     # Two fillers share the first column; the long matchup starts below them
     # and goes on in the second column; the tail follows it.

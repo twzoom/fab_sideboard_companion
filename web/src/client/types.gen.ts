@@ -1842,21 +1842,9 @@ export type MatchupsOut = {
      */
     message: string | null;
     /**
-     * Suggested
-     */
-    suggested: Array<HeroOut>;
-    /**
      * Archived
      */
     archived: Array<ArchivedRowOut>;
-    /**
-     * Archive Notices
-     */
-    archive_notices: Array<string>;
-    /**
-     * Restore Notices
-     */
-    restore_notices: Array<string>;
     /**
      * Covered
      */

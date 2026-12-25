@@ -31,7 +31,7 @@ from fab_sideboard_companion.domain.enums import (
 )
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.engine import deck_resolution
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.plans import create_matchup
 from tests.factories import (
     FILLERS,
@@ -714,4 +714,3 @@ def test_summary_names_a_target_by_its_label(
     (flagged,) = summary.flagged
     assert flagged.not_ready == ("Aggro (tag)", AURORA.name)
     assert flagged.archived == ()
-    assert plans.list_notices(session, dash) == []

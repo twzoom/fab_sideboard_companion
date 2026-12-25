@@ -573,20 +573,13 @@ class ArchiveSuggestionRow:
 
 @dataclass(frozen=True)
 class MatchupsTabView:
-    """Everything the Matchups tab shows; ``message`` replaces the list.
-
-    ``suggested`` are the new heroes offered; ``archive_notices`` and
-    ``restore_notices`` are display lines until dismissed.
-    """
+    """Everything the Matchups tab shows; ``message`` replaces the list."""
 
     rows: tuple[MatchupRowView, ...] = ()
     not_started: tuple[HeroEntry, ...] = ()
     unreleased: tuple[UnreleasedHero, ...] = ()
     message: str | None = None
-    suggested: tuple[HeroEntry, ...] = ()
     archived: tuple[ArchivedRow, ...] = ()
-    archive_notices: tuple[str, ...] = ()
-    restore_notices: tuple[str, ...] = ()
     covered: tuple[CoveredHero, ...] = ()
     """The heroes without a matchup that a class or tag matchup covers."""
     archive_suggestions: tuple[ArchiveSuggestionRow, ...] = ()

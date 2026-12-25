@@ -154,10 +154,7 @@ class MatchupsOut(_Out):
     not_started: list[HeroOut]
     unreleased: list[UnreleasedOut]
     message: str | None
-    suggested: list[HeroOut]
     archived: list[ArchivedRowOut]
-    archive_notices: list[str]
-    restore_notices: list[str]
     covered: list[CoveredHeroOut]
     archive_suggestions: list[ArchiveSuggestionOut]
     deck_target: int

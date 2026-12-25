@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.changes import matchup_assign, matchup_lifecycle, plan_edit
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import NoticeKind
 from fab_sideboard_companion.domain.rules import shared_swap_line
 from fab_sideboard_companion.engine.suggestions import read_shared_swaps
 from fab_sideboard_companion.services import core
@@ -74,9 +73,6 @@ def set_plan_equipment(
 def archive_suggested(deck_id: int, heroes: Iterable[str]) -> list[str]:
     """Archive every plan of the suggested ``heroes`` and return their names.
 
-    Archiving is only ever a suggestion (owner decision), so the matchup lists
-    show no notice for it: any archived notice of these heroes is dropped.
-
     Raises:
         NotSuggestedError: a hero has no archive suggestion (it was archived,
             deleted or is legal again); nothing is written.
@@ -88,8 +84,6 @@ def archive_suggested(deck_id: int, heroes: Iterable[str]) -> list[str]:
         archived = matchup_lifecycle.archive_illegal(
             session, deck, [CardKey(name) for name in heroes], _cards()
         )
-        for hero in archived:
-            plans.delete_notices(session, deck, (NoticeKind.ARCHIVED,), hero)
         session.commit()
     return [hero.name for hero in archived]
 
@@ -208,8 +202,7 @@ def editor_view(
 def create_matchups(deck_id: int, heroes: Iterable[str]) -> list[str]:
     """Create an empty matchup for each of ``heroes`` and return the ones created.
 
-    A hero that got a matchup meanwhile is skipped. The deck's new-hero
-    suggestion is kept (``skip_suggestion`` forgets it).
+    A hero that got a matchup meanwhile is skipped.
 
     Raises:
         ValueError: a hero is not a hero legal in the deck's format; nothing is

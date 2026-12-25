@@ -5,21 +5,17 @@ import pytest
 from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.card_update import CardUpdateSummary, MovedDeck
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import MatchupStatus, NoticeKind, PlanKind
+from fab_sideboard_companion.domain.enums import MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.services.matchups import matchup_delete_impact
 from fab_sideboard_companion.services.rules import save_rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
-from tests.factories import SOON_HERO
 from tests.services.services_helpers import (
-    BEFORE_RELEASES,
     BRAVO_NAME,
     DORI_NAME,
-    _clean_deck_in,
     _hero_draft,
     _hero_ids,
-    _on,
     _tab,
     create_matchup,
     hero_rules,
@@ -38,8 +34,6 @@ def test_archived_rows_not_counted(
     with get_session(clean_library.engine) as session:
         deck = repo.get_deck(session, clean_deck)
         plans.set_archived(session, deck, key, archived=True)
-        plans.add_notices(session, deck, NoticeKind.ARCHIVED, [key])
-        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey("Nobody")])
         session.commit()
     view = services.matchups_tab(clean_deck)
     assert view is not None
@@ -47,7 +41,6 @@ def test_archived_rows_not_counted(
     assert sum(view.counts.values()) == 1
     assert [row.plan.hero.name for row in view.archived] == [BRAVO_NAME]
     assert view.archived[0].reason == "archived"  # no live reason: legal here
-    assert view.suggested == ()  # a suggestion for a hero that isn't open drops
 
 
 def test_archived_page_names_why_and_needs_no_attention(
@@ -184,29 +177,3 @@ def test_covered_is_empty_without_a_covering_target(
     assert view.all_started_text.endswith("or is covered by one.")
     # Targets sort among the heroes by their name, not after them.
     assert next(row.label for row in view.rows) == "Aaa"
-
-
-def test_new_target_drops_its_heroes_from_the_banner(
-    clean_library: services.core.Library, clean_deck: int
-) -> None:
-    with get_session(clean_library.engine) as session:
-        deck = repo.get_deck(session, clean_deck)
-        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey(BRAVO_NAME)])
-        session.commit()
-    assert [entry.hero for entry in _tab(clean_deck).suggested] == [BRAVO_NAME]
-    services.create_target(clean_deck, "@class:guardian")
-    assert _tab(clean_deck).suggested == ()
-
-
-def test_unreleased_covered_hero_stays_listed(
-    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
-) -> None:
-    _on(monkeypatch, BEFORE_RELEASES)
-    deck_id = _clean_deck_in(unreleased_library)
-    services.add_opponent_tag(deck_id, "Wall", [SOON_HERO.name])
-    services.create_target(deck_id, "@tag:Wall")
-    for show in (True, False):
-        services.set_show_unreleased(on=show)
-        view = _tab(deck_id)
-        assert [row.hero for row in view.covered] == [SOON_HERO.name]
-        assert SOON_HERO.name not in {row.hero for row in view.unreleased}

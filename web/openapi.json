@@ -9838,33 +9838,12 @@
             ],
             "title": "Message"
           },
-          "suggested": {
-            "items": {
-              "$ref": "#/components/schemas/HeroOut"
-            },
-            "type": "array",
-            "title": "Suggested"
-          },
           "archived": {
             "items": {
               "$ref": "#/components/schemas/ArchivedRowOut"
             },
             "type": "array",
             "title": "Archived"
-          },
-          "archive_notices": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Archive Notices"
-          },
-          "restore_notices": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Restore Notices"
           },
           "covered": {
             "items": {
@@ -9902,10 +9881,7 @@
           "not_started",
           "unreleased",
           "message",
-          "suggested",
           "archived",
-          "archive_notices",
-          "restore_notices",
           "covered",
           "archive_suggestions",
           "deck_target",

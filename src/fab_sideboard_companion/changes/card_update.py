@@ -23,7 +23,6 @@ from fab_sideboard_companion.cards.database import CardDataError, UnknownCardErr
 from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.changes.matchup_lifecycle import (
     Lifecycle,
-    suggest_new_heroes,
     sync_archive,
 )
 from fab_sideboard_companion.domain.cards import CardKey
@@ -420,7 +419,6 @@ class _Update:
     new: CardDatabase
     old_data: Callable[[str], CardDatabase | None]
     today: dt.date
-    new_heroes: frozenset[CardKey]
 
 
 def _move_decks(
@@ -428,7 +426,6 @@ def _move_decks(
 ) -> tuple[tuple[FlaggedDeck, ...], tuple[MovedDeck, ...]]:
     """Move ``decks`` to the update's data; return those with something new."""
     new, old_data, today = update.new, update.old_data, update.today
-    new_heroes = update.new_heroes
     auto_archive = repo.get_auto_archive(session)
     flagged: list[FlaggedDeck] = []
     unflagged: list[MovedDeck] = []
@@ -437,7 +434,6 @@ def _move_decks(
         old = old_data(deck.card_db_version)
         before = None if old is None else _deck_state(session, deck, old, today)
         lifecycle = sync_archive(session, deck, new, auto_archive=auto_archive)
-        suggest_new_heroes(session, deck, new_heroes, new, today)
         after = _deck_state(session, deck, new, today)
         repo.set_card_db_version(session, deck, new.version or "")
         found = _newly_flagged(deck_id, deck.name, before, after, lifecycle)
@@ -493,14 +489,7 @@ def apply_card_data(
     old_data = _old_loader(new, load_old)
     moved = tuple(sorted(_deck_id(deck) for deck in decks))
     compared = old_data(previous)
-    heroes = (
-        frozenset()
-        if compared is None
-        else frozenset(hero.key for hero in card_changes(compared, new).new_heroes)
-    )
-    flagged, unflagged = _move_decks(
-        session, decks, _Update(new, old_data, today, heroes)
-    )
+    flagged, unflagged = _move_decks(session, decks, _Update(new, old_data, today))
     summary = CardUpdateSummary(
         from_version=previous,
         to_version=version,

@@ -130,14 +130,3 @@ class FixKind(StrEnum):
     CLAMP = "clamp"
     FILL = "fill"
     DROP = "drop"
-
-
-class NoticeKind(StrEnum):
-    """What a deck's matchup notice says."""
-
-    SUGGESTED = "suggested"
-    """A new hero the deck could get a matchup against."""
-    ARCHIVED = "archived"
-    """The matchup was archived by a card data update."""
-    RESTORED = "restored"
-    """The matchup was restored by a card data update."""

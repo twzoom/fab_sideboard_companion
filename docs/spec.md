@@ -120,7 +120,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 
 ## Matchup lifecycle
 
-A matchup exists only once it is created: by the Fabrary import, by hand, or by accepting a new-hero suggestion. Legal
+A matchup exists only once it is created: by the Fabrary import or by hand. Legal
 released heroes without a matchup appear in a **Not started** list in the UI. Unreleased heroes without a matchup
 (release date in the future or unknown) are in a separate, collapsed **Unreleased** list with their release dates, from
 which matchups can be created too; a hero moves to Not started on its release date. The app setting "Show unreleased
@@ -142,24 +142,20 @@ section, and a search or filter without a match says "No matches".
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | Ready           | No errors, no unacknowledged warnings                                                                     | Printed                                                                                 |
 | Needs attention | Errors (a card or the hero gone from the card data is one) or unacknowledged warnings                     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
-| Archived        | Archived by you (suggested when the hero is not legal in the deck's format)                               | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
+| Archived        | Archived by you (suggested when the hero is not legal in the deck's format)                               | Never printed. Restored automatically when the hero becomes legal again               |
 
-* **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
-  in one click. Heroes you skip stay in Not started, or in Unreleased until their release date.
 * **Archiving is a suggestion (owner decision).** A matchup whose hero is not legal or is banned in the deck's format
   is Needs attention with that error and still prints; the app suggests archiving it, however it became illegal (card
   data update, import, deck format change). Archived matchups are in an Archived (n) list (Open; delete from the
   matchup page); their rules stay and a sync review leaves them alone. A card data update restores archived matchups
-  whose hero is legal again (#33); the deck's Matchups tab shows a dismissible notice and the update summary lists
+  whose hero is legal again (#33); the update summary lists
   them. The app setting "Archive illegal heroes automatically" (off by default) makes a card data update archive them
-  itself, with the same notice and summary, as before.
+  itself, with the same summary.
 * **Matchups without a hero.** The Fabrary import creates a matchup it can't map to one plan under its Fabrary name,
   with no hero (see Deck import & sync). No general rule applies to it; it holds only its own rules and prints under
   that name, with no marker. It never covers a hero, gets no suggestions and is never archived. Picking its hero (one
   or several), class or tag later keeps its notes, turn order, swaps and acknowledgments; with several heroes the
   others get copies. Rules the picked hero already has stay off in it, and its own stay off in the hero's other plans.
-* The new-hero suggestion is per deck: a banner on the Matchups tab lists the released new heroes legal in the deck's
-  format (all ticked) with "Create selected" and "Skip"; it stays until used or skipped.
 * A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
   the deck and on every matchup of the deck; it returns by itself if the card data has it again. A matchup whose
   opponent hero is missing from the card data has that Error, is Needs attention and still prints: its own rules and
@@ -204,7 +200,7 @@ opponent you only know that much about. "Go first" and "Go second" can't be targ
   deck default.
 * It is created on the Matchups tab ("New class/tag matchup…", only the plain plan, one per target) or by the Fabrary
   import. It is never archived and never deleted automatically.
-* Covered heroes without a matchup leave Not started, Unreleased and the new-hero suggestion for a collapsed
+* Covered heroes without a matchup leave Not started and Unreleased for a collapsed
   **Covered** list (shown when not empty, unreleased heroes included) that names the covering targets and can still
   create the hero's own matchup.
 * Lists and the PDF sort targets by name among the heroes and mark them "class", "talent" or "tag".
@@ -798,10 +794,10 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 
 | Trigger                                            | What the tool does                                                                                                                                                                                                                                                                                   |
 |----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| New set released                                   | A new-hero suggestion offers to create matchups for the new heroes in one click; skipped heroes stay in Not started, or in Unreleased until their release date. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
+| New set released                                   | New heroes are listed in Not started, or in Unreleased until their release date. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
 | Card banned                                        | Flagged in your decklist and in every rule naming it, with tag-matched replacements suggested. Bans are per format.                                                                                                                                                                                  |
-| CC: hero hits Living Legend, or is banned outright | Archiving suggested (automatic with the app setting), never deleted. Restored automatically, with a notice, if the hero becomes legal again.                                                                                                                                                                                               |
-| SAGE: hero sits out a season                       | Archiving suggested for that season (automatic with the app setting) and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
+| CC: hero hits Living Legend, or is banned outright | Archiving suggested (automatic with the app setting), never deleted. Restored automatically if the hero becomes legal again.                                                                                                                                                                                               |
+| SAGE: hero sits out a season                       | Archiving suggested for that season (automatic with the app setting) and restored automatically when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
 
 Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
 (Living Legends, ban lists, the Living Legend restricted list, benched heroes, special use promos) and card rarities; release dates come from the
@@ -995,7 +991,7 @@ review arrives in M5.
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as rule lines                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
-| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, archiving suggestions for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                | Deck edits and meta shifts are cheap                                      |
+| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, archiving suggestions for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |

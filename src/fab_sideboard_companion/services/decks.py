@@ -3,13 +3,9 @@
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import (
-    CardDatabase,
-    UnknownCardError,
-)
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.services import core
 from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
     _cards,
     _id,
     _now,
@@ -30,6 +26,7 @@ from fab_sideboard_companion.store.resolution import (
 if TYPE_CHECKING:
     from sqlmodel import Session
 
+    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.enums import (
         Format,
         PdfSplitMode,
@@ -68,7 +65,7 @@ def _pitch_counts(session: Session, deck: Deck, cards: CardDatabase) -> tuple[in
     """Return the deck's main-deck pitch counts, ``()`` when it can't be read."""
     try:
         stored = repo.load_latest(session, deck, cards)
-    except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+    except DECK_UNREADABLE:
         return ()
     return deck_views.pitch_counts(stored.decklist)
 
@@ -102,7 +99,7 @@ def deck_view(deck_id: int) -> DeckView:
         )
         try:
             stored = repo.load_latest(session, deck, cards)
-        except (DeckListError, UnknownCardError, repo.NoDeckVersionError) as error:
+        except DECK_UNREADABLE as error:
             problem = (
                 f"The last approved version of {deck.name} can't be read with the "
                 f"card data {cards.version}: {error}"

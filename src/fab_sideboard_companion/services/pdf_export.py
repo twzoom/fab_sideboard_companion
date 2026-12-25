@@ -2,11 +2,6 @@
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from fab_sideboard_companion.cards.database import (
-    CardDatabase,
-    UnknownCardError,
-)
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.hero_names import HeroNamer
 from fab_sideboard_companion.domain.tag_stats import add_stat, move_stat, remove_stat
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
@@ -16,6 +11,7 @@ from fab_sideboard_companion.pdf.render import PrintInfo, load_weasyprint, make_
 from fab_sideboard_companion.pdf.sheet import build_sheets
 from fab_sideboard_companion.services import core
 from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
     PDF_UNAVAILABLE_MESSAGE,
     PdfUnavailableError,
     _cards,
@@ -36,6 +32,7 @@ if TYPE_CHECKING:
 
     from sqlmodel import Session
 
+    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.enums import (
         Format,
     )
@@ -87,7 +84,7 @@ def _printed(session: Session, deck: Deck, cards: CardDatabase) -> _Printed | No
         )
     except LoadoutChoiceNeededError:
         return _Printed(message=matchup_views.CHOICE_MESSAGE)
-    except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+    except DECK_UNREADABLE:
         return None
 
 
@@ -206,7 +203,7 @@ def stats_view(deck_id: int) -> export_views.StatsView | None:
         deck = repo.get_deck(session, deck_id)
         try:
             tags = _synced(session, deck, cards)
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return None
         picked = plans.load_stat_tags(session, deck)
     return export_views.stats_view(picked, tags)

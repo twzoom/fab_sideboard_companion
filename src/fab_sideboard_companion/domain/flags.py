@@ -8,8 +8,7 @@ fingerprint, so rewording a message keeps an ack alive while a changed condition
 
 import hashlib
 import json
-from collections.abc import Collection, Iterable, Iterator, Mapping
-from collections.abc import Set as AbstractSet
+from collections.abc import Collection, Iterable, Iterator, Mapping, Set as AbstractSet
 from dataclasses import dataclass
 from enum import Enum
 

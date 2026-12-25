@@ -95,6 +95,10 @@ ignore = [
     "E501"  # line too long
 ]
 
+[tool.ruff.lint.isort]
+# One import per module, `as` names included (the re-exports of `services`).
+combine-as-imports = true
+
 [tool.ruff.lint.pydocstyle]
 # Brief Google docstrings: sections only where they add information.
 convention = "google"

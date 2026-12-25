@@ -3,12 +3,8 @@
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import (
-    UnknownCardError,
-)
 from fab_sideboard_companion.changes import matchup_lifecycle
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, NoticeKind
 from fab_sideboard_companion.domain.rules import RulePair
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
@@ -17,7 +13,12 @@ from fab_sideboard_companion.engine.matching import target_covers
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session, _write_session
+from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
+    _cards,
+    _session,
+    _write_session,
+)
 from fab_sideboard_companion.services.importing import deck_format
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.plan_editor import (
@@ -262,12 +263,7 @@ def acknowledge_everywhere(deck_id: int, code: str) -> list[PlanKey]:
         deck = repo.get_deck(session, deck_id)
         try:
             results = resolve_all(session, deck_id, cards, today=core.today())
-        except (
-            LoadoutChoiceNeededError,
-            DeckListError,
-            UnknownCardError,
-            repo.NoDeckVersionError,
-        ):
+        except (LoadoutChoiceNeededError, *DECK_UNREADABLE):
             return []
         for result in results:
             matchup = result.matchup
@@ -376,7 +372,7 @@ def matchups_tab(deck_id: int) -> matchup_views.MatchupsTabView | None:
             results = resolve_all(session, deck_id, cards, today=core.today())
         except LoadoutChoiceNeededError:
             return matchup_views.MatchupsTabView(message=matchup_views.CHOICE_MESSAGE)
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return None
         namer = _hero_namer(session, deck.format, cards)
         tags = plans.load_tags(session, deck)
@@ -634,7 +630,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
                 plans=siblings,
                 target=page,
             )
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return None
         pair_acks = plans.load_pair_acks(session, deck)
         archived_reason = (

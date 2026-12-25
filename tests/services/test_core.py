@@ -12,8 +12,10 @@ import pytest
 import sqlalchemy as sa
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.cards import database as database_module
-from fab_sideboard_companion.cards import overrides as overrides_module
+from fab_sideboard_companion.cards import (
+    database as database_module,
+    overrides as overrides_module,
+)
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     HASH_FILE,
@@ -30,8 +32,7 @@ from fab_sideboard_companion.domain.hero_names import (
 )
 from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.services.options import AppOptions
-from fab_sideboard_companion.store import db as store_db
-from fab_sideboard_companion.store import throwaway_db
+from fab_sideboard_companion.store import db as store_db, throwaway_db
 from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, SINK
 
 if TYPE_CHECKING:

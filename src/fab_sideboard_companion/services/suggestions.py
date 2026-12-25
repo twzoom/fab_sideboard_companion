@@ -2,12 +2,15 @@
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes import suggestion_apply
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.engine import suggestion_plan
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session, _write_session
+from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
+    _cards,
+    _session,
+    _write_session,
+)
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import suggestion_views
 from fab_sideboard_companion.store import repo
@@ -31,7 +34,7 @@ def suggestions(deck_id: int) -> tuple[suggestion_views.SuggestionRow, ...]:
         try:
             inputs = load_inputs(session, deck_id, cards)
             found = suggestion_plan.deck_suggestions(inputs, cards)
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return ()
         namer = _hero_namer(session, deck.format, cards)
     return suggestion_views.suggestion_rows(found, namer, inputs.tags.role_tag_names)
@@ -94,7 +97,7 @@ def preview_by_key(
         deck = repo.get_deck(session, deck_id)
         try:
             inputs = load_inputs(session, deck_id, cards)
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return None
         namer = _hero_namer(session, deck.format, cards)
         default = deck.turn_order_default

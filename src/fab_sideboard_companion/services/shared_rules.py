@@ -4,8 +4,10 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
-from fab_sideboard_companion.services import matchups as matchup_service
-from fab_sideboard_companion.services import rules as rule_service
+from fab_sideboard_companion.services import (
+    matchups as matchup_service,
+    rules as rule_service,
+)
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import rule_views, shared_rule_views

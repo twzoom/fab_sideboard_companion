@@ -3,16 +3,19 @@
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes import plan_edit, shared_swap
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.rules import Side, shared_swap_line
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.engine.suggestions import read_shared_swaps
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session, _write_session
+from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
+    _cards,
+    _session,
+    _write_session,
+)
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import (
     deck_views,
@@ -177,7 +180,7 @@ def matchup_grid(deck_id: int) -> grid_views.GridView | None:
             inputs = resolution.load_inputs(session, deck_id, cards)
         except LoadoutChoiceNeededError:
             return grid_views.GridView(message=matchup_views.CHOICE_MESSAGE)
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return None
         namer = _hero_namer(session, deck.format, cards)
         heroes = {card.key: card for card in cards.heroes(deck.format)}

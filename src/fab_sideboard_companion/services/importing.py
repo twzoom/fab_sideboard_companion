@@ -14,8 +14,11 @@ from fab_sideboard_companion.changes import (
 from fab_sideboard_companion.changes.sync_stage import ExportFacts
 from fab_sideboard_companion.changes.sync_target import NEW_DECK
 from fab_sideboard_companion.domain.targets import TargetKind, parse_target
-from fab_sideboard_companion.importers import ImportFailedError, InputKind
-from fab_sideboard_companion.importers import parse_inputs as parse_export_inputs
+from fab_sideboard_companion.importers import (
+    ImportFailedError,
+    InputKind,
+    parse_inputs as parse_export_inputs,
+)
 from fab_sideboard_companion.services import core, import_box
 from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.import_box import too_big

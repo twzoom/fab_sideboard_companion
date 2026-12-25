@@ -28,8 +28,7 @@ from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
-from fab_sideboard_companion.store import new_cards as stored
-from fab_sideboard_companion.store import plans, repo
+from fab_sideboard_companion.store import new_cards as stored, plans, repo
 from fab_sideboard_companion.store.repo import LeftOutCard, LeftOutReason
 from tests.changes.sync_helpers import (
     BLOOD,

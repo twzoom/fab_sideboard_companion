@@ -16,6 +16,7 @@ from fab_sideboard_companion.cards.database import (
     CardDatabase,
     CardDataError,
     CardDataMissingError,
+    UnknownCardError,
     installed_version,
 )
 from fab_sideboard_companion.cards.legality import LegalityError
@@ -24,6 +25,7 @@ from fab_sideboard_companion.changes import (
     card_update,
     matchup_inbox,
 )
+from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.hero_names import canonical_hero
 from fab_sideboard_companion.pdf.settings import load_layout
 from fab_sideboard_companion.services import review_db
@@ -31,8 +33,6 @@ from fab_sideboard_companion.services.fetch_runner import (
     JobProgress,
     current_progress,
     run_fetch,
-)
-from fab_sideboard_companion.services.fetch_runner import (
     run_pango_setup as _run_pango_setup,
 )
 from fab_sideboard_companion.services.options import AppOptions
@@ -59,6 +59,13 @@ if TYPE_CHECKING:
 
 CARD_DATA_ERRORS = (CardDataMissingError, CardDataError, LegalityError)
 """Why the card data can't be loaded (the app stops on these)."""
+
+DECK_UNREADABLE = (DeckListError, UnknownCardError, repo.NoDeckVersionError)
+"""Why a stored decklist can't be read with the card data.
+
+The one list every service catches; what it then answers is its own (nothing,
+an empty list, a message).
+"""
 
 PDF_UNAVAILABLE_MESSAGE = (
     "The PDF can't be made: WeasyPrint couldn't load its Pango libraries. On "

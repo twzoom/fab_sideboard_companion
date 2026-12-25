@@ -10,6 +10,7 @@ import type {
   SuggestionOut,
 } from "../client/types.gen";
 import { ANSWERS, openApp } from "../testing/app";
+import { gate } from "../testing/gate";
 
 const plan = (hero: string): PlanOut => ({ hero, kind: "plain", name: "" });
 
@@ -355,13 +356,14 @@ test("two heroes taken out of a group quickly are both gone", async () => {
   const { answers } = api(start);
   let now = start;
   const sent: string[][] = [];
+  const held = gate();
   openApp(OPEN, {
     ...answers,
     "/api/decks/1/shared-rules": () => now,
     "/api/decks/1/groups/aggro/heroes": async (request: Request) => {
       const { heroes } = (await request.json()) as { heroes: string[] };
       sent.push(heroes);
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await held.hold();
       now = { ...now, groups: [{ name: "aggro", heroes }] };
       return now;
     },
@@ -369,6 +371,8 @@ test("two heroes taken out of a group quickly are both gone", async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Take Dorinthea out of aggro" }));
   await user.click(screen.getByRole("button", { name: "Take Fang out of aggro" }));
+  await held.next();
+  await held.next();
   await waitFor(() => expect(sent).toEqual([["Fang", "Ira"], ["Ira"]]));
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: "Take Fang out of aggro" })).toBeNull(),
@@ -422,4 +426,48 @@ test("a rule or group change that works clears the error of the one before", asy
     await user.click(screen.getByRole("button", { name }));
     await waitFor(() => expect(screen.queryByText(message)).toBeNull());
   }
+});
+
+test("the dialogs drop their error once the next try starts", async () => {
+  const { answers } = api();
+  let tries = 0;
+  const once = (message: string) => () => {
+    tries += 1;
+    return tries % 2 === 1 ? refused(message) : pageOf();
+  };
+  openApp(OPEN, {
+    ...answers,
+    "/api/decks/1/shared-rules/a/plans": once("Not switched."),
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Edit -1 Red card" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.click(dialog.getByRole("switch", { name: "Fang" }));
+  expect(await dialog.findByText("Not switched.")).toBeVisible();
+  await user.click(dialog.getByRole("switch", { name: "Fang" }));
+  await waitFor(() => expect(dialog.queryByText("Not switched.")).toBeNull());
+});
+
+test("a new name for a group is tried again without the old error", async () => {
+  const { answers } = api();
+  const held = gate();
+  let tries = 0;
+  openApp(OPEN, {
+    ...answers,
+    "/api/decks/1/groups/aggro/name": async () => {
+      tries += 1;
+      if (tries > 1) await held.hold();
+      return refused("That name is taken.");
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Rename" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await user.type(dialog.getByLabelText("Group name"), "s");
+  await user.click(dialog.getByRole("button", { name: "Save" }));
+  expect(await dialog.findByText("That name is taken.")).toBeVisible();
+  await user.click(dialog.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(dialog.queryByText("That name is taken.")).toBeNull());
+  await held.next();
+  expect(await dialog.findByText("That name is taken.")).toBeVisible();
 });

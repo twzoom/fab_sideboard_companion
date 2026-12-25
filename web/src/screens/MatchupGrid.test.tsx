@@ -782,7 +782,7 @@ test("fast steps after Everywhere all count", async () => {
       swaps: [swap],
       rows: [row("Red card", { now: [3, 3 + swap.change, 3 + swap.change], shared: [-1, 0, 0] })],
     });
-  const { state, share } = sharedSwap(-1, shown);
+  const { state, share, held } = sharedSwap(-1, shown);
   openApp(PATH, {
     ...api().answers,
     "/api/decks/1/matchups/grid": () => shown(state.swap),
@@ -794,11 +794,57 @@ test("fast steps after Everywhere all count", async () => {
   await waitFor(() => expect(cell("Red card", "Fang")).toHaveFocus());
   await userEvent.keyboard("-");
   expect(cell("Red card", "Fang")).toHaveAccessibleName(/: 0,/);
-  await waitFor(() => expect(state.changes).toEqual([-2, -3]));
-  await waitFor(() => expect(cell("Red card", "Ira")).toHaveAccessibleName(/: 0,/));
   await userEvent.keyboard("{+}");
-  await waitFor(() => expect(state.changes).toEqual([-2, -3, -2]));
+  await held.next();
+  await held.next();
+  // The second answer is there, the third step still waits: its count stays.
+  await waitFor(() => expect(cell("Red card", "Ira")).toHaveAccessibleName(/: 0,/));
+  expect(cell("Red card", "Fang")).toHaveAccessibleName(/: 1,/);
+  await held.next();
   await waitFor(() => expect(cell("Red card", "Ira")).toHaveAccessibleName(/: 1,/));
+  expect(state.changes).toEqual([-2, -3, -2]);
   expect(cell("Red card", "Fang")).toHaveAccessibleName(/: 1,/);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a swap id that comes back into use is named as it is shown", async () => {
+  // Fang's swap goes from "one" to "two"; then sharing Ira's own change brings "one" back.
+  const swap = (id: string, change: number, hero: string): SharedSwapOut => ({
+    id,
+    card: { name: "Red card", pitch: 1 },
+    change,
+    heroes: [hero],
+    plans: [plan(hero)],
+  });
+  const red = (now: number[], shared: number[]) => [row("Red card", { now, shared })];
+  let shown = grid({ swaps: [swap("one", -1, "Fang")], rows: red([3, 2, 2], [-1, 0, -1]) });
+  const named: unknown[] = [];
+  openApp(PATH, {
+    ...api().answers,
+    "/api/decks/1/matchups/grid": () => shown,
+    "/api/decks/1/shared-swaps": async (request: Request) => {
+      named.push(((await request.json()) as { again: string | null }).again);
+      const swaps = [swap("two", -2, "Fang"), swap("one", -1, "Ira")];
+      shown =
+        named.length === 1
+          ? grid({ swaps: swaps.slice(0, 1), rows: red([3, 1, 2], [-1, 0, -1]) })
+          : grid({ swaps, rows: red([3, 1, 2], [-1, 0, 1]) });
+      return shown;
+    },
+  });
+  const user = userEvent.setup();
+  (await screen.findByRole("button", { name: /^Red card against Fang/ })).focus();
+  await user.keyboard("-");
+  await user.click(await screen.findByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(cell("Red card", "Fang")).toHaveAccessibleName(/: 1,/));
+  await user.click(cell("Red card", "Ira"));
+  await user.click(screen.getByRole("button", { name: "Use in more matchups" }));
+  expect(await screen.findByRole("group", { name: "Groups of heroes" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Use in these matchups" }));
+  await waitFor(() => expect(cell("Red card", "Ira")).toHaveAccessibleName(/shared with Ira/));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  cell("Red card", "Ira").focus();
+  await user.keyboard("-");
+  await user.click(await screen.findByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(named).toEqual(["one", null, "one"]));
 });

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { FlagViewOut, MatchupOut, MatchupsOut } from "../client/types.gen";
 import { ANSWERS, deckPage, IRA, openApp } from "../testing/app";
+import { gate } from "../testing/gate";
 import { line, page, plan, row, sharedSwap, tab } from "../testing/matchups";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
@@ -820,7 +821,7 @@ test("no Acknowledge in all matchups when no other matchup has the warning", asy
 });
 
 test("fast steps after Everywhere all count", async () => {
-  const { state, share } = sharedSwap(-1, (swap) => ({ swaps: [swap] }));
+  const { state, share, held } = sharedSwap(-1, (swap) => ({ swaps: [swap] }));
   const shown = () => {
     const { id, change } = state.swap;
     const red = line("Red card", { now: 3 + change, changed: true, shared: id });
@@ -835,12 +836,60 @@ test("fast steps after Everywhere all count", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Everywhere" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await userEvent.click(screen.getByRole("button", { name: "Remove one Red card" }));
-  expect(screen.getByText("0 (−3)")).toBeVisible();
-  await waitFor(() => expect(state.changes).toEqual([-2, -3]));
   await userEvent.click(screen.getByRole("button", { name: "Add one Red card" }));
-  await waitFor(() => expect(state.changes).toEqual([-2, -3, -2]));
-  expect(await screen.findByText("1 (−2)")).toBeVisible();
+  // The first step asked for the same count as the third, which still waits after two answers.
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(state.changes).toEqual([-2, -3]));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await userEvent.click(screen.getByRole("button", { name: "Add one Red card" }));
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(state.changes).toEqual([-2, -3, -2, -1]));
+  expect(await screen.findByText("2 (−1)")).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("fast steps of one plan all count, also back to a count asked for before", async () => {
+  const held = gate();
+  const sent: number[] = [];
+  let now = 3;
+  const shown = () =>
+    page("Dorinthea", {
+      editor: { sideboard: [], main: [line("Red card", { now })], equipment: [] },
+    });
+  let newCards = 0;
+  open({
+    ...api().answers,
+    "/api/decks/1/matchup": shown,
+    "/api/decks/1/matchup/new-cards": () => {
+      newCards += 1;
+      return { cards: [] };
+    },
+    "/api/decks/1/matchup/copies": async (request: Request) => {
+      const { count } = (await request.json()) as { count: number };
+      sent.push(count);
+      await held.hold();
+      now = count;
+      return shown();
+    },
+  });
+  const less = await screen.findByRole("button", { name: "Remove one Red card" });
+  const more = screen.getByRole("button", { name: "Add one Red card" });
+  await waitFor(() => expect(newCards).toBe(1));
+  await userEvent.click(less);
+  await userEvent.click(less);
+  await userEvent.click(more);
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(sent).toEqual([2, 1, 2]));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await userEvent.click(more);
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(sent).toEqual([2, 1, 2, 3]));
+  // The new-card lines beside the plan are asked for again after the last edit.
+  await waitFor(() => expect(newCards).toBe(2));
 });
 
 test("an unsaved note stays with its deck when another deck opens", async () => {
@@ -871,4 +920,9 @@ test("an unsaved note stays with its deck when another deck opens", async () => 
   await screen.findByRole("heading", { name: "Blitz Ira" });
   await waitFor(async () => expect(await notesBox()).toHaveValue("Of deck two"));
   await waitFor(() => expect(saved).toEqual(["1: Mine"]));
+});
+
+test("the plans of a hero are a named group", async () => {
+  open(api().answers);
+  expect(await screen.findByRole("group", { name: "Plans of this hero" })).toBeVisible();
 });

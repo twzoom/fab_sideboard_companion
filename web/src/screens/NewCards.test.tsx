@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { NewCardsOut } from "../client/types.gen";
 import { ANSWERS, openApp } from "../testing/app";
+import { gate } from "../testing/gate";
 import { page, row, tab } from "../testing/matchups";
 
 const PLAN = { hero: "Fang, Dracai of Blades", kind: "plain" as const, name: "" };
@@ -79,4 +80,29 @@ test("a dismissal that works clears the error of the one before", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   await waitFor(() => expect(tries).toBe(2));
   await waitFor(() => expect(screen.queryByText("Not now.")).toBeNull());
+});
+
+test("a new-card line that is dismissed at the second try drops the error", async () => {
+  const held = gate();
+  let tries = 0;
+  openApp("/decks/1/matchups", {
+    ...ANSWERS,
+    "/api/decks/1/matchups": TAB,
+    "/api/decks/1/matchup": page("Fang", { plan: PLAN }),
+    "/api/decks/1/matchup/new-cards": FOUND,
+    "/api/decks/1/new-cards/dismiss-matchup": async () => {
+      tries += 1;
+      if (tries === 1) {
+        return Response.json({ error: { code: "refused", message: "Not now." } }, { status: 422 });
+      }
+      await held.hold();
+      return new Response(null, { status: 204 });
+    },
+  });
+  await screen.findByText("New sideboard card Anothos: reason.");
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(await screen.findByText("Not now.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(screen.queryByText("Not now.")).toBeNull());
+  await held.next();
 });

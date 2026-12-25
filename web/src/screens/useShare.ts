@@ -49,32 +49,38 @@ export function useShare(deckId: number) {
 }
 
 /**
- * Share a swap again with a new count, in every plan it is on in. The callers queue it with their
- * own edits.
+ * Share a swap again with a new count, in every plan it is on in.
  *
- * Another count is another shared swap with its own id, so a call made before the last one was
- * answered still names the old one: it is followed to the swap that took its place.
+ * Another count is another shared swap with its own id, so a step made before the last one is on
+ * screen still names the old one. Such steps are one run, which knows the id its last answer gave.
+ * A run ends (`settle`) once the screen shows the server's state: the server can bring an old id
+ * back into use, and a later step on it must name exactly that one.
  */
-export function useShareAgain(deckId: number): (what: ShareAgain) => Promise<GridOut> {
+export function useShareAgain(deckId: number) {
   const queryClient = useQueryClient();
   const path = { deck_id: deckId };
-  const followed = useRef(new Map<string, string>());
-  return async ({ card, swap, change }) => {
-    const next = followed.current;
-    let again = swap;
-    for (let to = next.get(again); to !== undefined; to = next.get(again)) again = to;
-    const { data: grid } = await shareSwap({
-      path,
-      body: { card: card.name, pitch: card.pitch, change, plans: [], again },
-      throwOnError: true,
-    });
-    const now = grid.swaps.find((s) => s.change === change && cardId(s.card) === cardId(card));
-    if (now !== undefined && now.id !== again) {
-      // An id can come back with its count: it leads nowhere then, so this never runs in a circle.
-      next.delete(now.id);
-      next.set(again, now.id);
-    }
-    queryClient.setQueryData(matchupGridQueryKey({ path }), grid);
-    return grid;
+  /** The open runs, by every id a step of them was shown. */
+  const runs = useRef(new Map<string, { id: string }>());
+  return {
+    /** Call at the click: the returned call is the caller's to queue with its other edits. */
+    step: ({ card, swap, change }: ShareAgain): (() => Promise<GridOut>) => {
+      const run = runs.current.get(swap) ?? { id: swap };
+      runs.current.set(swap, run);
+      return async () => {
+        const { data: grid } = await shareSwap({
+          path,
+          body: { card: card.name, pitch: card.pitch, change, plans: [], again: run.id },
+          throwOnError: true,
+        });
+        const now = grid.swaps.find((s) => s.change === change && cardId(s.card) === cardId(card));
+        if (now !== undefined) {
+          run.id = now.id;
+          runs.current.set(now.id, run);
+        }
+        queryClient.setQueryData(matchupGridQueryKey({ path }), grid);
+        return grid;
+      };
+    },
+    settle: () => runs.current.clear(),
   };
 }

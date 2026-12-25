@@ -8,7 +8,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage } from "../api";
 import {
   saveSettingsMutation,
@@ -56,7 +56,12 @@ export function SettingsPanel({ opened, onClose, update }: Props) {
 
 function Settings() {
   const queryClient = useQueryClient();
-  const { data } = useQuery(settingsOptions());
+  const { data: stored } = useQuery(settingsOptions());
+  // The settings with every change made here, until they are fetched after the last save: an
+  // answer that is older than a change never takes its place.
+  const [draft, setDraft] = useState<SettingsModel | null>(null);
+  const latest = useRef<SettingsModel | null>(null);
+  const data = draft ?? stored;
   const save = useMutation({
     ...saveSettingsMutation(),
     mutationKey: [SAVES],
@@ -73,9 +78,12 @@ function Settings() {
    * what is stored.
    */
   async function change(patch: Partial<SettingsModel>) {
-    const latest = queryClient.getQueryData<SettingsModel>(settingsQueryKey());
-    if (latest === undefined) return;
-    const next = { ...latest, ...patch };
+    const now = latest.current ?? data;
+    if (now === undefined) return;
+    const next = { ...now, ...patch };
+    latest.current = next;
+    setDraft(next);
+    // For a panel closed and opened again before the save is answered.
     queryClient.setQueryData(settingsQueryKey(), next);
     try {
       await save.mutateAsync({ body: next });
@@ -83,15 +91,16 @@ function Settings() {
     } catch (error) {
       setProblem(errorMessage(error));
     }
-    // Fetched before a waiting save, the settings would lose the change it holds.
-    if (queryClient.isMutating({ mutationKey: [SAVES] }) === 0) {
-      await queryClient.invalidateQueries();
-    }
+    if (queryClient.isMutating({ mutationKey: [SAVES] }) > 0) return;
+    await queryClient.invalidateQueries();
+    if (latest.current !== next) return;
+    latest.current = null;
+    setDraft(null);
   }
 
   function color(key: Color, patch: Partial<ColorWarningModel>) {
-    const latest = queryClient.getQueryData<SettingsModel>(settingsQueryKey());
-    if (latest !== undefined) void change({ [key]: { ...latest[key], ...patch } });
+    const now = latest.current ?? data;
+    if (now !== undefined) void change({ [key]: { ...now[key], ...patch } });
   }
 
   return (

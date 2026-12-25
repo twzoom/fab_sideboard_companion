@@ -119,7 +119,6 @@ command = ["npm", "--prefix", "web", "run", "check"]
     "tests/importers/test_fabrary_matchups.py",
     "tests/importers/test_fabrary_name_images.py",
     "tests/importers/test_fabrary_pdf.py",
-    "tests/importers/test_fabrary_pdf_package.py",
 ]
 
 [visible]

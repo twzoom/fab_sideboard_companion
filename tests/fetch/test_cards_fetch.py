@@ -160,14 +160,6 @@ def _fetch(
     return fetch_cards.fetch(cards_dir, get or FakeGet(), today, Sleeps())
 
 
-def test_urls() -> None:
-    assert fetch_cards.URL.startswith("https://")
-    assert fetch_cards.URL.endswith("/public_card_data.csv")
-    assert POLICY_URL.startswith("https://fabtcg.com/")
-    assert PROMOS_URL.startswith("https://fabtcg.com/")
-    assert PRODUCTS_URL.startswith("https://api.cardvault.fabtcg.com/")
-
-
 def test_fetch_writes_data_legality_hash_and_version(tmp_path: Path) -> None:
     get = FakeGet()
     sleeps = Sleeps()

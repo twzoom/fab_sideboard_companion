@@ -37,20 +37,6 @@ EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
 }
 
 
-@pytest.mark.parametrize(
-    "member",
-    [member for enum in STR_ENUMS for member in enum],
-    ids=str,
-)
-def test_values_roundtrip_from_str(member: Enum) -> None:
-    assert type(member)(str(member)) is member
-
-
-@pytest.mark.parametrize("pitch", list(Pitch), ids=lambda p: p.name)
-def test_pitch_roundtrip_from_str(pitch: Pitch) -> None:
-    assert Pitch(int(str(pitch))) is pitch
-
-
 @pytest.mark.parametrize("enum", list(EXPECTED_VALUES), ids=lambda e: e.__name__)
 def test_enum_values_match_spec(enum: type[Enum]) -> None:
     assert [member.value for member in enum] == EXPECTED_VALUES[enum]

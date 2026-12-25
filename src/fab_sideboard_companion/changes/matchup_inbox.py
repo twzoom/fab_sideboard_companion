@@ -9,11 +9,10 @@ Rules (spec "Matchup import from Fabrary", owner decisions):
 
 * ``hold`` stores a sync's matchups held for its review. A discarded review
   drops the held rows (``drop_held``) but keeps the ones only waiting for
-  release (rows of the old inbox, moved there by migration ``0020``, and rows
-  a release could not import).
+  release (rows of an older inbox, and rows a release could not import).
 * Once no review is pending, held rows wait for release like the others and
   replace the waiting rows of their names (the newer PDF wins). Trap: settle
-  newer-wins here, never in ``hold`` or the migration, or a discarded review
+  newer-wins here, never in ``hold``, or a discarded review
   loses the older rows too.
 * ``release_held`` imports every row once no review is pending and the
   default loadout is picked, in storage order; it is idempotent, so every

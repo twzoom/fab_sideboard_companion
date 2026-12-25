@@ -911,7 +911,7 @@ The UI both reads and edits the library (tags, rules, notes); the PDF renderer o
 | Piece     | Choice                                    | Why                                                                                                   |
 |-----------|-------------------------------------------|-------------------------------------------------------------------------------------------------------|
 | Language  | Python                                    | Your strongest language; fine for rule logic                                                          |
-| Storage   | SQLite                                    | One file, easy to back up, no server. Accessed through SQLModel, with Alembic migrations from day one |
+| Storage   | SQLite                                    | One file, easy to back up, no server. Accessed through SQLModel; the models are the schema, with no migrations until a release needs them |
 | UI        | React (TypeScript, Vite, Mantine) over FastAPI | A real app UI for one local user; the engine stays Python behind a small API                     |
 | PDF       | Jinja2 HTML templates + WeasyPrint        | Text flows across pages instead of being cut; layouts are editable CSS                                |
 | Import    | Fabrary text and decklist registration pdfs              | Fabrary's API rejects non-browser clients (see Fabrary integration)                                   |
@@ -936,7 +936,7 @@ whose output has to stay correct.
 | just                     | Dev commands                                        | `justfile` recipes wrap the run, test, card data, update and setup commands      |
 | prek                     | Git hooks                                           | Runs ruff, pyrefly and typos before each commit                                  |
 | pytest + pytest-cov      | Tests and coverage                                  | Keep coverage high on the engine and validator; the UI matters less              |
-| SQLModel + Alembic       | Typed tables and schema migrations                  | Required from day one, so saved sideboard state survives every data-model change |
+| SQLModel                 | Typed tables                                        | Saved sideboard state is typed, and an existing library file is checked against the models |
 | pytest-recording (vcrpy) | Recorded HTTP responses                             | Only if a live fetch is ever added; the export-based import needs none           |
 
 **Recommended additions**
@@ -991,7 +991,7 @@ review arrives in M5.
 
 | Milestone          | Includes                                                                                                                                                                                                                                                          | Usable result                                                             |
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
-| M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store with migrations, CC decklist validation                                          | Decks load and validate                                                   |
+| M1 Foundations     | Pinned card database, Fabrary deck import from the card list txt, the decklist registration pdf or both (main/sideboard inferred from the decklist registration pdf), deck store, CC decklist validation                                                          | Decks load and validate                                                   |
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as rule lines                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |

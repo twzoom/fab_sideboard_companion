@@ -110,7 +110,7 @@ def test_status_names_the_test_database(
     status = found.json()
     assert status["database"] == review_db.TEST
     assert status["path"] == str(db_path())
-    assert (status["note"], status["backup"], status["problem"]) == (None, None, None)
+    assert (status["note"], status["problem"]) == (None, None)
     assert status["card_data"] == "sample-1"
 
 
@@ -148,7 +148,7 @@ def test_status_reports_a_problem(
     problem = found.json()["problem"]
     assert problem["code"] == "card_data"
     assert problem["message"] == "No card data: run the fetch command"
-    assert set(problem) == {"code", "title", "message", "hint", "backup", "missing"}
+    assert set(problem) == {"code", "title", "message", "hint", "missing"}
 
 
 def test_decks_answer_503_with_the_problem(

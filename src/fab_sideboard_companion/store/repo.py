@@ -215,14 +215,12 @@ def list_decks(session: Session) -> list[Deck]:
 def newest_deck_id(session: Session) -> int | None:
     """Return the highest deck id ever given; None or 0 when no deck was ever saved.
 
-    A file built by the migrations has ``('deck', 0)`` in ``sqlite_sequence``
-    before its first deck; one made with ``create_all`` (the test fixtures)
-    has no row until then (None).
+    A new file has no ``sqlite_sequence`` row for ``deck`` before its first deck
+    (None); one from before ``open_library`` created files has ``('deck', 0)``.
 
     Deck ids are ``AUTOINCREMENT``, so this reads SQLite's ``sqlite_sequence``:
-    it counts deleted decks too and never goes down (migrations that recreate
-    ``deck`` restore it), so a deck created and deleted between a new-deck
-    stage and its confirm still makes it stale.
+    it counts deleted decks too and never goes down, so a deck created and
+    deleted between a new-deck stage and its confirm still makes it stale.
     """
     query = text("SELECT seq FROM sqlite_sequence WHERE name = :table")
     seq = session.connection().execute(query, {"table": "deck"}).scalar_one_or_none()
@@ -375,8 +373,7 @@ def delete_deck(session: Session, deck: Deck) -> None:
     The database cascades the delete (``ON DELETE CASCADE``) to the deck's
     versions and their cards, and to every later per-deck table (each needs
     that cascade). Its id is
-    never given again (``AUTOINCREMENT``, with migrations keeping the
-    sequence; see ``Deck``). Drop every reference to the deck
+    never given again (``AUTOINCREMENT``; see ``Deck``). Drop every reference to the deck
     and its versions after the call (ids kept by the UI included).
 
     Raises:

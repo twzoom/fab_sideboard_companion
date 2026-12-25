@@ -21,7 +21,6 @@ export const STATUS: StatusOut = {
   database: "library",
   path: "library.db",
   note: null,
-  backup: null,
   card_data: "vault-test",
   problem: null,
 };

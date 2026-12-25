@@ -1,4 +1,4 @@
-"""A deck's pending sync review (migration ``0011``).
+"""A deck's pending sync review.
 
 Same conventions as ``repo`` and ``plans``: the ``Session`` comes first, writes
 flush and never commit, the ``Deck`` must be loaded in that session. The stage

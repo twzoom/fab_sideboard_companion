@@ -34,7 +34,7 @@ line names the removed one it takes the place of (``replaces``).
 
 ``kind`` is the discriminator of scopes and targets. ``version`` is
 ``RULE_JSON_VERSION``; a stored rule must carry it, and any other value fails
-to load (a future format bump migrates stored rules). Loading is strict: an
+to load (a future format bump converts stored rules). Loading is strict: an
 unknown field, a missing required field, an unknown kind, a wrong type
 (``true`` for a pitch or count, ``1.5``, a string number) or a duplicate set
 entry raises ``pydantic.ValidationError`` (a ``ValueError``). Fields with a
@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 RULE_JSON_VERSION = 3
-"""Version of the stored rule JSON; bump it (and migrate) on a format change."""
+"""Stored rule JSON version; bump it (and convert old rules) on a format change."""
 
 MAX_COUNT = 99
 """Largest count of copies in a line."""

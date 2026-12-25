@@ -146,14 +146,14 @@ just render-pdfs   # out/words.pdf, out/dots.pdf, out/number.pdf; --out PATH
 
 Decks live in one SQLite file, `library.db`, in the OS user data folder (on Windows
 `%LOCALAPPDATA%\fab-sideboard-companion\library.db`). Set `FAB_SIDEBOARD_DB` to another file to override it
-(`get_engine(path)` overrides both). `store.db.upgrade_database()` creates a new file at the newest schema; an
-older file is copied to `library.db.<UTC timestamp>.bak` next to it, then upgraded. `uv run alembic current`
-and `uv run alembic upgrade head` use the same location (point the env var at a temp file when experimenting).
+(`get_engine(path)` overrides both). `store.db.open_library()` creates a new file from the models (`store/models.py`);
+a file that holds nothing at all counts as new. Any other file opens when it has every table and column of the models
+(extra ones are ignored), else it is refused with `LibraryFileError` and left unchanged.
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
 Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user
 picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
 `changes.deck_edit` stages a deck page edit as a plain `StagedChange`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
-deck with everything stored for it; deck ids are never reused (a migration recreating the table keeps its sequence).
+deck with everything stored for it; deck ids are never reused.
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the web app's `Review` screen shows a pending review).
 An import with an inferred split carries an `UnsidedReport` (`ExportFacts.unsided`, `Confirmed.unsided`): main deck
 cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it against the deck as it is now and
@@ -161,10 +161,19 @@ cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it aga
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 
-If an upgrade fails, the backup is restored and the app reports an error naming the backup file; a database written
-by a newer app version is refused untouched, and so is a file that holds the app's tables but was not created by its
-migrations (no schema version; no backup is made). After a successful upgrade only the 5 newest backups are kept,
-the new one always among them (older ones are deleted where possible, else logged; none after a failure).
+There are no migrations: a change to the models must keep the files that exist working.
+
+- A new table or column: existing files lack it and are refused.
+- A looser model (a column made nullable, a UNIQUE or CHECK constraint dropped or widened, a new enum value): the file
+  opens, but writing the new values fails.
+- A stricter model, or a changed `ON DELETE`: existing files don't get it.
+
+Each of these needs a step that updates the files, or migrations again. A new `NOT NULL` column then needs a server
+default, or older versions of the app can't write to the updated file. A table or a nullable column can be removed from
+the models alone. A `NOT NULL` column without a default can't: inserts into existing files would fail, so keep writing
+it (`PendingReviewRow.at`). `test_the_models_fit_an_existing_library` (`tests/store/test_db.py`) guards the columns
+and constraints against the frozen schema of existing files. It can't see a changed JSON format (`RULE_JSON_VERSION`,
+stored review stages): convert those on load.
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
 (`get_`/`set_pitch_display`, for the app's own screens; the PDF's pitch style is in its layout) and whether
@@ -252,15 +261,15 @@ temp folder is deleted when the app stops. A killed run leaves its `fab-sideboar
 them. Any other argument stops the app with a message.
 
 `--review-db` is for the owner's review of a branch (`pr-flow review`). It starts on a copy of your database
-(`FAB_SIDEBOARD_DB` or the default file; read-only, then upgraded in the copy) in the same kind of temp folder, with
+(`FAB_SIDEBOARD_DB` or the default file, read-only) in the same kind of temp folder, with
 a banner saying so. It uses an empty test database, with a note in the banner, when the branch changes database code
 (`DATABASE_CODE_PATHS` in `services/review_db.py`, compared with `origin/main`, uncommitted files included), git can't
-compare, or your database is missing, can't be copied or is newer than the branch. A killed run leaves a folder
+compare, or your database is missing, can't be copied or the branch can't open it. A killed run leaves a folder
 holding a copy of your data until the next start removes it. Agent checks never use it.
 
 It needs the downloaded card data (`scripts/fetch_cards.py`, see Setup) and opens the database above (set
-`FAB_SIDEBOARD_DB` to try it on a scratch file). On start it upgrades the database once (a banner names the backup
-when one was made); an upgrade error, a database from a newer app or missing card data is shown instead of the app.
+`FAB_SIDEBOARD_DB` to try it on a scratch file). A library that can't be opened or missing card data is shown instead
+of the app.
 Its first page is the drop box: Fabrary's card list txt (pasted or as a `.txt` file), its decklist registration pdf,
 or both, 2 MB each at most. A deck's pages are Deck (decklist, split, default loadout, tags), Matchups (the list, the
 plan editor, the all-matchups grid, shared rules) and Print (settings, preview, download); "Update from Fabrary" and
@@ -283,7 +292,7 @@ just run-api            # the API alone, as last built
 The web app's HTTP API (`src/fab_sideboard_companion/api/`: FastAPI routes and schemas over `services`) takes
 `--test-db` and `--review-db`, listens on this machine only and answers only requests for
 `127.0.0.1` or `localhost`. Its OpenAPI document is `/api/openapi.json`; `/api/status` names the database and
-reports a startup problem (database upgrade, card data) instead of stopping. Imports and edits in progress are
+reports a startup problem (database, card data) instead of stopping. Imports and edits in progress are
 kept in memory by id for 24 hours since their last use: a restart loses them.
 `POST /api/imports/check` says what the web app's drop box holds after its entries (one per kind, told apart by
 content); `POST /api/imports` makes a new deck from them at once (files are base64 in the JSON, at most 2 MB each) and

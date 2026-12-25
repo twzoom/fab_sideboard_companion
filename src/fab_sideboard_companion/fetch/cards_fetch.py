@@ -109,12 +109,11 @@ from fab_sideboard_companion.changes.card_update import apply_card_data, summary
 from fab_sideboard_companion.domain.hero_focus import heroes_without_focus
 from fab_sideboard_companion.fetch.hero_art import ArtReport, fetch_hero_art
 from fab_sideboard_companion.store.db import (
-    DatabaseTooNewError,
-    DatabaseUpgradeError,
+    LibraryFileError,
     get_engine,
     get_session,
+    open_library,
     resolve_db_path,
-    upgrade_database,
 )
 
 if TYPE_CHECKING:
@@ -734,7 +733,7 @@ def apply_to_library(
         return 0
     try:
         _progress("Updating your decks")
-        upgrade_database(db_path)
+        open_library(db_path)
         with get_session(get_engine(db_path)) as session:
             summary = apply_card_data(
                 session,
@@ -745,12 +744,14 @@ def apply_to_library(
                 today=dt.datetime.now().astimezone().date(),
             )
             session.commit()
-    except (
-        DatabaseUpgradeError,
-        DatabaseTooNewError,
-        SQLAlchemyError,
-        OSError,
-    ) as error:
+    except LibraryFileError as error:
+        # The app refuses the file too, so it won't apply the card data later.
+        _err(
+            f"fetch_cards: the card data {version} was fetched, but the decks were "
+            f"not updated. {error}\n"
+        )
+        return _NOT_APPLIED
+    except (SQLAlchemyError, OSError) as error:
         _err(
             f"fetch_cards: the card data {version} was fetched, but the decks were "
             f"not updated: {error}. The app applies it at its next start.\n"

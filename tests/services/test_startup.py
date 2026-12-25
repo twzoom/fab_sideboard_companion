@@ -7,8 +7,6 @@ from contextlib import closing
 from typing import TYPE_CHECKING
 
 import pytest
-import sqlalchemy as sa
-from sqlmodel import SQLModel
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDataMissingError
@@ -26,12 +24,10 @@ if TYPE_CHECKING:
 
 @pytest.fixture(autouse=True)
 def _fresh_caches() -> Iterator[None]:
-    """Forget the upgrades and the remembered problems of other tests."""
-    startup._opened.clear()
-    services.core._upgraded.clear()
+    """Forget the libraries other tests opened."""
+    services.core._opened.clear()
     yield
-    startup._opened.clear()
-    services.core._upgraded.clear()
+    services.core._opened.clear()
 
 
 def _library_file(build: Callable[[Path], object]) -> None:
@@ -47,38 +43,25 @@ def test_no_problem(library: services.core.Library) -> None:
     assert status.database == startup.LIBRARY
     assert status.path == store_db.resolve_db_path()
     assert status.card_data == "sample-1"
-    assert (status.note, status.backup) == (None, None)
+    assert status.note is None
 
 
-def _too_new(path: Path) -> None:
+def _other_file(path: Path) -> None:
     with closing(sqlite3.connect(path)) as connection:
-        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
-        connection.execute("INSERT INTO alembic_version VALUES ('zzz')")
+        connection.execute("CREATE TABLE marker (x)")
         connection.commit()
 
 
-def test_database_too_new(library: services.core.Library) -> None:
-    _library_file(_too_new)
+def test_a_refused_library_is_checked_again(library: services.core.Library) -> None:
+    _library_file(_other_file)
     problem = startup.startup_problem()
     assert problem is not None
     assert problem.code is ProblemCode.DATABASE
-    assert "newer version" in problem.message
-    assert problem.backup is None
-    assert "start the app again" in problem.hint.lower()
+    assert "it lacks" in problem.message
+    assert "reload this page" in problem.hint
     assert startup.app_status().card_data is None
-
-
-def _unversioned(path: Path) -> None:
-    engine = sa.create_engine(f"sqlite:///{path.as_posix()}")
-    SQLModel.metadata.create_all(engine)
-    engine.dispose()
-
-
-def test_unversioned_database(library: services.core.Library) -> None:
-    _library_file(_unversioned)
-    problem = startup.startup_problem()
-    assert problem is not None
-    assert problem.code is ProblemCode.DATABASE
+    store_db.resolve_db_path().unlink()
+    assert startup.startup_problem() is None
 
 
 def test_file_that_is_not_a_database(library: services.core.Library) -> None:
@@ -86,29 +69,6 @@ def test_file_that_is_not_a_database(library: services.core.Library) -> None:
     problem = startup.startup_problem()
     assert problem is not None
     assert problem.code is ProblemCode.DATABASE
-
-
-def test_failed_upgrade_is_tried_once(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, library: services.core.Library
-) -> None:
-    calls: list[str] = []
-
-    def upgrade(path: str) -> None:
-        backup = tmp_path / f"library.db.{len(calls)}.bak"
-        backup.write_bytes(b"")
-        calls.append(path)
-        msg = "the upgrade failed"
-        raise store_db.DatabaseUpgradeError(msg, backup)
-
-    monkeypatch.setattr(services.core, "upgrade_database", upgrade)
-    problems = [startup.startup_problem() for _ in range(3)]
-    assert len(calls) == 1
-    assert len(list(tmp_path.glob("*.bak"))) == 1
-    assert problems[0] == problems[2]
-    assert problems[0] is not None
-    assert problems[0].backup == tmp_path / "library.db.0.bak"
-    assert "Keep the backup file." in problems[0].hint
-    assert startup.app_status().backup == problems[0].backup
 
 
 def test_missing_card_data_then_fetched(
@@ -193,7 +153,7 @@ def test_parallel_calls_apply_once(
             moved.append(1)
 
     monkeypatch.setattr(services.core, "apply_card_data", apply)
-    startup.startup_problem()  # the database is upgraded before the race
+    startup.startup_problem()  # the database is opened before the race
     moved.clear()
     found: list[object] = []
     threads = [

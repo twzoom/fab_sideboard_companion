@@ -9,7 +9,7 @@ Tests patch a name where it is defined (``services.core.library``,
 ``parse_items``, ...) can be patched here, which reaches only those reads,
 not calls inside the package.
 
-The database is upgraded once per file and process (``startup``, held
+The database is opened once per file and process (``startup``, held
 by a process cache, ``core._ProcessCache``); the card database is held the same way and
 the engine comes from ``get_engine``, which already keeps one per file
 (``core.library``). Every call opens its own session and closes it
@@ -18,8 +18,7 @@ ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
 ``StagedSync``, ``StagedChange``) across requests, never ``Deck`` rows.
 
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
-``StaleSyncError``, ``DeckNotFoundError``, ``DatabaseUpgradeError`` (incl.
-``UnversionedDatabaseError``), ``DatabaseTooNewError`` and the card data
+``StaleSyncError``, ``DeckNotFoundError``, ``LibraryFileError`` and the card data
 errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 
 """

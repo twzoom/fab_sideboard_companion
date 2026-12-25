@@ -304,13 +304,13 @@ def card_versions(
 
 @pytest.fixture
 def tmp_sample_library(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> None:
-    """Run the services on the tmp database (upgraded) with the sample cards."""
+    """Run the services on the tmp database (opened) with the sample cards."""
     monkeypatch.setattr(
         services.core,
         "library",
         lambda: services.core.Library(get_engine(db_path()), db),
     )
-    services.core._upgraded(str(db_path()))
+    services.core._opened(str(db_path()))
 
 
 @pytest.fixture

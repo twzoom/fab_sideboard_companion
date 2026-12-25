@@ -14,7 +14,7 @@ from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
     get_session,
-    upgrade_database,
+    open_library,
 )
 from fab_sideboard_companion.store.models import (
     PendingChoiceRow,
@@ -39,7 +39,7 @@ FIX = StoredFix(
 
 def test_pending_review_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None:
     db_file = tmp_path / "library.db"
-    upgrade_database(db_file)
+    open_library(db_file)
     with get_session(get_engine(db_file)) as session:
         saved_id = deck_id(new_deck(session, card_db))
         deck = repo.get_deck(session, saved_id)

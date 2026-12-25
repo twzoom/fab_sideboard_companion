@@ -2324,10 +2324,6 @@ export type ProblemOut = {
      */
     hint: string;
     /**
-     * Backup
-     */
-    backup: string | null;
-    /**
      * Missing
      */
     missing: boolean;
@@ -3108,10 +3104,6 @@ export type StatusOut = {
      * Note
      */
     note: string | null;
-    /**
-     * Backup
-     */
-    backup: string | null;
     /**
      * Card Data
      */

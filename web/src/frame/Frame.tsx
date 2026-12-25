@@ -26,9 +26,6 @@ export function Frame() {
       {status?.problem && !status.problem.missing && (
         <Problem title={status.problem.title} message={status.problem.message}>
           <Text>{status.problem.hint}</Text>
-          {status.problem.backup !== null && (
-            <Text>Backup of your database: {status.problem.backup}</Text>
-          )}
         </Problem>
       )}
     </div>

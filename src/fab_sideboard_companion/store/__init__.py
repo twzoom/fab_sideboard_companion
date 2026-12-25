@@ -1,1 +1,1 @@
-"""SQLModel tables, persistence and Alembic migrations."""
+"""SQLModel tables and persistence."""

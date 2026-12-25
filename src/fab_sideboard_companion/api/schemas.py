@@ -119,7 +119,6 @@ class ProblemOut(_Out):
     title: str
     message: str
     hint: str
-    backup: Path | None
     missing: bool
 
 
@@ -129,7 +128,6 @@ class StatusOut(_Out):
     database: str
     path: Path | None
     note: str | None
-    backup: Path | None
     card_data: str | None
     problem: ProblemOut | None
 

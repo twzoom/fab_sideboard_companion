@@ -10548,18 +10548,6 @@
             "type": "string",
             "title": "Hint"
           },
-          "backup": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "path"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backup"
-          },
           "missing": {
             "type": "boolean",
             "title": "Missing"
@@ -10571,7 +10559,6 @@
           "title",
           "message",
           "hint",
-          "backup",
           "missing"
         ],
         "title": "ProblemOut",
@@ -11745,18 +11732,6 @@
             ],
             "title": "Note"
           },
-          "backup": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "path"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Backup"
-          },
           "card_data": {
             "anyOf": [
               {
@@ -11784,7 +11759,6 @@
           "database",
           "path",
           "note",
-          "backup",
           "card_data",
           "problem"
         ],

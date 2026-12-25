@@ -30,7 +30,7 @@ PATCHED_IN_CORE = {
     "run_fetch",
     "run_pango_setup",
     "today",
-    "upgrade_database",
+    "open_library",
 }
 
 

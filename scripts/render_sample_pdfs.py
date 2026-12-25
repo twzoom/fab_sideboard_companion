@@ -64,7 +64,7 @@ from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
     get_session,
-    upgrade_database,
+    open_library,
 )
 from fab_sideboard_companion.store.resolution import current_tags, resolve_all
 
@@ -408,7 +408,7 @@ def sample_sheets(
     database: Path, cards: CardDatabase, today: dt.date
 ) -> tuple[tuple[MatchupSheet, ...], PrintInfo]:
     """Build the sample deck in the new file ``database``; return what to print."""
-    upgrade_database(database)
+    open_library(database)
     with get_session(get_engine(database)) as session:
         deck_id = import_deck(session, cards)
         add_matchups(session, cards, deck_id)

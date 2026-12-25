@@ -41,8 +41,8 @@ from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
     get_session,
+    open_library,
     resolve_db_path,
-    upgrade_database,
     write_session,
 )
 
@@ -141,7 +141,7 @@ class _ProcessCache[R]:
     """A function's results for this process, computed once per argument.
 
     Each cache has its
-    own lock, so two browser sessions never upgrade or load at once (and one
+    own lock, so two browser sessions never open or load at once (and one
     cached call calling another can't deadlock). An exception is not cached:
     the next call tries again. ``maxsize`` keeps only the newest results.
     """
@@ -167,8 +167,8 @@ def _process_cache[R](
 
 
 @_process_cache()
-def _upgraded(path: str) -> Path | None:
-    return upgrade_database(path)
+def _opened(path: str) -> None:
+    open_library(path)
 
 
 @_process_cache(maxsize=1)

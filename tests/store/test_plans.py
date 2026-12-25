@@ -23,7 +23,7 @@ from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
     get_session,
-    upgrade_database,
+    open_library,
 )
 from fab_sideboard_companion.store.models import (
     AckFingerprintRow,
@@ -168,7 +168,7 @@ def saved_plan(session: Session, db: CardDatabase, name: str = "Dash") -> Deck:
 
 def test_matchup_roundtrip(tmp_path: Path, card_db: CardDatabase) -> None:
     db_file = tmp_path / "library.db"
-    upgrade_database(db_file)
+    open_library(db_file)
     with get_session(get_engine(db_file)) as session:
         saved_id = deck_id(saved_plan(session, card_db))
         session.commit()

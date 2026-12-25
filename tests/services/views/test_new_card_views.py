@@ -69,7 +69,8 @@ def test_matchups_sorted_by_label_with_the_first_reason_prefilled() -> None:
 
 
 def test_draft_from_lines(card_db: CardDatabase) -> None:
-    draft = rule_views.draft_from_lines(deck_swap(ins={NEW: 2}))
+    base = rule_views.RuleDraft(opponent_tags=("aggro",))
+    draft = rule_views.draft_from_lines(deck_swap(ins={NEW: 2}), base)
 
     (line,) = draft.lines
     assert (line.key, line.count, line.side) == (NEW, 2, Side.ADD)
@@ -79,7 +80,6 @@ def test_draft_from_lines(card_db: CardDatabase) -> None:
         rule_id="00000000-0000-4000-8000-000000000002",
         priority=0,
         cards=card_db,
-        hero=ZED,
     )
     assert isinstance(built, Rule)
     assert built.lines == deck_swap(ins={NEW: 2})

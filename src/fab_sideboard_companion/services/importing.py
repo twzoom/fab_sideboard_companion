@@ -21,7 +21,6 @@ from fab_sideboard_companion.importers import (
 )
 from fab_sideboard_companion.services import core, import_box
 from fab_sideboard_companion.services.core import _cards, _session
-from fab_sideboard_companion.services.import_box import too_big
 from fab_sideboard_companion.services.views.models import (
     Confirmed,
     MatchupState,
@@ -46,35 +45,13 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.services.import_box import ImportItem
-    from fab_sideboard_companion.services.views.models import (
-        DroppedFile,
-    )
 
 
 # --- Import -------------------------------------------------------------------
 
 
-def parse_inputs(text: str | None, dropped: DroppedFile | None) -> ParsedExports:
-    """Read the pasted text and/or the dropped file (``parse_inputs``).
-
-    Inputs are told apart by content (a PDF starts with ``%PDF-``), so a
-    dropped ``.txt`` is the card list txt. A file over 2 MB is refused unread.
-
-    Raises:
-        ImportFailedError: with ``reason`` and ``problems``.
-
-    """
-    inputs: list[str | bytes] = [] if text is None else [text]
-    if dropped is not None:
-        message = too_big(dropped)
-        if message is not None:
-            raise ImportFailedError(message)
-        inputs.append(dropped.data)
-    return parse_export_inputs(_cards(), *inputs, aliases=core.hero_aliases())
-
-
 def parse_items(items: Sequence[ImportItem]) -> ParsedExports:
-    """Read what the Import Deck page's box holds (``parse_inputs``).
+    """Read what the Import Deck page's box holds (``importers.parse_inputs``).
 
     A dropped PDF's file name gives the deck name (``pdf_deck_name``).
 

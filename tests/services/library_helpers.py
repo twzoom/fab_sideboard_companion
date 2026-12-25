@@ -37,7 +37,11 @@ from tests.factories import (
     sage_card_db,
     unreleased_hero_db,
 )
-from tests.services.services_helpers import create_matchup, moved
+from tests.services.services_helpers import (
+    create_matchup,
+    moved,
+    parse_text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -319,17 +323,13 @@ def pending_deck(
 ) -> int:
     """Return a deck with one matchup and a sync (a card moved) waiting for review."""
     created = services.confirm_sync(
-        services.stage_sync(
-            services.importing.parse_inputs(text_export(), None), NEW_DECK
-        )
+        services.stage_sync(parse_text(text_export()), NEW_DECK)
     )
     deck_id = created.deck_id
     tab = services.matchups_tab(deck_id)
     assert tab is not None
     create_matchup(deck_id, tab.not_started[0].hero)
-    staged = services.stage_sync(
-        services.importing.parse_inputs(text_export(), None), SyncTarget(deck_id)
-    )
+    staged = services.stage_sync(parse_text(text_export()), SyncTarget(deck_id))
     result = services.confirm_sync(staged, moved(staged.decklist, db))
     assert result.pending
     return deck_id

@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, HandUse, Pitch
 from fab_sideboard_companion.domain.icons import HANDS, icon_for
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
@@ -30,9 +30,7 @@ from fab_sideboard_companion.domain.loadout import (
     sorted_zones,
     validate,
 )
-from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
-from fab_sideboard_companion.importers.fabrary.deck import hero_formats
 from fab_sideboard_companion.services.views.models import (
     PAIRS,
     ConflictView,
@@ -41,9 +39,7 @@ from fab_sideboard_companion.services.views.models import (
     LoadoutAnswer,
     LoadoutLine,
     LoadoutPick,
-    MatchupLine,
     Metric,
-    ParsedSummary,
     SlotRow,
     SplitRow,
     WornState,
@@ -52,17 +48,13 @@ from fab_sideboard_companion.services.views.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
     from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.diff import DecklistDiff
-    from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
-    from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
-    from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.services.views.models import Counts
 
 DECKLIST = "Decklist"
@@ -251,16 +243,6 @@ def loadout_pick(
     if isinstance(derived, NeedsChoice):
         return LoadoutPick.OPEN if choice is None else LoadoutPick.STALE
     return None
-
-
-def pick_reason(pick: LoadoutPick | None) -> str:
-    """Return the deck editor's words for why a default loadout pick is needed.
-
-    ``None`` (an unsaved edit opened the pick) reads like ``OPEN``.
-    """
-    if pick is LoadoutPick.STALE:
-        return "and the saved choice no longer applies"
-    return "and no default was picked"
 
 
 # --- Split editor -------------------------------------------------------------
@@ -695,32 +677,6 @@ def equipment_view(
 # --- Import -------------------------------------------------------------------
 
 
-def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
-    """Return what the exports say: sources, name, hero, format, link.
-
-    A decklist registration pdf alone states no format: it is the one inferred
-    from the hero, else open (``format`` is ``None``).
-    """
-    text = parsed.text
-    if text is not None and parsed.pdf is not None:
-        sources = "card list txt and decklist registration pdf"
-    else:
-        sources = (
-            "card list txt" if text is not None else "decklist registration pdf only"
-        )
-    return ParsedSummary(
-        sources=sources,
-        has_text=text is not None,
-        name=None if text is None else text.name,
-        hero=parsed.hero,
-        format=parsed.format,
-        stated_format=parsed.stated_format,
-        deck_link=parsed.deck_link,
-        format_options=parsed.format_options,
-        legal_formats=hero_formats(cards.get(parsed.hero_key)),
-    )
-
-
 _MONTHS = (
     "Jan",
     "Feb",
@@ -756,64 +712,4 @@ def format_modified(
     return f"{local.day} {_MONTHS[local.month - 1]} {local.year}, {clock}"
 
 
-def option_label(
-    option: TargetOption, *, now: datetime, zone: tzinfo | None = None
-) -> str:
-    """Return a saved-deck option as the choice list shows it.
-
-    "Name (Format) · same link · modified <time>" (``same link`` only for a deck
-    holding the export's link).
-    """
-    parts = [option.label]
-    if option.link_match:
-        parts.append("same link")
-    if option.modified_at is not None:
-        parts.append(
-            f"modified {format_modified(option.modified_at, now=now, zone=zone)}"
-        )
-    return " · ".join(parts)
-
-
 # --- Matchup import -------------------------------------------------------------
-
-
-def _cards_text(deck_size: int, *, fat: bool) -> str:
-    return f"{deck_size}{' (fat deck)' if fat else ''}"
-
-
-def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
-    """Return a Fabrary matchup's summary line for the hero picker."""
-    rules = rules_for(fmt)
-    fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck
-    return MatchupLine(
-        turn_order=matchup.turn_order.value,
-        cards=f"{_cards_text(matchup.deck_size, fat=fat)} cards",
-        changes=tuple((change.delta, change.key) for change in matchup.changes),
-        note=matchup.note,
-    )
-
-
-_LISTED = 5
-
-
-def _listed(names: Sequence[str]) -> str:
-    """Return up to ``_LISTED`` names, then "… (n)" for the rest."""
-    shown = " · ".join(names[:_LISTED])
-    return shown + (f" · … ({len(names)})" if len(names) > _LISTED else "")
-
-
-def matchups_message(result: AutoImportResult) -> str:
-    """Return what the automatic Fabrary matchup import did, as one plain paragraph."""
-    if not (result.created or result.skipped):
-        return "Fabrary matchups: nothing new to import."
-    text = (
-        f"Fabrary matchups: {len(result.created)} imported, "
-        f"{len(result.skipped)} skipped"
-    )
-    text += "."
-    if result.created:
-        text += f" Imported: {_listed([str(plan) for plan in result.created])}."
-    if result.skipped:
-        skipped = [f"{item.name} ({item.why})" for item in result.skipped]
-        text += f" Skipped: {_listed(skipped)}."
-    return text

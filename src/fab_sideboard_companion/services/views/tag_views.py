@@ -9,18 +9,14 @@ its main-deck or default-loadout copies, its Side count its sideboard copies
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.rules import TagTarget
 from fab_sideboard_companion.domain.tag_stats import stat_label, tag_label
-from fab_sideboard_companion.domain.tags import CORE, PREFIXES, TURN_ORDER_TAGS
-from fab_sideboard_companion.domain.targets import Target, TargetKind
-from fab_sideboard_companion.engine.matching import rule_label
+from fab_sideboard_companion.domain.tags import CORE, PREFIXES
+lazy from fab_sideboard_companion.domain.cards import CardKey
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Mapping
 
     from fab_sideboard_companion.domain.decklist import DeckList
-    from fab_sideboard_companion.domain.rules import Rule
     from fab_sideboard_companion.domain.tags import DeckTags
 
 KIND_LOCK = "lock"
@@ -78,9 +74,6 @@ class TagsView:
     """Every role tag in use, sorted: the multi-selects' options."""
     options: tuple[RankingOption, ...]
     rankings: Mapping[str, tuple[RankingRow, ...]]
-    used_by: Mapping[str, tuple[str, ...]]
-    """Labels of the rules whose tag swaps name the tag (any scope)."""
-    opponent: OpponentSection
 
 
 def _counts(decklist: DeckList, key: CardKey) -> tuple[int, int]:
@@ -188,121 +181,16 @@ def ranking_rows(
     return tuple(rows)
 
 
-def used_by(
-    rules: Iterable[Rule], tag: str, role_names: Collection[str] = ()
-) -> tuple[str, ...]:
-    """Return the labels of the rules whose tag swaps name ``tag``."""
-    return tuple(
-        rule_label(rule, role_names)
-        for rule in rules
-        if any(
-            isinstance(line.target, TagTarget) and line.target.tag == tag
-            for line in rule.lines
-        )
-    )
-
-
-def used_by_text(labels: Iterable[str]) -> str:
-    """Return the "Used by" caption text."""
-    found = list(labels)
-    if not found:
-        return "Not used by a rule"
-    return "Used by: " + ", ".join(f'"{name}"' for name in found)
-
-
-@dataclass(frozen=True)
-class OpponentTag:
-    """One opponent tag: its heroes (names) and how many general rules name it."""
-
-    tag: str
-    heroes: tuple[str, ...]
-    rules: int
-    builtin: bool = False
-    """A turn-order tag: always listed, never renamed."""
-    targeted: bool = False
-    """A tag matchup targets it."""
-
-    @property
-    def used_text(self) -> str:
-        """Return "used by N rules" (or "not used by a rule").
-
-        A built-in tag's text starts with "sets turn order · ".
-        """
-        if not self.rules:
-            used = "not used by a rule"
-        else:
-            used = f"used by {self.rules} rule" + ("" if self.rules == 1 else "s")
-        return f"sets turn order · {used}" if self.builtin else used
-
-
-@dataclass(frozen=True)
-class OpponentSection:
-    """The Opponent tags section: tags, and the heroes a tag can be given."""
-
-    tags: tuple[OpponentTag, ...]
-    hero_options: tuple[str, ...]
-
-
-def opponent_section(
-    tags: DeckTags,
-    legal_heroes: Iterable[str],
-    rules: Iterable[Rule],
-    targeted: frozenset[str] = frozenset(),
-) -> OpponentSection:
-    """Return the opponent tags and the hero options.
-
-    The built-in turn-order tags come first, with or without heroes, then the
-    others sorted case-insensitively, the tags in ``targeted`` (those a matchup
-    targets) among them even without a hero. Options are the format's legal heroes plus any hero already tagged, by name.
-    """
-    rule_list = list(rules)
-    found = []
-    own = sorted(
-        (tags.opponent_tag_names | targeted) - TURN_ORDER_TAGS.keys(),
-        key=lambda n: (n.casefold(), n),
-    )
-    for name in (*TURN_ORDER_TAGS, *own):
-        heroes = sorted(h.name for h, n in tags.opponent if n == name)
-        listed = CardKey(Target(TargetKind.TAG, name).name)
-        count = sum(
-            1
-            for rule in rule_list
-            if rule.condition is not None
-            and (
-                name in rule.condition.opponent_tags or listed in rule.condition.heroes
-            )
-        )
-        found.append(
-            OpponentTag(
-                name,
-                tuple(heroes),
-                count,
-                builtin=name in TURN_ORDER_TAGS,
-                targeted=name in targeted,
-            )
-        )
-    tagged = {h.name for h, _ in tags.opponent}
-    options = sorted(set(legal_heroes) | tagged)
-    return OpponentSection(tuple(found), tuple(options))
-
-
 def build(
     decklist: DeckList,
     tags: DeckTags,
     inferred: Mapping[CardKey, frozenset[str]],
-    rules: Iterable[Rule],
-    legal_heroes: Iterable[str] = (),
 ) -> TagsView:
     """Return the whole Tags tab view."""
-    rule_list = list(rules)
     options = ranking_options(tags)
     return TagsView(
         rows=card_tag_rows(decklist, tags, inferred),
         role_options=tuple(sorted(tags.role_tag_names)),
         options=options,
         rankings={o.tag: ranking_rows(o.tag, decklist, tags) for o in options},
-        used_by={
-            o.tag: used_by(rule_list, o.tag, tags.role_tag_names) for o in options
-        },
-        opponent=opponent_section(tags, legal_heroes, rule_list),
     )

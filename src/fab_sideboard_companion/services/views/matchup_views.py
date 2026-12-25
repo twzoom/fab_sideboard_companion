@@ -82,7 +82,6 @@ KIND_INFO = "info"
 
 CHOICE_MESSAGE = "Pick the default loadout on the Deck tab first."
 
-CHOICE_DEFAULT = "default"
 NOTE_PREVIEW_LENGTH = 80
 """The most characters of a note the Matchups tab shows."""
 
@@ -90,26 +89,9 @@ NOTE_PREVIEW_LENGTH = 80
 # --- Turn order ---------------------------------------------------------------
 
 
-def turn_choice(order: TurnOrder | None) -> str:
-    """Return the radio option of a stored turn order, or "default" when unset."""
-    return CHOICE_DEFAULT if order is None else order.value
-
-
-def turn_order_from_choice(choice: str) -> TurnOrder | None:
-    """Return the stored turn order of a radio option (``None`` for default)."""
-    return None if choice == CHOICE_DEFAULT else TurnOrder(choice)
-
-
 def order_words(order: TurnOrder) -> str:
     """Return "first", "second" or "no preference"."""
     return order.value.replace("_", " ")
-
-
-def _go(order: TurnOrder) -> str:
-    """Return "Go first", "Go second" or "No preference"."""
-    if order is TurnOrder.NO_PREFERENCE:
-        return order_words(order).capitalize()
-    return f"Go {order_words(order)}"
 
 
 def turn_text(
@@ -128,13 +110,6 @@ def turn_text(
     if deck_default is None:
         return "Deck default"
     return f"{order_words(deck_default).capitalize()} (default)"
-
-
-def automatic_label(deck_default: TurnOrder, tag_order: TurnOrder | None) -> str:
-    """Return the radio label of the unset choice, naming what applies."""
-    if tag_order is not None:
-        return f"Automatic: {_go(tag_order)} (opponent tag)"
-    return f"Automatic: {_go(deck_default)} (deck default)"
 
 
 _BUILT_IN_TURNS = {
@@ -243,19 +218,6 @@ class HeroEntry:
     hero: str
     label: str
     traits: tuple[str, ...] = ()
-
-
-def filter_heroes(entries: Iterable[HeroEntry], text: str) -> tuple[HeroEntry, ...]:
-    """Return the entries whose label or full name contains ``text``.
-
-    The text is trimmed and the case ignored.
-    """
-    needle = text.strip().casefold()
-    return tuple(
-        entry
-        for entry in entries
-        if needle in entry.label.casefold() or needle in entry.hero.casefold()
-    )
 
 
 @dataclass(frozen=True)

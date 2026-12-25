@@ -17,11 +17,14 @@ from fab_sideboard_companion.importers.fabrary.deck import UnsidedReport
 from fab_sideboard_companion.services.core import release_waiting
 from fab_sideboard_companion.services.import_box import ImportItem
 from fab_sideboard_companion.services.review_flow import export_diff
-from fab_sideboard_companion.services.views.models import DroppedFile
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.db import get_session
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
-from tests.services.services_helpers import SINK
+from tests.services.services_helpers import (
+    SINK,
+    parse_file,
+    parse_text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,7 +51,7 @@ def test_new_deck_then_unchanged_resync(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     assert services.list_decks() == []
-    parsed = services.importing.parse_inputs(text_export(), None)
+    parsed = parse_text(text_export())
     staged = services.stage_sync(parsed, NEW_DECK)
     diff = export_diff(staged.decklist)
     assert len(diff.added) == 5
@@ -65,7 +68,7 @@ def test_new_deck_then_unchanged_resync(
         "Test deck",
         "Dorinthea Ironsong",
     )
-    again = services.importing.parse_inputs(text_export(), None)
+    again = parse_text(text_export())
     restaged = services.stage_sync(again, SyncTarget(result.deck_id))
     assert restaged.is_empty
     done = services.confirm_sync(restaged)
@@ -91,9 +94,7 @@ def test_stage_sync_passes_split_mode(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
-    parsed = services.importing.parse_inputs(
-        None, DroppedFile("cindra.pdf", len(data), data)
-    )
+    parsed = parse_file("cindra.pdf", data)
     inferred = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     assert inferred.split_mode is PdfSplitMode.INFER
     staged = services.stage_sync(parsed, NEW_DECK, PdfSplitMode.KEEP, fmt=Format.CC)
@@ -120,9 +121,7 @@ def test_import_reports_unsided_cards(
 def test_confirm_twice_is_stale(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
-    staged = services.stage_sync(
-        services.importing.parse_inputs(text_export(), None), NEW_DECK
-    )
+    staged = services.stage_sync(parse_text(text_export()), NEW_DECK)
     services.confirm_sync(staged)
     with pytest.raises(StaleSyncError):
         services.confirm_sync(staged)
@@ -133,9 +132,7 @@ def test_dropped_text_file_is_the_card_list_txt(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     data = text_export().encode()
-    parsed = services.importing.parse_inputs(
-        None, DroppedFile("deck.txt", len(data), data)
-    )
+    parsed = parse_file("deck.txt", data)
     assert parsed.text is not None
     assert parsed.pdf is None
 
@@ -161,25 +158,9 @@ def test_parse_items_passes_pdf_file_name(
     assert all(call["aliases"] == services.core.hero_aliases() for call in calls)
 
 
-def test_dropped_file_over_two_megabytes_is_refused_unread(
-    library: services.core.Library,
-) -> None:
-    big = DroppedFile("scan.pdf", 3 * 1024 * 1024, b"")
-    message = services.importing.too_big(big)
-    assert message is not None
-    assert "scan.pdf is 3.0 MB" in message
-    assert "at most 2 MB" in message
-    assert (
-        services.importing.too_big(DroppedFile("a.pdf", services.MAX_UPLOAD_BYTES, b""))
-        is None
-    )
-    with pytest.raises(ImportFailedError, match="at most 2 MB"):
-        services.importing.parse_inputs("", big)
-
-
 def test_bad_text_fails_with_the_line(library: services.core.Library) -> None:
     with pytest.raises(ImportFailedError) as caught:
-        services.importing.parse_inputs("Name: x\nHero: Nobody At All\n", None)
+        parse_text("Name: x\nHero: Nobody At All\n")
     assert caught.value.reason.startswith("The card list txt can't be imported")
 
 
@@ -194,9 +175,7 @@ def test_dropped_dot_style_pdf_parses(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "cindra_dots.pdf").read_bytes()
-    parsed = services.importing.parse_inputs(
-        None, DroppedFile("cindra.pdf", len(data), data)
-    )
+    parsed = parse_file("cindra.pdf", data)
     assert parsed.pdf is not None
     assert parsed.hero_key == CardKey("Cindra, Dracai of Retribution")
     keys = {change.key for m in parsed.pdf.matchups for change in m.changes}
@@ -211,9 +190,7 @@ def test_dropped_pdf_with_name_images_parses(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / "name_images.pdf").read_bytes()
-    parsed = services.importing.parse_inputs(
-        None, DroppedFile("names.pdf", len(data), data)
-    )
+    parsed = parse_file("names.pdf", data)
     assert parsed.pdf is not None
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     assert staged.decklist.main[CardKey("Riches of Trōpal-Dhani", Pitch.YELLOW)] == 1
@@ -288,7 +265,7 @@ def test_picked_loadout_warns(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """An import whose equipment overflows picks the default loadout and says so."""
-    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    parsed = parse_text(text_export(arena=OVERFLOW))
     staged = services.stage_sync(parsed, NEW_DECK)
     confirmed = services.confirm_sync(staged, parsed=parsed)
     assert confirmed.loadout_warning is not None
@@ -320,7 +297,7 @@ def test_picked_loadout_warning_reaches_the_review(
         return submit(session, database, staged, answers, today=today)
 
     monkeypatch.setattr(review, "submit_sync", spy)
-    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    parsed = parse_text(text_export(arena=OVERFLOW))
     confirmed = services.confirm_sync(
         services.stage_sync(parsed, NEW_DECK), parsed=parsed
     )
@@ -334,7 +311,7 @@ def test_own_loadout_pick_wins(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """The user's pick, now or stored, is never replaced by the import's."""
-    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    parsed = parse_text(text_export(arena=OVERFLOW))
     staged = services.stage_sync(parsed, NEW_DECK)
     own = services.confirm_sync(staged, loadout_choice={TALISHAR: 1}, parsed=parsed)
     assert own.loadout_warning is None
@@ -348,7 +325,7 @@ def test_without_exports_the_pick_stays_open(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
     """Owner decision: only an import picks; a deck edit (no exports) still asks."""
-    parsed = services.importing.parse_inputs(text_export(arena=OVERFLOW), None)
+    parsed = parse_text(text_export(arena=OVERFLOW))
     confirmed = services.confirm_sync(services.stage_sync(parsed, NEW_DECK))
     assert confirmed.loadout_warning is None
     assert services.deck_view(confirmed.deck_id).loadout_pick is not None
@@ -366,7 +343,7 @@ def test_cc_fixtures_import_at_once(
     found = services.core.Library(engine, pdf_card_db)
     monkeypatch.setattr(services.core, "library", lambda: found)
     data = (FABRARY / name).read_bytes()
-    parsed = services.importing.parse_inputs(None, DroppedFile(name, len(data), data))
+    parsed = parse_file(name, data)
     assert parsed.pdf is not None
     staged = services.stage_sync(parsed, NEW_DECK, fmt=Format.CC)
     confirmed = services.confirm_sync(staged, parsed=parsed)

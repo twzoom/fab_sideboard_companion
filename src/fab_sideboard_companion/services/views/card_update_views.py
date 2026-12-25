@@ -217,11 +217,6 @@ def fading_lines(summary: CardUpdateSummary) -> tuple[str, str, str]:
     return HEADING, f"now {summary.to_version}", _fading_counts(summary.cards)
 
 
-def updated_message(version: str) -> str:
-    """Return the note of an update that left no summary (plain text)."""
-    return f"The card data is now {version}."
-
-
 def failure_reason(stderr: str) -> str | None:
     """Return the fetch script's error message, on one line, if it printed one.
 

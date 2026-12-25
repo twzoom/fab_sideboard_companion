@@ -5,10 +5,7 @@ import pytest
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.tags import DeckTags
-from fab_sideboard_companion.pdf.settings import PdfSettings, SheetField
 from fab_sideboard_companion.services.views import export_views
-
-DEFAULTS = PdfSettings.defaults()
 
 
 def test_file_name_replaces_forbidden_characters() -> None:
@@ -20,55 +17,6 @@ def test_file_name_replaces_forbidden_characters() -> None:
 @pytest.mark.parametrize("deck_name", ["", "  ", "..", " . . "])
 def test_file_name_empty_falls_back(deck_name: str) -> None:
     assert export_views.file_name(deck_name) == "deck - matchup notes.pdf"
-
-
-@pytest.mark.parametrize(
-    ("matchups", "attention", "archived", "text"),
-    [
-        (0, 0, 0, "No matchups to print yet. Create one on the Matchups tab."),
-        (1, 0, 0, "1 matchup prints."),
-        (1, 1, 0, "1 matchup prints (1 Needs attention)."),
-        (4, 0, 2, "4 matchups print, 2 archived."),
-        (4, 1, 1, "4 matchups print (1 Needs attention), 1 archived."),
-    ],
-)
-def test_count_text_variants(
-    matchups: int, attention: int, archived: int, text: str
-) -> None:
-    view = export_views.ExportView("Dori", matchups, attention, archived=archived)
-    assert export_views.count_text(view) == text
-
-
-def test_change_setting_valid() -> None:
-    changed = export_views.change_setting(DEFAULTS, "columns", 2)
-    assert changed.columns == 2
-    assert changed.model_dump() == DEFAULTS.model_dump() | {"columns": 2}
-    assert DEFAULTS.columns == 3
-
-
-@pytest.mark.parametrize(("name", "value"), [("columns", 99), ("font_pt", 24.5)])
-def test_change_setting_out_of_range_readable(name: str, value: object) -> None:
-    with pytest.raises(ValueError, match="not valid") as raised:
-        export_views.change_setting(DEFAULTS, name, value)
-    assert str(raised.value) == "This value is not valid. This change was not saved."
-
-
-def test_change_setting_font_size() -> None:
-    assert export_views.change_setting(DEFAULTS, "font_pt", 10.5).font_pt == 10.5
-
-
-def test_change_setting_fields() -> None:
-    fields = frozenset({SheetField.NOTE, SheetField.CARDS})
-    assert export_views.change_setting(DEFAULTS, "fields", fields).fields == fields
-
-
-def test_change_setting_unknown_name() -> None:
-    with pytest.raises(ValueError, match="Unknown PDF setting 'paper'"):
-        export_views.change_setting(DEFAULTS, "paper", 1)
-
-
-def test_field_labels_cover_every_field() -> None:
-    assert set(export_views.FIELD_LABELS) == set(SheetField)
 
 
 # --- Match deck statistics ---------------------------------------------------------

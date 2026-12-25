@@ -19,7 +19,10 @@ from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import LoadoutPick
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import get_session
-from tests.services.services_helpers import SINK
+from tests.services.services_helpers import (
+    SINK,
+    parse_text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,9 +43,7 @@ BALL = CardKey("Ball Breaker")
 def test_split_editor_helpers(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
-    staged = services.stage_sync(
-        services.importing.parse_inputs(text_export(), None), NEW_DECK
-    )
+    staged = services.stage_sync(parse_text(text_export()), NEW_DECK)
     rows = split_rows(staged.decklist, staged.decklist)
     assert not any(row.differs for row in rows)
     assert split_counts(staged.decklist)[1] == 0
@@ -58,7 +59,7 @@ def test_confirm_saves_worn_set(
 ) -> None:
     """Wearing a sideboard item moves one copy to main and saves the worn set."""
     text = text_export(arena="1x Parry Blade\n1x Ball Breaker")
-    staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
+    staged = services.stage_sync(parse_text(text), NEW_DECK)
     base = deck_views.with_side(staged.decklist, library.cards, 1, {BALL: 1})
     assert base.side_equipment == Counter({BALL: 1})
     state = initial_worn(base, staged.kept_choice)
@@ -86,7 +87,7 @@ def test_saved_deck_loadout_rows(
 ) -> None:
     """The saved deck's rows: worn and side chips; a stale choice waits."""
     text = text_export(arena="1x Talishar, the Lost Prince\n1x Parry Blade")
-    staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
+    staged = services.stage_sync(parse_text(text), NEW_DECK)
     edited = deck_views.with_side(staged.decklist, library.cards, 1, {PARRY: 1})
     deck_id = services.confirm_sync(staged, decklist=edited).deck_id
     saved = services.edit_open(deck_id).staged
@@ -101,7 +102,7 @@ def test_saved_deck_loadout_rows(
     text = text_export(
         name="Stale", arena="1x Talishar, the Lost Prince\n1x Parry Blade"
     )
-    staged = services.stage_sync(services.importing.parse_inputs(text, None), NEW_DECK)
+    staged = services.stage_sync(parse_text(text), NEW_DECK)
     deck_id = services.confirm_sync(staged, loadout_choice=Counter({PARRY: 1})).deck_id
     with get_session(library.engine) as session:
         deck = repo.get_deck(session, deck_id)

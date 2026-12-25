@@ -5,13 +5,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.services.rules import save_rule
 from tests.services.services_helpers import (
     BRAVO_NAME,
     DORI_NAME,
     KAYO_NAME,
     filler_tag_draft,
     general_rules,
+    save_rule,
     swap_deck,
 )
 
@@ -28,7 +28,7 @@ def deck(clean_library: services.core.Library) -> int:
     deck_id = swap_deck(clean_library)
     services.add_opponent_tag(deck_id, "aggro", [BRAVO_NAME])
     for name in ("A", "B"):
-        save_rule(deck_id, filler_tag_draft(name), None)
+        save_rule(deck_id, filler_tag_draft(name))
     return deck_id
 
 
@@ -197,7 +197,7 @@ def test_a_stale_preview_is_a_conflict(client: TestClient, deck: int) -> None:
     preview = client.post(
         f"/api/decks/{deck}/suggestions/preview", json={"key": key}
     ).json()
-    save_rule(deck, filler_tag_draft("C"), None)
+    save_rule(deck, filler_tag_draft("C"))
     found = client.post(
         f"/api/decks/{deck}/suggestions/apply",
         json={"draft": preview["draft"], "keep": []},

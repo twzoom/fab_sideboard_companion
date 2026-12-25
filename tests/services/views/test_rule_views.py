@@ -1,24 +1,19 @@
 """Tests for the Rules tab pure builders (``services/views/rule_views.py``)."""
 
-import dataclasses
 from typing import TYPE_CHECKING
 
-import pytest
-
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Pitch, PlanKind
-from fab_sideboard_companion.domain.matchup import PlanKey
+from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     Condition,
-    HeroScope,
     Line,
     Rule,
     Side,
     TagTarget,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
-from fab_sideboard_companion.services.views import rule_views as rv, tag_views
+from fab_sideboard_companion.services.views import rule_views as rv
 from tests.factories import cut, put, swap_lines, tag_swap
 
 if TYPE_CHECKING:
@@ -70,14 +65,16 @@ def test_draft_round_trip_every_line_kind(db: CardDatabase) -> None:
 
 
 def test_build_rule_messages(db: CardDatabase) -> None:
-    empty = rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0, cards=db)
+    empty = rv.build_rule(rv.RuleDraft(), rule_id=ID_A, priority=0, cards=db)
     assert empty == (
         "Add an opponent tag or a class or talent.",
         "Add at least one line.",
     )
-    draft = rv.RuleDraft(opponent_tags=("aggro",), name="x" * 61)
-    draft = rv.add_line(draft, Side.REMOVE)
-    draft = rv.add_line(draft, Side.ADD, tag_line=True)
+    draft = rv.RuleDraft(
+        opponent_tags=("aggro",),
+        name="x" * 61,
+        lines=(rv.LineDraft(1, Side.REMOVE), rv.LineDraft(2, Side.ADD, tag_line=True)),
+    )
     result = rv.build_rule(draft, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(result, tuple)
     assert "The name has at most 60 characters." in result
@@ -134,32 +131,10 @@ def test_equipment_must_pair(db: CardDatabase) -> None:
     assert isinstance(rv.build_rule(crossed, rule_id=ID_A, priority=0, cards=db), tuple)
 
 
-def test_line_uids_stable_on_remove() -> None:
-    draft = rv.RuleDraft(opponent_tags=("a",))
-    draft = rv.add_line(draft, Side.REMOVE)
-    draft = rv.add_line(draft, Side.ADD, tag_line=True)
-    draft = rv.add_line(draft, Side.ADD)
-    uids = [line.uid for line in draft.lines]
-    removed = rv.remove_line(draft, uids[0])
-    assert [line.uid for line in removed.lines] == uids[1:]
-    new = rv.add_line(removed, Side.REMOVE)
-    assert new.lines[-1].uid not in uids  # uids are never reused
-    with pytest.raises(ValueError, match="no line"):
-        rv.remove_line(draft, 999)
-
-
-def test_removing_a_line_drops_the_replaces_pointing_at_it() -> None:
-    draft = rv.draft_from_lines(swap_lines(TALISHAR, PARRY))
-    cutting = draft.lines[0]
-    assert draft.lines[1].replaces == TALISHAR
-    removed = rv.remove_line(draft, cutting.uid)
-    assert [line.replaces for line in removed.lines] == [None]
-
-
 def test_matched_heroes(db: CardDatabase) -> None:
     tags = DeckTags().add_opponent_tag(KAYO, "aggro")
     heroes = [db.get(k) for k in (HERO, KAYO, GRAVY)]
-    assert rv.matched_heroes(rv.new_draft(), tags, heroes) == ()
+    assert rv.matched_heroes(rv.RuleDraft(), tags, heroes) == ()
     by_tag = rv.RuleDraft(opponent_tags=("aggro",))
     assert rv.matched_heroes(by_tag, tags, heroes) == (KAYO.name,)
     by_class = rv.RuleDraft(classes_talents=("warrior",))
@@ -189,73 +164,6 @@ def test_pydantic_errors_become_readable_lines(db: CardDatabase) -> None:
     assert "pydantic" not in text
 
 
-def sink_draft(base: rv.RuleDraft | None = None) -> rv.RuleDraft:
-    draft = rv.add_line(base or rv.new_draft(), Side.REMOVE)
-    return rv.replace_line(draft, dataclasses.replace(draft.lines[0], key=SINK))
-
-
-def test_build_hero_rule_has_no_condition(db: CardDatabase) -> None:
-    draft = sink_draft()
-    # No condition fields and no "Add an opponent tag..." message.
-    rule = rv.build_rule(draft, rule_id=ID_A, priority=2, cards=db, hero=KAYO)
-    assert isinstance(rule, Rule)
-    assert rule.scope == HeroScope(hero=KAYO)
-    assert rule.condition is None
-    assert rule.priority == 2
-    # The general path still demands a condition.
-    general = rv.build_rule(draft, rule_id=ID_A, priority=2, cards=db)
-    assert general == ("Add an opponent tag or a class or talent.",)
-    # A hero rule still needs a line.
-    empty = rv.build_rule(rv.new_draft(), rule_id=ID_A, priority=0, cards=db, hero=KAYO)
-    assert empty == ("Add at least one line.",)
-
-
-def test_build_hero_rule_ignores_condition_fields(db: CardDatabase) -> None:
-    base = rv.RuleDraft(opponent_tags=("aggro",), classes_talents=("not-a-class",))
-    rule = rv.build_rule(
-        sink_draft(base), rule_id=ID_A, priority=0, cards=db, hero=KAYO
-    )
-    assert isinstance(rule, Rule)
-    assert rule.condition is None
-
-
-def test_draft_from_hero_rule_round_trip(db: CardDatabase) -> None:
-    rule = Rule(
-        id=ID_A,
-        name="Plan",
-        scope=HeroScope(hero=KAYO),
-        lines=(cut(SINK, 2), put(BLOOD)),
-        priority=4,
-    )
-    draft = rv.draft_from_rule(rule)
-    assert (draft.opponent_tags, draft.classes_talents) == ((), ())
-    built = rv.build_rule(draft, rule_id=ID_A, priority=4, cards=db, hero=KAYO)
-    assert built == rule
-
-
-def test_hero_impact_text() -> None:
-    assert (
-        rv.hero_impact_text(0)
-        == "It is removed from this matchup. This can't be undone."
-    )
-    assert "1 acknowledged stacking warning goes with it" in rv.hero_impact_text(1)
-    assert "2 acknowledged stacking warnings go with it" in rv.hero_impact_text(2)
-
-
-def test_hero_impact_text_names_the_opponent() -> None:
-    assert "against this target" in rv.hero_impact_text(0, (), "this target")
-
-
-def test_tag_names_show_labels() -> None:
-    names = rv.tag_names(["core", "red", "pitch:1", "kw-conditional:go-again"])
-    assert names == {
-        "core": "core",
-        "red": "red",
-        "pitch:1": "red (pitch:1)",
-        "kw-conditional:go-again": "go again (conditional)",
-    }
-
-
 def test_condition_text_heroes(db: CardDatabase) -> None:
     condition = Condition(
         opponent_tags=frozenset({"aggro"}),
@@ -277,17 +185,3 @@ def test_draft_keeps_listed_heroes(db: CardDatabase) -> None:
     )
     heroes = [db.get(k) for k in (HERO, KAYO, GRAVY)]
     assert rv.matched_heroes(draft, DeckTags(), heroes) == (KAYO.name,)
-
-
-def test_tag_usage_counts_a_listed_tag_matchup() -> None:
-    rule = make_rule(put(SINK)).replace(
-        condition=Condition(heroes=frozenset({CardKey("@tag:slow")}))
-    )
-    section = tag_views.opponent_section(DeckTags(), [], [rule], frozenset({"slow"}))
-    (slow,) = [tag for tag in section.tags if tag.tag == "slow"]
-    assert slow.rules == 1
-
-
-def test_hero_impact_text_is_plain() -> None:
-    plans = (PlanKey(KAYO, PlanKind.CUSTOM, "fast_one"),)
-    assert "(on in: fast_one)" in rv.hero_impact_text(0, plans)

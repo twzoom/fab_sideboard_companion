@@ -58,8 +58,14 @@ def test_pdf_settings_default(library: services.core.Library) -> None:
     assert services.pdf_settings() == PdfSettings.defaults()
 
 
+def _with(**changes: object) -> PdfSettings:
+    """Return the saved print settings with ``changes``."""
+    saved = services.pdf_settings().model_dump()
+    return PdfSettings.model_validate(saved | changes)
+
+
 def test_pdf_settings_saved(library: services.core.Library) -> None:
-    changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    changed = _with(columns=1)
     services.save_pdf_settings(changed)
     assert services.pdf_settings() == changed
 
@@ -72,9 +78,7 @@ def _without_marker(settings: PdfSettings) -> PdfSettings:
 
 def test_pitch_and_marker_saved_in_layout(library: services.core.Library) -> None:
     """Pitch style and marker are print settings, not app-wide ones."""
-    changed = export_views.change_setting(
-        services.pdf_settings(), "pitch", PdfPitch.NUMBER
-    )
+    changed = _with(pitch=PdfPitch.NUMBER)
     changed = _without_marker(changed)
     services.save_pdf_settings(changed)
     found = services.pdf_settings()
@@ -83,7 +87,7 @@ def test_pitch_and_marker_saved_in_layout(library: services.core.Library) -> Non
 
 
 def test_reset_pdf_settings(library: services.core.Library) -> None:
-    changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    changed = _with(columns=1)
     changed = _without_marker(changed)
     services.save_pdf_settings(changed)
     reset = services.reset_pdf_settings()

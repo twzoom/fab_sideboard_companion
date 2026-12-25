@@ -40,48 +40,6 @@ def format_title(deck_format: Format) -> str:
 
 
 @dataclass(frozen=True)
-class DroppedFile:
-    """A file given to an uploader: its name, size and bytes.
-
-    A file over the 2 MB limit is never read: its ``data`` is empty.
-    """
-
-    name: str
-    size: int
-    data: bytes
-
-
-@dataclass(frozen=True)
-class ParsedSummary:
-    """What an import read, for the target choice."""
-
-    sources: str
-    """One of "card list txt and decklist registration pdf", "card list txt" or
-    "decklist registration pdf only" (what the target choice shows after "Exports:")."""
-    has_text: bool
-    name: str | None
-    """The card list txt's deck name (``None`` for a decklist registration pdf alone)."""
-    hero: str
-    format: Format | None
-    """The deck's format; ``None`` while open (the user picks one of ``format_options``)."""
-    stated_format: Format | None
-    """The card list txt's format; ``None`` for a decklist registration pdf alone."""
-    deck_link: str | None
-    format_options: tuple[Format, ...]
-    """The formats to pick from while the format is open, else ``()``."""
-    legal_formats: tuple[Format, ...]
-    """The formats the hero is legal in, ignoring bans (``()``: in none)."""
-
-    @property
-    def legal_titles(self) -> str:
-        """Return the legal formats' titles: "A and B", three as "A, B and C"."""
-        titles = [format_title(fmt) for fmt in self.legal_formats]
-        if len(titles) <= 1:
-            return "".join(titles)
-        return f"{', '.join(titles[:-1])} and {titles[-1]}"
-
-
-@dataclass(frozen=True)
 class DeckSummary:
     """One row of the sidebar deck list."""
 
@@ -321,20 +279,6 @@ class Confirmed:
 
 
 # --- Matchup import -------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class MatchupLine:
-    """A Fabrary matchup's summary line: turn order, cards, changes, note.
-
-    ``changes`` are the signed change lines (the screen draws the cards with
-    the pitch setting); ``note`` is ``""`` without one.
-    """
-
-    turn_order: str
-    cards: str
-    changes: tuple[tuple[int, CardKey], ...]
-    note: str
 
 
 # --- Import of a new deck ------------------------------

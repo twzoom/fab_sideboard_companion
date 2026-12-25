@@ -13,15 +13,21 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side, rule_order
-from fab_sideboard_companion.importers import ParsedExports
+from fab_sideboard_companion.domain.rules import (
+    HeroScope,
+    Rule,
+    Side,
+    new_rule_id,
+    rule_order,
+)
+from fab_sideboard_companion.importers import InputKind, ParsedExports, input_kind
 from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfExport,
     PdfCardLine,
     SheetColumn,
 )
 from fab_sideboard_companion.services.core import db_path
-from fab_sideboard_companion.services.rules import save_rule
+from fab_sideboard_companion.services.import_box import ImportItem
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_engine, get_session
@@ -108,7 +114,7 @@ def _banned(
 
 def import_new(text: str, **confirm: object) -> int:
     """Parse, stage as a new deck and confirm; return the deck id."""
-    parsed = services.importing.parse_inputs(text, None)
+    parsed = parse_text(text)
     staged = services.stage_sync(parsed, NEW_DECK)
     choice = confirm.get("loadout_choice")
     result = services.confirm_sync(
@@ -119,9 +125,12 @@ def import_new(text: str, **confirm: object) -> int:
 
 
 def tag_rule_draft(name: str = "", tag: str = "aggro") -> rule_views.RuleDraft:
-    draft = rule_views.RuleDraft(name=name, opponent_tags=(tag,))
-    draft = rule_views.add_line(draft, Side.REMOVE)
-    return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=SINK))
+    return rule_views.RuleDraft(
+        name=name,
+        opponent_tags=(tag,),
+        lines=(rule_views.LineDraft(1, Side.REMOVE, key=SINK),),
+        next_uid=2,
+    )
 
 
 BRAVO_NAME = "Bravo, Star of the Show"
@@ -189,7 +198,7 @@ def hero_rules(deck_id: int, plan: PlanKey) -> list[Rule]:
 
 def _general_ids(deck_id: int, count: int) -> list[str]:
     for name in ("A", "B")[:count]:
-        save_rule(deck_id, tag_rule_draft(name), None)
+        save_rule(deck_id, tag_rule_draft(name))
     return [r.id for r in general_rules(deck_id)]
 
 
@@ -222,8 +231,11 @@ def _tab(deck_id: int) -> matchup_views.MatchupsTabView:
 
 def _hero_draft(name: str = "") -> rule_views.RuleDraft:
     """Return a hero draft: no condition, one cut line."""
-    draft = rule_views.add_line(rule_views.RuleDraft(name=name), Side.REMOVE)
-    return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=SINK))
+    return rule_views.RuleDraft(
+        name=name,
+        lines=(rule_views.LineDraft(1, Side.REMOVE, key=SINK),),
+        next_uid=2,
+    )
 
 
 def _hero_ids(deck_id: int, plan: PlanKey) -> list[str]:
@@ -351,10 +363,12 @@ def swap_deck(library: services.core.Library) -> int:
 
 def filler_tag_draft(name: str, tag: str = "aggro") -> rule_views.RuleDraft:
     """Return a draft of a rule for opponent tag ``tag`` that cuts the first filler."""
-    draft = rule_views.RuleDraft(name=name, opponent_tags=(tag,))
-    draft = rule_views.add_line(draft, Side.REMOVE)
-    key = FILLERS[0]
-    return rule_views.replace_line(draft, dataclasses.replace(draft.lines[0], key=key))
+    return rule_views.RuleDraft(
+        name=name,
+        opponent_tags=(tag,),
+        lines=(rule_views.LineDraft(1, Side.REMOVE, key=FILLERS[0]),),
+        next_uid=2,
+    )
 
 
 def _living_legend_deck(
@@ -385,3 +399,40 @@ def _living_legend_deck(
         session.commit()
         assert deck.id is not None
         return deck.id
+
+
+def parse_text(text: str) -> ParsedExports:
+    """Read a pasted card list txt as the Import Deck page's box does."""
+    item = ImportItem(InputKind.TEXT, None, len(text), text)
+    return services.importing.parse_items((item,))
+
+
+def parse_file(name: str, data: bytes) -> ParsedExports:
+    """Read a dropped file as the Import Deck page's box does."""
+    item = ImportItem(input_kind(data), name, len(data), data)
+    return services.importing.parse_items((item,))
+
+
+def save_rule(
+    deck_id: int, draft: rule_views.RuleDraft, *, plan: PlanKey | None = None
+) -> None:
+    """Add the draft's rule last: a general one, or one of ``plan``'s hero.
+
+    A hero rule is on in ``plan`` only and has no condition.
+    """
+    library = services.core.library()
+    general = (
+        draft if plan is None else dataclasses.replace(draft, opponent_tags=("any",))
+    )
+    built = rule_views.build_rule(
+        general, rule_id=new_rule_id(), priority=0, cards=library.cards
+    )
+    assert isinstance(built, Rule), built
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        if plan is None:
+            plans.add_rule_last(session, deck, built)
+        else:
+            rule = built.replace(scope=HeroScope(hero=plan.hero), condition=None)
+            plans.add_hero_rule(session, deck, rule, plan)
+        session.commit()

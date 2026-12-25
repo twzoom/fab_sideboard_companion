@@ -1,6 +1,5 @@
 """Services: role and opponent tags."""
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
@@ -9,7 +8,6 @@ from fab_sideboard_companion.domain.tags import (
     opponent_tag_name,
     role_tag_name,
 )
-from fab_sideboard_companion.domain.targets import targeted_tags
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.services.core import (
     DECK_UNREADABLE,
@@ -56,18 +54,7 @@ def tags_view(deck_id: int) -> tag_views.TagsView | None:
             return None
         tags = current_tags(session, deck, decklist, cards)
         inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
-        rules = plans.list_rules(session, deck)
-        targeted = targeted_tags(
-            m.hero.name for m in plans.list_matchups(session, deck)
-        )
-        deck_format = deck.format
-    heroes = [card.key.name for card in cards.heroes(deck_format)]
-    view = tag_views.build(decklist, tags, inferred, rules, heroes)
-    if not targeted:
-        return view
-    return replace(
-        view, opponent=tag_views.opponent_section(tags, heroes, rules, targeted)
-    )
+    return tag_views.build(decklist, tags, inferred)
 
 
 def _synced(session: Session, deck: Deck, cards: CardDatabase) -> DeckTags:

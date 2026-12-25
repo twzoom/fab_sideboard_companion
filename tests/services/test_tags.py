@@ -13,7 +13,6 @@ from fab_sideboard_companion.store.db import get_session
 from tests.services.services_helpers import (
     DORI_NAME,
     DORINTHEA,
-    HERO,
     KAYO_NAME,
     SINK,
     import_new,
@@ -98,6 +97,16 @@ def test_tags_view_is_none_when_the_decklist_is_unreadable(
     assert services.tags_view(deck_id) is None
 
 
+def _groups(library: services.core.Library, deck_id: int) -> dict[str, list[str]]:
+    """Return the heroes of each stored opponent tag."""
+    with get_session(library.engine) as session:
+        tags = plans.load_tags(session, repo.get_deck(session, deck_id))
+    groups: dict[str, list[str]] = {}
+    for hero, tag in sorted(tags.opponent):
+        groups.setdefault(tag, []).append(hero.name)
+    return groups
+
+
 def test_opponent_tag_writers_round_trip(
     library: services.core.Library, text_export: Callable[..., str]
 ) -> None:
@@ -106,20 +115,11 @@ def test_opponent_tag_writers_round_trip(
         "aggro",
         (),
     )
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert [(t.tag, t.heroes) for t in view.opponent.tags if not t.builtin] == [
-        ("aggro", (DORI_NAME, KAYO_NAME))
-    ]
-    assert HERO.name in view.opponent.hero_options
+    assert _groups(library, deck_id) == {"aggro": [DORI_NAME, KAYO_NAME]}
     services.set_opponent_heroes(deck_id, "aggro", [KAYO_NAME])
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert view.opponent.tags[-1].heroes == (KAYO_NAME,)
+    assert _groups(library, deck_id) == {"aggro": [KAYO_NAME]}
     services.set_opponent_heroes(deck_id, "aggro", [])  # the last hero: tag gone
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert all(t.builtin for t in view.opponent.tags)
+    assert _groups(library, deck_id) == {}
 
 
 def test_add_opponent_tag_refuses_no_hero_or_blank(
@@ -130,9 +130,7 @@ def test_add_opponent_tag_refuses_no_hero_or_blank(
         services.add_opponent_tag(deck_id, "aggro", [])
     with pytest.raises(ValueError, match="blank"):
         services.add_opponent_tag(deck_id, "  ", [KAYO_NAME])
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert all(t.builtin for t in view.opponent.tags)
+    assert _groups(library, deck_id) == {}
 
 
 def test_rename_opponent_tag_and_refusal(
@@ -141,13 +139,11 @@ def test_rename_opponent_tag_and_refusal(
     deck_id = import_new(text_export())
     services.add_opponent_tag(deck_id, "aggro", [KAYO_NAME])
     services.add_opponent_tag(deck_id, "slow", [DORI_NAME])
-    before = services.tags_view(deck_id)
+    before = _groups(library, deck_id)
     with pytest.raises(ValueError, match="already in use"):
         services.rename_opponent_tag(deck_id, "aggro", "slow")
-    assert services.tags_view(deck_id) == before
+    assert _groups(library, deck_id) == before
     with get_session(library.engine) as session:
         assert plans.list_rules(session, repo.get_deck(session, deck_id)) == ()
     assert services.rename_opponent_tag(deck_id, "aggro", " fast ") == "fast"
-    view = services.tags_view(deck_id)
-    assert view is not None
-    assert [t.tag for t in view.opponent.tags if not t.builtin] == ["fast", "slow"]
+    assert list(_groups(library, deck_id)) == ["slow", "fast"]

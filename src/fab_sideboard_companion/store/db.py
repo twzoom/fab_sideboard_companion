@@ -367,9 +367,10 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
                 f"old data was restored from the backup {backup}."
             )
         else:
+            action = "Opening" if existed else "Creating"
             if not existed:
                 db_path.unlink(missing_ok=True)
-            msg = f"Creating the database {db_path} failed ({_reason(error)})."
+            msg = f"{action} the database {db_path} failed ({_reason(error)})."
         raise DatabaseUpgradeError(msg, backup) from error
     if backup is not None:
         _prune_backups(db_path, backup)

@@ -60,20 +60,27 @@ def _configure_macos() -> None:
 def configure_weasyprint() -> None:
     """Tell WeasyPrint where its libraries are (Windows tools folder, Homebrew).
 
-    Sets ``WEASYPRINT_DLL_DIRECTORIES`` and puts the folder first on this
+    Sets ``WEASYPRINT_DLL_DIRECTORIES`` and puts its folders first on this
     process's ``PATH``: cffi looks up a library name without a dot (such as
     ``harfbuzz``) on ``PATH`` only, so another program's ``harfbuzz.dll`` there
     would be loaded next to Pango's and crash the rendering.
 
-    A variable that is already set wins. Without a DLL folder nothing changes,
-    and WeasyPrint raises its own error when imported.
+    A variable that is already set wins, and its folders go on ``PATH`` too
+    (absolute ones, as WeasyPrint uses only those). Without a DLL folder nothing
+    changes, and WeasyPrint raises its own error when imported.
     """
     if sys.platform == "darwin":
         _configure_macos()
         return
-    if sys.platform != "win32" or DLL_VARIABLE in os.environ:
+    if sys.platform != "win32":
         return
-    directory = find_dll_directory(Path(__file__).resolve().parent)
-    if directory is not None:
+    if DLL_VARIABLE not in os.environ:
+        directory = find_dll_directory(Path(__file__).resolve().parent)
+        if directory is None:
+            return
         os.environ[DLL_VARIABLE] = str(directory)
-        os.environ["PATH"] = f"{directory}{os.pathsep}{os.environ.get('PATH', '')}"
+    listed = os.environ[DLL_VARIABLE].split(os.pathsep)
+    folders = [folder for folder in listed if Path(folder).is_absolute()]
+    path = os.environ.get("PATH", "").split(os.pathsep)
+    if path[: len(folders)] != folders:  # called before every import
+        os.environ["PATH"] = os.pathsep.join([*folders, *path])

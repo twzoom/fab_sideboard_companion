@@ -70,7 +70,7 @@ the git-ignored `.tools/msys64/`, updates it and installs `mingw-w64-ucrt-x86_64
 system-wide. `pdf.native.configure_weasyprint()` (call it before every `import weasyprint`) sets
 `WEASYPRINT_DLL_DIRECTORIES` to the first `.tools/msys64/ucrt64/bin` above the package that holds the Pango DLL and
 puts that folder first on the process's `PATH` (else another program's `harfbuzz.dll` there is loaded and rendering
-crashes), unless the variable is already set. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
+crashes). A variable that is already set is kept, and its folders go on `PATH` the same way. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
 `.github/workflows/ci.yml`; macOS uses Homebrew's (`brew install pango`; `configure_weasyprint` adds its library folders to
 `DYLD_FALLBACK_LIBRARY_PATH`, not tested by the agents). The full test suite renders a
 PDF, so it needs Pango. Parallel runs and `py-check` (one command checks a worktree): `docs/testing.md`.

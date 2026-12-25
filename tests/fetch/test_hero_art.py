@@ -139,10 +139,11 @@ def test_not_an_image_is_reported() -> None:
 
 def test_damaged_png_is_reported() -> None:
     out = io.BytesIO()
-    Image.new("RGB", (546, 763)).save(out, "PNG")
+    # Uncompressed, so the data fills several chunks.
+    Image.new("RGB", (546, 763)).save(out, "PNG", compress_level=0)
     data = out.getvalue()
-    at = data.index(b"IDAT")
-    # A chunk type that is no text: Pillow raises a SyntaxError for it.
+    at = data.index(b"IDAT", data.index(b"IDAT") + 4)
+    # It opens; Pillow raises a SyntaxError only when it reads the second chunk.
     with pytest.raises(ArtError, match="not a usable image"):
         hero_art.crop_art(data[:at] + b"\x00\x01\x02\x03" + data[at + 4 :])
 

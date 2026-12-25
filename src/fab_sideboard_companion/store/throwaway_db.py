@@ -31,7 +31,6 @@ from types import SimpleNamespace
 from typing import IO, TYPE_CHECKING
 
 from fab_sideboard_companion.store.db import (
-    BACKUP_SUFFIX,
     DB_FILE_NAME,
     dispose_engines,
 )
@@ -51,9 +50,8 @@ LOCK_NAME = "in-use.lock"
 STATE_NAME = "_fab_sideboard_companion_throwaway_db"
 """Attribute of ``sys`` holding the process-wide state (see the module doc)."""
 
-_DB_FILES = re.compile(re.escape(DB_NAME) + rf"(?:-journal|-wal|-shm|{BACKUP_SUFFIX})?")
-"""The database's own files: itself, SQLite's journals, ``upgrade_database``
-backups (an upgrade can make one)."""
+_DB_FILES = re.compile(re.escape(DB_NAME) + r"(?:-journal|-wal|-shm)?")
+"""The database's own files: itself and SQLite's journals."""
 GRACE_SECONDS = 60
 """A leftover folder younger than this is kept: it may be a starting run's
 new folder, not locked yet (two ``--test-db`` starts at the same moment)."""
@@ -108,7 +106,7 @@ def database_file() -> Path:
     The first call cleans up leftover folders of killed runs in the same
     temp folder (``remove_leftovers``), makes a new folder there, locks it
     and registers its removal at exit. The file itself is created by the
-    caller (``upgrade_database``).
+    caller (``open_library``).
 
     Raises:
         OSError: the temp folder can't be written.

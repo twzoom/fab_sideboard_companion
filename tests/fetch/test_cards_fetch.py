@@ -40,8 +40,8 @@ from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
     get_engine,
     get_session,
+    open_library,
     resolve_db_path,
-    upgrade_database,
 )
 from tests.factories import NEW_TERMS_CARD, csv_with_new_terms
 
@@ -845,7 +845,7 @@ def _library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     version, _, _ = _fetch(cards_dir)
     cards = CardDatabase.load(version, cards_dir)
     db_file = tmp_path / "decks.db"
-    upgrade_database(db_file)
+    open_library(db_file)
     with get_session(get_engine(db_file)) as session:
         decklist = DeckList(
             cards.heroes(Format.CC)[0].key,

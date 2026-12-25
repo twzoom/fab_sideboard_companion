@@ -18,8 +18,7 @@ ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
 ``StagedSync``, ``StagedChange``) across requests, never ``Deck`` rows.
 
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
-``StaleSyncError``, ``DeckNotFoundError``, ``DatabaseUpgradeError`` (incl.
-``UnversionedDatabaseError``), ``DatabaseTooNewError`` and the card data
+``StaleSyncError``, ``DeckNotFoundError``, ``LibraryFileError`` and the card data
 errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 
 """

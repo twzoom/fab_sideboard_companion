@@ -1,36 +1,30 @@
 """What keeps the app from starting, as data.
 
-The steps of the app's start (test database, database upgrade, card data,
+The steps of the app's start (test database, database, card data,
 moving the decks to it) for a front end that reports a problem instead of
 stopping.
 
 Traps:
 
-- A database problem is kept for the process, per file: every failed
-  ``upgrade_database`` first makes a backup and none is pruned after a
-  failure, so retrying on each request would fill the folder. Its hint says
-  to start the app again.
-- The card data steps run on every call (no-ops
-  when nothing differs), so fetching the card data clears their problem
-  without a restart.
+- The database and card data steps run until they succeed (the database is
+  then not checked again; the card data steps are no-ops when nothing differs),
+  so fixing the file or fetching the card data clears their problem without a
+  restart.
 - The public names of ``core`` are called as ``core.name(...)``: tests patch them
-  there (``_upgraded`` itself calls ``upgrade_database`` that way).
+  there (``_opened`` itself calls ``open_library`` that way).
 """
 
 import logging
-import sqlite3
 import threading
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy.exc import SQLAlchemyError
-
 from fab_sideboard_companion.cards.database import CardDataMissingError
 from fab_sideboard_companion.cards.legality import OverrideError
 from fab_sideboard_companion.services import core, review_db
-from fab_sideboard_companion.services.core import _process_cache, _upgraded
-from fab_sideboard_companion.store.db import DatabaseTooNewError, DatabaseUpgradeError
+from fab_sideboard_companion.services.core import _opened
+from fab_sideboard_companion.store.db import LibraryFileError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,14 +32,6 @@ if TYPE_CHECKING:
 LIBRARY = "library"
 """``AppStatus.database`` of the owner's own deck library."""
 
-_DATABASE_ERRORS = (
-    DatabaseUpgradeError,
-    DatabaseTooNewError,
-    # A file that is not a database or can't be opened: not wrapped by the upgrade.
-    SQLAlchemyError,
-    sqlite3.Error,
-    OSError,
-)
 _APPLY_LOCK = threading.Lock()
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,26 +72,16 @@ class AppStatus:
     problem: StartupProblem | None
 
 
-def _database_problem(error: Exception) -> StartupProblem:
+def _database_problem(error: LibraryFileError) -> StartupProblem:
     return StartupProblem(
         code=ProblemCode.DATABASE,
         title="The deck library can't be opened.",
         message=str(error),
         hint=(
-            "Nothing can write to the library until it opens. Start the app again "
-            "after the problem is fixed."
+            "Nothing can write to the library until it opens. Fix the problem, then "
+            "reload this page."
         ),
     )
-
-
-@_process_cache()
-def _opened(path: str) -> StartupProblem | None:
-    """Upgrade the database at ``path`` once; keep a failure too (module trap)."""
-    try:
-        _upgraded(path)
-    except _DATABASE_ERRORS as error:
-        return _database_problem(error)
-    return None
 
 
 def _test_database_problem(error: OSError) -> StartupProblem:
@@ -169,9 +145,10 @@ def startup_problem() -> StartupProblem | None:
         core.test_db_choice()
     except OSError as error:
         return _test_database_problem(error)
-    opened = _opened(str(core.db_path()))
-    if opened is not None:
-        return opened
+    try:
+        _opened(str(core.db_path()))
+    except LibraryFileError as error:
+        return _database_problem(error)
     try:
         core.load_card_data()
     except core.CARD_DATA_ERRORS as error:

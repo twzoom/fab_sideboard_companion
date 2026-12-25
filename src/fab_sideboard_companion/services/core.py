@@ -41,8 +41,8 @@ from fab_sideboard_companion.store import fabrary_inbox, repo, throwaway_db
 from fab_sideboard_companion.store.db import (
     get_engine,
     get_session,
+    open_library,
     resolve_db_path,
-    upgrade_database,
     write_session,
 )
 
@@ -167,8 +167,8 @@ def _process_cache[R](
 
 
 @_process_cache()
-def _upgraded(path: str) -> Path | None:
-    return upgrade_database(path)
+def _opened(path: str) -> None:
+    open_library(path)
 
 
 @_process_cache(maxsize=1)

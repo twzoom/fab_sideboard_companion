@@ -8,8 +8,8 @@ back to the empty test database with a note, never to the owner's file.
 Traps:
 
 - The working tree is compared directly with ``origin/main`` (not the merge
-  base): a branch behind ``main`` may lack a migration that the owner's
-  database already has, so a store change on either side must give the test
+  base): a branch behind ``main`` may lack a schema change that the
+  owner's database already has, so a store change on either side must give the test
   database. A stale ``origin/main`` only makes this more conservative.
 - ``--no-renames`` and ``-z``: a file moved out of the folder must show its
   old path, and quoted paths must not be parsed.
@@ -32,14 +32,13 @@ from types import SimpleNamespace
 
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import (
-    DatabaseTooNewError,
-    DatabaseUpgradeError,
+    LibraryFileError,
+    open_library,
     resolve_db_path,
-    upgrade_database,
 )
 
 DATABASE_CODE_PATHS = ("src/fab_sideboard_companion/store/",)
-"""Folders (trailing ``/``) of the storage layer, migrations included."""
+"""Folders (trailing ``/``) of the storage layer."""
 BASE_REF = "origin/main"
 GIT_TIMEOUT = 30
 STATE_NAME = "_fab_sideboard_companion_review_db"
@@ -137,8 +136,11 @@ def _why_not_copied(source: Path, app_dir: Path, folder_db: Path) -> str | None:
         return f"the branch changes database code ({changed[0]})"
     try:
         copy_database(source, folder_db)
-        upgrade_database(folder_db)  # a copy this branch can't open is no copy
-    except (OSError, sqlite3.Error, DatabaseUpgradeError, DatabaseTooNewError) as error:
+        open_library(folder_db)  # a copy this branch can't open is no copy
+    except LibraryFileError as error:
+        folder_db.unlink(missing_ok=True)
+        return f"your database could not be copied ({error.reason})"
+    except (OSError, sqlite3.Error) as error:
         folder_db.unlink(missing_ok=True)
         return f"your database could not be copied ({error})"
     return None

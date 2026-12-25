@@ -34,7 +34,7 @@ from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
     get_session,
-    upgrade_database,
+    open_library,
 )
 from fab_sideboard_companion.store.models import (
     AppSetting,
@@ -183,7 +183,7 @@ def test_nothing_is_committed_by_the_repository(
 
 def test_deck_reloads_last_state(tmp_path: Path, card_db: CardDatabase) -> None:
     db_file = tmp_path / "library.db"
-    upgrade_database(db_file)
+    open_library(db_file)
     with get_session(get_engine(db_file)) as session:
         deck = new_deck(session, card_db)
         set_link(session, deck, LINK)
@@ -367,7 +367,7 @@ def test_delete_deck_is_undone_by_a_rollback(
 def test_delete_deck_needs_foreign_keys(tmp_path: Path, card_db: CardDatabase) -> None:
     """Without enforced foreign keys the cascade would silently not run."""
     path = tmp_path / "no_fk.db"
-    upgrade_database(path)
+    open_library(path)
     engine = get_engine(path)
 
     @event.listens_for(engine, "connect")
@@ -784,7 +784,7 @@ def test_pitch_display_defaults_to_text_and_round_trips(session: Session) -> Non
 def test_pitch_display_persists_in_the_file(tmp_path: Path) -> None:
     """Saved app-wide in the database, so a new session (app start) sees it."""
     target = tmp_path / "settings.db"
-    upgrade_database(target)
+    open_library(target)
     with get_session(get_engine(target)) as first:
         set_pitch_display(first, PitchDisplay.DOTS)
         first.commit()

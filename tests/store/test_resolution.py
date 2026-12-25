@@ -51,7 +51,7 @@ from fab_sideboard_companion.store.db import (
     dispose_engines,
     get_engine,
     get_session,
-    upgrade_database,
+    open_library,
 )
 from fab_sideboard_companion.store.models import decode_choice
 from fab_sideboard_companion.store.plans import (
@@ -216,7 +216,7 @@ def direct(cards: CardDatabase, matchup: Matchup) -> MatchupResult:
 
 def test_resolve_all_from_db(tmp_path: Path, cards: CardDatabase) -> None:
     db_file = tmp_path / "library.db"
-    upgrade_database(db_file)
+    open_library(db_file)
     with get_session(get_engine(db_file)) as session:
         saved_id = deck_id(stored_deck(session, cards))
         session.commit()

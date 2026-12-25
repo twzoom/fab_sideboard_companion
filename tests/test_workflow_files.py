@@ -181,7 +181,7 @@ def test_markdown_stays_short() -> None:
 def test_named_markdown_files_exist() -> None:
     files = project_files()
     basenames = {p.name for p in files if p.suffix == ".md"}
-    kinds = {".md", ".py", ".toml", ".yml", ".mako"}
+    kinds = {".md", ".py", ".toml", ".yml"}
     missing = []
     for path in files:
         if path.suffix not in kinds and path.name != ".gitignore":

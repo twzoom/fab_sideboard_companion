@@ -15,7 +15,6 @@ SUBPACKAGES = [
     "pdf",
     "services",
     "store",
-    "store.migrations",
 ]
 
 

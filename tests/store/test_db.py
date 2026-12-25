@@ -1,21 +1,25 @@
-"""Tests for the engine, session helper and the automatic upgrade."""
+"""Tests for the engine, the session helper and opening a library file.
 
-import argparse
-import shutil
+``fixtures/library_0023.sql`` is the schema of the libraries that exist from
+when migrations made them. It is frozen: never regenerate it, or these tests no
+longer show that existing files keep working.
+"""
+
 import sqlite3
 from contextlib import closing
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
-from alembic import command
-from sqlmodel import select
+import sqlalchemy as sa
+from sqlmodel import SQLModel, select
 
+from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
 from fab_sideboard_companion.store import db
-from fab_sideboard_companion.store.models import Deck
+from fab_sideboard_companion.store.models import Deck, PendingReviewRow, RuleRow
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from sqlalchemy import Engine
 
 
 def test_foreign_keys_are_on_for_every_connection(tmp_path: Path) -> None:
@@ -41,8 +45,7 @@ def test_path_argument_never_touches_the_env_var_file(
     sentinel_db = tmp_path / "sentinel" / "env.db"
     monkeypatch.setenv(db.DB_ENV_VAR, str(sentinel_db))
     target = tmp_path / "arg.db"
-    db.upgrade_database(target)
-    assert db.current_revision(target) == db.head_revision()
+    db.open_library(target)
     with db.get_session(db.get_engine(target)) as session:
         assert session.exec(select(Deck)).all() == []
     assert not sentinel_db.parent.exists()
@@ -94,233 +97,6 @@ def test_foreign_keys_enforced_through_the_engine(tmp_path: Path) -> None:
     engine.dispose()
 
 
-def test_alembic_command_runs_on_a_temp_db(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    target = tmp_path / "cli.db"
-    monkeypatch.setenv(db.DB_ENV_VAR, str(target))
-    assert db.current_revision() is None
-    assert target.exists()
-
-
-def test_new_database_is_created_without_backup(tmp_path: Path) -> None:
-    target = tmp_path / "fresh.db"
-    assert db.upgrade_database(target) is None
-    assert target.exists()
-    assert list(tmp_path.glob("*.bak")) == []
-    assert db.current_revision(target) == db.head_revision()
-
-
-def test_no_backup_when_already_at_head(tmp_path: Path) -> None:
-    target = tmp_path / "head.db"
-    db.upgrade_database(target)
-    assert db.upgrade_database(target) is None
-    assert list(tmp_path.glob("*.bak")) == []
-
-
-def test_backup_made_when_upgrade_pending(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    target = tmp_path / "old.db"
-    with closing(sqlite3.connect(target)) as old:
-        old.execute("CREATE TABLE marker (x)")
-        old.execute("INSERT INTO marker VALUES (1)")
-        old.commit()
-    monkeypatch.setattr(db, "head_revision", lambda: "pending")
-    ran: list[object] = []
-    monkeypatch.setattr(db.command, "upgrade", lambda *args: ran.append(args))
-    backup = db.upgrade_database(target)
-    assert ran
-    assert backup is not None
-    assert backup.parent == tmp_path
-    assert backup.name.startswith("old.db.")
-    assert backup.suffix == ".bak"
-    with closing(sqlite3.connect(backup)) as copy:
-        assert copy.execute("SELECT x FROM marker").fetchall() == [(1,)]
-
-
-def test_env_py_runs_through_the_alembic_api(tmp_path: Path) -> None:
-    config = db.alembic_config(tmp_path / "api.db")
-    command.current(config)
-    command.upgrade(config, "head")
-    assert db.current_revision(tmp_path / "api.db") == db.head_revision()
-
-
-def _revision_source(rev: str, down: str | None, body: str) -> str:
-    return (
-        f'"""Test revision."""\n\nfrom alembic import op\n\nrevision = "{rev}"\n'
-        f"down_revision = {down!r}\nbranch_labels = None\ndepends_on = None\n\n\n"
-        f"def upgrade() -> None:\n{body}\n\n\ndef downgrade() -> None:\n    pass\n"
-    )
-
-
-_CREATE_T3_THEN_FAIL = (
-    '    op.execute("CREATE TABLE t3 (x INTEGER)")\n'
-    '    msg = "boom"\n    raise RuntimeError(msg)'
-)
-
-
-@pytest.fixture
-def fake_migrations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Use a copy of the migrations folder with revisions a1 and a2 only."""
-    target = tmp_path / "migrations"
-    shutil.copytree(
-        db._MIGRATIONS_DIR,
-        target,
-        ignore=shutil.ignore_patterns("__pycache__", "versions"),
-    )
-    versions = target / "versions"
-    versions.mkdir()
-    (versions / "a1.py").write_text(
-        _revision_source("a1", None, '    op.execute("CREATE TABLE t1 (x INTEGER)")')
-    )
-    (versions / "a2.py").write_text(
-        _revision_source(
-            "a2",
-            "a1",
-            '    op.execute("CREATE TABLE t2 (x INTEGER)")\n'
-            '    op.execute("INSERT INTO t2 VALUES (7)")',
-        )
-    )
-    monkeypatch.setattr(db, "_MIGRATIONS_DIR", target)
-    return versions
-
-
-def _tables(path: Path) -> set[str]:
-    with closing(sqlite3.connect(path)) as connection:
-        rows = connection.execute("SELECT name FROM sqlite_master").fetchall()
-    return {row[0] for row in rows}
-
-
-def test_failed_migration_rolls_back_completely(
-    tmp_path: Path, fake_migrations: Path
-) -> None:
-    target = tmp_path / "tx.db"
-    db.upgrade_database(target)
-    (fake_migrations / "a3.py").write_text(
-        _revision_source("a3", "a2", _CREATE_T3_THEN_FAIL)
-    )
-    with pytest.raises(RuntimeError, match="boom"):
-        command.upgrade(db.alembic_config(target), "head")
-    assert "t3" not in _tables(target)
-    assert db.current_revision(target) == "a2"
-
-
-def test_failed_upgrade_keeps_old_data_and_names_the_backup(
-    tmp_path: Path, fake_migrations: Path
-) -> None:
-    target = tmp_path / "old.db"
-    assert db.upgrade_database(target) is None
-    (fake_migrations / "a3.py").write_text(
-        _revision_source("a3", "a2", _CREATE_T3_THEN_FAIL)
-    )
-    with pytest.raises(db.DatabaseUpgradeError, match="restored") as info:
-        db.upgrade_database(target)
-    backup = info.value.backup
-    assert backup is not None
-    assert backup.exists()
-    assert str(backup) in str(info.value)
-    assert db.current_revision(target) == "a2"
-    assert "t3" not in _tables(target)
-    with closing(sqlite3.connect(target)) as connection:
-        assert connection.execute("SELECT x FROM t2").fetchall() == [(7,)]
-
-
-def test_backup_is_restored_when_the_file_was_damaged(
-    tmp_path: Path, fake_migrations: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    target = tmp_path / "dmg.db"
-    db.upgrade_database(target)
-    (fake_migrations / "a3.py").write_text(
-        _revision_source("a3", "a2", '    op.execute("CREATE TABLE t3 (x INTEGER)")')
-    )
-
-    def damage(config: object, revision: str) -> None:
-        del config, revision
-        with closing(sqlite3.connect(target)) as connection:
-            connection.execute("DROP TABLE t2")
-            connection.commit()
-        msg = "late failure"
-        raise RuntimeError(msg)
-
-    monkeypatch.setattr(db.command, "upgrade", damage)
-    with pytest.raises(db.DatabaseUpgradeError) as info:
-        db.upgrade_database(target)
-    assert "t2" in _tables(target)
-    assert info.value.backup is not None
-    assert info.value.backup.parent == tmp_path
-
-
-def test_failed_creation_removes_the_new_file(
-    tmp_path: Path, fake_migrations: Path
-) -> None:
-    (fake_migrations / "a1.py").write_text(
-        _revision_source("a1", None, _CREATE_T3_THEN_FAIL)
-    )
-    target = tmp_path / "newfail.db"
-    with pytest.raises(db.DatabaseUpgradeError) as info:
-        db.upgrade_database(target)
-    assert info.value.backup is None
-    assert not target.exists()
-
-
-def test_failure_on_an_existing_file_is_not_called_a_creation(
-    tmp_path: Path, fake_migrations: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    del fake_migrations
-    target = tmp_path / "there.db"
-    db.upgrade_database(target)
-
-    def fail(*_args: object) -> None:
-        msg = "locked"
-        raise OSError(msg)
-
-    monkeypatch.setattr(command, "upgrade", fail)
-    with pytest.raises(db.DatabaseUpgradeError) as info:
-        db.upgrade_database(target)
-    assert str(info.value).startswith(f"Opening the database {target} failed")
-    assert target.exists()
-    with pytest.raises(db.DatabaseUpgradeError, match=r"^Creating the database"):
-        db.upgrade_database(tmp_path / "new.db")
-
-
-def test_database_from_a_newer_app_is_rejected_without_backup(
-    tmp_path: Path, fake_migrations: Path
-) -> None:
-    del fake_migrations
-    target = tmp_path / "newer.db"
-    with closing(sqlite3.connect(target)) as connection:
-        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
-        connection.execute("INSERT INTO alembic_version VALUES ('zzz')")
-        connection.commit()
-    with pytest.raises(db.DatabaseTooNewError, match="newer version"):
-        db.upgrade_database(target)
-    assert list(tmp_path.glob("*.bak")) == []
-    assert db.current_revision(target) == "zzz"
-
-
-def test_backup_never_overwrites_an_existing_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    target = tmp_path / "b.db"
-    with closing(sqlite3.connect(target)) as connection:
-        connection.execute("CREATE TABLE m (x)")
-    fixed = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
-
-    class FixedDatetime:
-        @staticmethod
-        def now(tz: object) -> datetime:
-            del tz
-            return fixed
-
-    monkeypatch.setattr(db, "datetime", FixedDatetime)
-    first = db._backup(target)
-    second = db._backup(target)
-    assert first != second
-    assert first.exists()
-    assert second.exists()
-
-
 def test_get_engine_is_cached_per_file_and_disposable(tmp_path: Path) -> None:
     first = db.get_engine(tmp_path / "c.db")
     assert db.get_engine(tmp_path / "c.db") is first
@@ -329,80 +105,207 @@ def test_get_engine_is_cached_per_file_and_disposable(tmp_path: Path) -> None:
     assert db.get_engine(tmp_path / "c.db") is not first
 
 
-def test_env_rejects_x_arguments(tmp_path: Path) -> None:
-    config = db.alembic_config(tmp_path / "x.db")
-    config.cmd_opts = argparse.Namespace(x=["db=other.db"])
-    with pytest.raises(RuntimeError, match="not supported"):
-        command.current(config)
-
-
-def test_autogenerated_revision_uses_plain_sqlalchemy_types(
-    tmp_path: Path, fake_migrations: Path
-) -> None:
-    for old in fake_migrations.glob("a*.py"):
-        old.unlink()
-    command.revision(db.alembic_config(tmp_path / "gen.db"), "probe", autogenerate=True)
-    text = next(fake_migrations.glob("*probe.py")).read_text()
-    assert "sqlmodel" not in text
-    assert "UtcDateTime" not in text
-    assert "sa.DateTime()" in text
-
-
-def test_several_pending_migrations_are_one_transaction(
-    tmp_path: Path, fake_migrations: Path
-) -> None:
-    (fake_migrations / "a2.py").unlink()
-    (fake_migrations / "a1.py").write_text(
-        _revision_source("a1", None, '    op.execute("CREATE TABLE t1 (x INTEGER)")')
-    )
-    target = tmp_path / "multi.db"
-    command.upgrade(db.alembic_config(target), "a1")
-    (fake_migrations / "a2.py").write_text(
-        _revision_source("a2", "a1", '    op.execute("CREATE TABLE t2 (x INTEGER)")')
-    )
-    (fake_migrations / "a3.py").write_text(
-        _revision_source("a3", "a2", _CREATE_T3_THEN_FAIL)
-    )
-    with pytest.raises(RuntimeError, match="boom"):
-        command.upgrade(db.alembic_config(target), "head")
-    assert db.current_revision(target) == "a1"
-    assert {"t1"} <= _tables(target)
-    assert not {"t2", "t3"} & _tables(target)
-
-
-def test_failed_restore_still_names_the_backup(
-    tmp_path: Path, fake_migrations: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    target = tmp_path / "rf.db"
-    db.upgrade_database(target)
-    (fake_migrations / "a3.py").write_text(
-        _revision_source("a3", "a2", _CREATE_T3_THEN_FAIL)
-    )
-
-    def locked(source: Path, destination: Path) -> None:
-        del source, destination
-        msg = "file is locked"
-        raise OSError(msg)
-
-    original = db._copy_database
-    calls: list[Path] = []
-
-    def copy(source: Path, destination: Path) -> None:
-        calls.append(destination)
-        if source.suffix == ".bak":
-            locked(source, destination)
-        original(source, destination)
-
-    monkeypatch.setattr(db, "_copy_database", copy)
-    with pytest.raises(db.DatabaseUpgradeError, match="restoring it failed") as info:
-        db.upgrade_database(target)
-    assert info.value.backup is not None
-    assert str(info.value.backup) in str(info.value)
-    assert info.value.backup.exists()
-
-
 def test_relative_and_absolute_paths_share_one_engine(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
     assert db.get_engine("rel.db") is db.get_engine(tmp_path / "rel.db")
+
+
+_EXISTING = Path(__file__).parents[1] / "fixtures" / "library_0023.sql"
+
+
+def _script(path: Path, script: str) -> Path:
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript(script)
+    return path
+
+
+def _existing(path: Path) -> Path:
+    return _script(path, _EXISTING.read_text(encoding="utf-8"))
+
+
+def _new_deck(name: str) -> Deck:
+    return Deck(
+        name=name,
+        format=Format.CC,
+        hero_name="Dorinthea",
+        hero_pitch=Pitch.WHITE,
+        turn_order_default=TurnOrder.FIRST,
+        card_db_version="v1",
+    )
+
+
+def _tables(path: Path) -> set[str]:
+    with closing(sqlite3.connect(path)) as connection:
+        rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        return {row[0] for row in rows}
+
+
+def _model_tables() -> set[str]:
+    return set(SQLModel.metadata.tables)
+
+
+@pytest.mark.parametrize("empty_file", [False, True])
+def test_a_new_library_is_created_from_the_models(
+    tmp_path: Path, *, empty_file: bool
+) -> None:
+    target = tmp_path / "new" / "library.db"
+    if empty_file:
+        target.parent.mkdir()
+        target.touch()
+    db.open_library(target)
+    assert _tables(target) - {"sqlite_sequence"} == _model_tables()
+    before = target.read_bytes()
+    db.open_library(target)
+    assert target.read_bytes() == before
+
+
+def test_a_failed_creation_can_be_repeated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "half.db"
+    create_all = SQLModel.metadata.create_all
+
+    def fail(connection: sa.Connection) -> None:
+        create_all(connection)
+        msg = "disk full"
+        raise OSError(msg)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLModel.metadata, "create_all", fail)
+        with pytest.raises(db.LibraryFileError, match=r"disk full"):
+            db.open_library(target)
+    assert _tables(target) == set()
+    db.open_library(target)
+    assert _tables(target) - {"sqlite_sequence"} == _model_tables()
+
+
+def test_an_existing_library_opens_reads_and_writes(tmp_path: Path) -> None:
+    target = _existing(tmp_path / "old.db")
+    before = target.read_bytes()
+    db.open_library(target)
+    assert target.read_bytes() == before
+    with db.get_session(db.get_engine(target)) as session:
+        deck = _new_deck("D")
+        session.add(deck)
+        session.flush()
+        assert deck.id is not None
+        session.add(RuleRow(id="r1", deck_id=deck.id, rule_json="{}"))
+        session.add(PendingReviewRow(deck_id=deck.id, stage_json="{}"))
+        session.commit()
+    db.dispose_engines()
+    db.open_library(target)
+    with db.get_session(db.get_engine(target)) as session:
+        assert [d.name for d in session.exec(select(Deck))] == ["D"]
+        assert session.exec(select(RuleRow.id)).all() == ["r1"]
+        assert session.exec(select(PendingReviewRow.stage_json)).all() == ["{}"]
+
+
+@pytest.mark.parametrize(
+    ("script", "missing"),
+    [
+        ("ALTER TABLE deck DROP COLUMN fabrary_name", "it lacks deck.fabrary_name"),
+        ("CREATE TABLE deck (id INTEGER)", "it lacks"),
+        ("CREATE TABLE marker (x)", "it lacks"),
+        ("CREATE VIEW deck AS SELECT 1 AS id", "it lacks"),
+        ("", "not a database"),
+    ],
+    ids=["column", "one app table", "unrelated", "view", "not a database"],
+)
+def test_other_files_are_refused_untouched(
+    tmp_path: Path, script: str, missing: str
+) -> None:
+    target = tmp_path / "other.db"
+    if "DROP COLUMN" in script:
+        _existing(target)
+    if script:
+        _script(target, script)
+    else:
+        target.write_bytes(b"not a database" * 100)
+    before = target.read_bytes()
+    with pytest.raises(db.LibraryFileError) as info:
+        db.open_library(target)
+    message = str(info.value)
+    assert str(target) in message
+    assert missing in message
+    assert "\n" not in message
+    assert target.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_extra_tables_and_columns_are_ignored(tmp_path: Path) -> None:
+    target = _existing(tmp_path / "extra.db")
+    _script(target, "CREATE TABLE zz (x); ALTER TABLE deck ADD COLUMN zz VARCHAR;")
+    db.open_library(target)
+    with db.get_session(db.get_engine(target)) as session:
+        session.add(_new_deck("D"))
+        session.commit()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_deck_ids_are_never_reused(tmp_path: Path, *, existing: bool) -> None:
+    target = tmp_path / "ids.db"
+    if existing:
+        _existing(target)
+    db.open_library(target)
+    with db.get_session(db.get_engine(target)) as session:
+        first = _new_deck("first")
+        session.add(first)
+        session.commit()
+        given = first.id
+        session.delete(first)
+        session.commit()
+        second = _new_deck("second")
+        session.add(second)
+        session.commit()
+        assert given is not None
+        assert second.id is not None
+        assert second.id > given
+
+
+def _autoincrement(engine: Engine, table: str) -> bool:
+    """Return whether the table's id is AUTOINCREMENT (reflection doesn't say)."""
+    query = sa.text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :t")
+    with engine.connect() as connection:
+        sql = connection.execute(query, {"t": table}).scalar_one()
+    return "AUTOINCREMENT" in sql.upper()
+
+
+def _constraints(engine: Engine, table: str) -> dict[str, Any]:
+    """Reflect what decides whether a row can be written and what a delete does."""
+    inspector = sa.inspect(engine)
+    return {
+        "autoincrement": _autoincrement(engine, table),
+        "columns": sorted(
+            (c["name"], str(c["type"]), c["nullable"], c["default"])
+            for c in inspector.get_columns(table)
+        ),
+        "pk": inspector.get_pk_constraint(table),
+        "fks": sorted(inspector.get_foreign_keys(table), key=str),
+        "uniques": sorted(inspector.get_unique_constraints(table), key=str),
+        "checks": sorted(inspector.get_check_constraints(table), key=str),
+    }
+
+
+def test_the_models_fit_an_existing_library(tmp_path: Path) -> None:
+    """A failure means existing files need more than a model change.
+
+    ``docs/README.md`` "Database" says what. Only the models' columns and the
+    constraints on them count: a dropped table or nullable column may stay.
+    """
+    old = db.get_engine(_existing(tmp_path / "old.db"))
+    new = db.get_engine(tmp_path / "new.db")
+    SQLModel.metadata.create_all(new)
+    for table in SQLModel.metadata.sorted_tables:
+        was = _constraints(old, table.name)
+        now = _constraints(new, table.name)
+        columns = {column.name for column in table.columns}
+        for name, _type, nullable, default in was["columns"]:
+            if name not in columns:
+                assert nullable or default is not None, f"{table.name}.{name}"
+        was["columns"] = [c for c in was["columns"] if c[0] in columns]
+        for key in ("fks", "uniques"):
+            field = "constrained_columns" if key == "fks" else "column_names"
+            was[key] = [c for c in was[key] if set(c[field]) <= columns]
+        assert was == now, table.name

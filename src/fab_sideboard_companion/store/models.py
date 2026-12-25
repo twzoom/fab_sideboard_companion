@@ -133,8 +133,7 @@ class Deck(SQLModel, table=True):
 
     The id is ``AUTOINCREMENT``: a deleted deck's id is never given again, so a
     kept id can't come to mean another deck (``newest_deck_id``). That holds
-    only while every migration that recreates ``deck`` restores its
-    ``sqlite_sequence`` row (migration ``0002``). The primary key is inline and
+    only while ``deck``'s ``sqlite_sequence`` row is kept. The primary key is inline and
     unnamed (there is no ``pk_deck``).
     """
 
@@ -331,9 +330,9 @@ class MatchupRow(SQLModel, table=True):
     new card dismissals keyed by it.
 
     ``turn_order`` is None while unset. Notes are stored exactly as typed.
-    ``archived`` is set by the card data update (migration ``0011``).
+    ``archived`` is set by the card data update.
     ``fabrary_name`` is the Fabrary matchup name it was imported from (None for
-    a matchup made by hand; migration ``0006``).
+    a matchup made by hand).
     """
 
     __table_args__ = (
@@ -470,10 +469,13 @@ def decode_modular_zones(stored: list[list[Any]] | None) -> ModularZones:
 
 
 class PendingReviewRow(SQLModel, table=True):
-    """A deck's pending sync review: the staged sync as JSON (``0011``).
+    """A deck's pending sync review: the staged sync as JSON.
 
     One per deck. ``stage_json`` is opaque here, owned and validated by
     ``changes/review.py``. Nothing in it is the approved state.
+
+    Trap: ``at`` is never read, but existing files have it as ``NOT NULL``
+    without a default, so the model has to keep writing it.
     """
 
     __table_args__ = (sa.UniqueConstraint("deck_id", name="deck"),)

@@ -1,8 +1,8 @@
 """Check that a wheel holds what the installed app needs: ``check_wheel.py FILE.whl``.
 
 The installed app has no checkout: the built web app, the OCR model, the
-migrations, the PDF template and the icons must all be inside the wheel, and
-the ``fab-sideboard`` command must be declared. Exit status 1 names what is
+PDF template and the icons must all be inside the wheel, and the
+``fab-sideboard`` command must be declared. Exit status 1 names what is
 missing. Used by the release and the pull request jobs and by the wheel test.
 """
 
@@ -17,8 +17,6 @@ REQUIRED = (
     "importers/fabrary/ocr/model.sha256",
     "importers/fabrary/ocr/LICENSE",
     "importers/fabrary/ocr/NOTICE",
-    "store/migrations/env.py",
-    "store/migrations/versions/0001_initial.py",
     "pdf/templates/sheet.html.j2",
     "py.typed",
 )

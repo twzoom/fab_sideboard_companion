@@ -229,13 +229,3 @@ def test_contents_are_checked_again_once_locked(
     assert remove_leftovers(tmp_path) == []
     assert (folder / DB_NAME).exists()
     assert (folder / "notes.txt").exists()
-
-
-def test_backups_count_as_the_databases_files(tmp_path: Path) -> None:
-    """An upgrade can leave a backup next to the DB."""
-    backup = f"{DB_NAME}.20261114T010203123456Z.bak"
-    numbered = f"{DB_NAME}.20261114T010203123456Z-2.bak"
-    dead = leftover(tmp_path, "upgraded", DB_NAME, backup, numbered, LOCK_NAME)
-    odd = leftover(tmp_path, "odd", DB_NAME, f"{DB_NAME}.old.bak", LOCK_NAME)
-    assert remove_leftovers(tmp_path) == [dead]
-    assert (odd / f"{DB_NAME}.old.bak").exists()

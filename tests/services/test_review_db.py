@@ -1,6 +1,6 @@
 """Tests for the review app's database choice (``services/review_db.py``).
 
-The owner's database here is always a temp file made by ``upgrade_database``;
+The owner's database here is always a temp file made by ``open_library``;
 git runs in temp repositories whose ``origin/main`` is a local ref.
 """
 
@@ -18,7 +18,7 @@ import pytest
 
 from fab_sideboard_companion.services import review_db
 from fab_sideboard_companion.store import throwaway_db
-from fab_sideboard_companion.store.db import upgrade_database
+from fab_sideboard_companion.store.db import open_library
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -62,7 +62,7 @@ def repo(tmp_path: Path) -> Path:
 def owner_db(tmp_path: Path) -> Path:
     path = tmp_path / "owner folder" / "library.db"
     path.parent.mkdir()
-    upgrade_database(path)
+    open_library(path)
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("CREATE TABLE marker (name TEXT)")
         connection.execute("INSERT INTO marker VALUES ('owner')")
@@ -221,13 +221,15 @@ def test_falls_back_to_an_empty_test_database(
     assert not choice.path.exists()  # no partial copy; the app creates it empty
 
 
-def test_a_copy_newer_than_the_branch_falls_back(repo: Path, tmp_path: Path) -> None:
-    source = tmp_path / "newer.db"
+def test_a_copy_the_branch_cant_open_falls_back(
+    repo: Path, owner_db: Path, tmp_path: Path
+) -> None:
+    source = tmp_path / "older.db"
+    shutil.copy(owner_db, source)
     with closing(sqlite3.connect(source)) as connection:
-        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32))")
-        connection.execute("INSERT INTO alembic_version VALUES ('9999_future')")
+        connection.execute("ALTER TABLE deck DROP COLUMN fabrary_name")
         connection.commit()
     choice = review_db.review_choice(repo, source)
     assert choice.kind == review_db.TEST
-    assert "could not be copied" in (choice.note or "")
+    assert "could not be copied (it lacks deck.fabrary_name)" in (choice.note or "")
     assert not choice.path.exists()

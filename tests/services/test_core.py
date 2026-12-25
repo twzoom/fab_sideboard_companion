@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import sqlalchemy as sa
 
 from fab_sideboard_companion import services
 from fab_sideboard_companion.cards import database as database_module
@@ -50,12 +51,16 @@ def test_card_data_version(library: services.core.Library) -> None:
 # --- Startup -----------------------------------------------------------------------
 
 
-def test_open_library_upgrades_once_per_file(tmp_path: Path) -> None:
-    services.core._upgraded.clear()
-    assert services.core._upgraded(str(db_path())) is None
-    path = store_db.resolve_db_path()
-    assert store_db.current_revision(path) == store_db.head_revision()
-    assert services.core._upgraded(str(db_path())) is None
+def test_the_library_is_opened_once_per_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(services.core, "open_library", calls.append)
+    services.core._opened.clear()
+    services.core._opened(str(db_path()))
+    services.core._opened(str(db_path()))
+    assert calls == [str(db_path())]
+    services.core._opened.clear()
 
 
 @pytest.mark.slow
@@ -84,11 +89,9 @@ def test_test_db_beats_the_env_var_and_is_made_once(
     assert first != real
     assert first.parent.parent == tmp_path
     assert db_path() == first  # once per process, not per call
-    services.core._upgraded.clear()
-    assert (
-        services.core._upgraded(str(db_path())) is None
-    )  # a new file: created, no backup
-    assert store_db.current_revision(first) == store_db.head_revision()
+    services.core._opened.clear()
+    services.core._opened(str(db_path()))
+    assert "deck" in sa.inspect(store_db.get_engine(first)).get_table_names()
     assert not real.exists()
 
 
@@ -97,8 +100,8 @@ def test_test_folder_is_removed_at_exit(
 ) -> None:
     services.core.use_options(AppOptions(test_db=True))
     path = db_path()
-    services.core._upgraded.clear()
-    services.core._upgraded(str(db_path()))
+    services.core._opened.clear()
+    services.core._opened(str(db_path()))
     assert path.exists()
     sibling = tmp_path / "keep.txt"
     sibling.write_text("not ours", encoding="utf-8")
@@ -160,7 +163,7 @@ def test_remove_prefilled_alias_stays_removed(
 
 
 def _import_deck(export: str) -> int:
-    services.core._upgraded(str(db_path()))
+    services.core._opened(str(db_path()))
     parsed = services.importing.parse_inputs(export, None)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
@@ -428,25 +431,25 @@ def test_two_threads_load_the_card_data_once(counting_load: _CountingLoad) -> No
     assert found[0] is found[1]
 
 
-def test_a_failed_upgrade_is_not_cached(
+def test_a_failed_opening_is_not_cached(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls: list[str] = []
 
-    def upgrade(path: str) -> None:
+    def refuse_once(path: str) -> None:
         calls.append(path)
         if len(calls) == 1:
-            raise store_db.DatabaseUpgradeError(path)
+            raise store_db.LibraryFileError(path, "refused")
 
-    monkeypatch.setattr(services.core, "upgrade_database", upgrade)
-    services.core._upgraded.clear()
+    monkeypatch.setattr(services.core, "open_library", refuse_once)
+    services.core._opened.clear()
     target = str(tmp_path / "x.db")
-    with pytest.raises(store_db.DatabaseUpgradeError):
-        services.core._upgraded(target)
-    assert services.core._upgraded(target) is None
-    assert services.core._upgraded(target) is None
+    with pytest.raises(store_db.LibraryFileError):
+        services.core._opened(target)
+    services.core._opened(target)
+    services.core._opened(target)
     assert len(calls) == 2
-    services.core._upgraded.clear()
+    services.core._opened.clear()
 
 
 def test_the_first_update_works_before_any_card_data_exists(

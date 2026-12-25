@@ -20,10 +20,10 @@ BASE_URL = "http://127.0.0.1"
 def _app_argv(app_argv: None) -> Iterator[None]:
     """Every API test runs with ``app_argv`` and no remembered upgrade or problem."""
     startup._opened.clear()
-    services.core._upgraded.clear()
+    services.core._opened.clear()
     yield
     startup._opened.clear()
-    services.core._upgraded.clear()
+    services.core._opened.clear()
 
 
 @pytest.fixture

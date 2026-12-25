@@ -30,10 +30,10 @@ FIXTURES = Path(__file__).parents[1] / "fixtures"
 def _app_state(app_argv: None) -> Iterator[None]:
     """Run with no script arguments and no remembered upgrade or problem."""
     startup._opened.clear()
-    services.core._upgraded.clear()
+    services.core._opened.clear()
     yield
     startup._opened.clear()
-    services.core._upgraded.clear()
+    services.core._opened.clear()
 
 
 @pytest.fixture(scope="session")

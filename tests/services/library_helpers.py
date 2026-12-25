@@ -310,7 +310,7 @@ def tmp_sample_library(monkeypatch: pytest.MonkeyPatch, db: CardDatabase) -> Non
         "library",
         lambda: services.core.Library(get_engine(db_path()), db),
     )
-    services.core._upgraded(str(db_path()))
+    services.core._opened(str(db_path()))
 
 
 @pytest.fixture

@@ -2,7 +2,6 @@
 
 import dataclasses
 from collections import Counter
-from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Unpack
 
 import pytest
@@ -634,30 +633,11 @@ def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
 
 # --- Modified times ------------------------------------------------------------
 
-ZONE = timezone(timedelta(hours=2))
-NOW = datetime(2026, 11, 21, 15, 0, tzinfo=ZONE)
-
-
-def test_format_modified_today_yesterday_and_dated() -> None:
-    def shown(moment: datetime) -> str:
-        return deck_views.format_modified(moment, now=NOW, zone=ZONE)
-
-    assert shown(datetime(2026, 11, 21, 14, 5, tzinfo=ZONE)) == "today, 14:05"
-    assert shown(datetime(2026, 11, 20, 22, 30, tzinfo=ZONE)) == "yesterday, 22:30"
-    assert shown(datetime(2026, 11, 18, 9, 12, tzinfo=ZONE)) == "18 Nov 2026, 09:12"
-    assert shown(datetime(2026, 1, 2, 20, 41, tzinfo=ZONE)) == "2 Jan 2026, 20:41"
-    # Stored UTC, shown in the zone: 23:30 UTC on the 20th is 01:30 on the 21st.
-    assert shown(datetime(2026, 11, 20, 23, 30, tzinfo=UTC)) == "today, 01:30"
-    # "Today" is decided in the zone too.
-    late = datetime(2026, 11, 21, 23, 30, tzinfo=UTC)  # already the 22nd at +02:00
-    assert deck_views.format_modified(late, now=late, zone=ZONE) == "today, 01:30"
-
-
 # --- Matchup import -------------------------------------------------------------
 
 
 def test_equipment_view_pending_modular_and_zone_groups(db: CardDatabase) -> None:
-    """An item of a zone group waits for its row; "modular" has none."""
+    """A row with a waiting item is pending; "modular" has no row of its own."""
     dissolver = CardKey("Adaptive Dissolver")
     decklist = DeckList(
         DASH,
@@ -669,9 +649,7 @@ def test_equipment_view_pending_modular_and_zone_groups(db: CardDatabase) -> Non
     view = deck_views.equipment_view(decklist, db, state)
     subjects = {g.subject for g in view.open_groups}
     assert {"chest", "modular"} <= subjects
-    chest = {c.key: c.waits for c in row(view, "Chest").chips}
-    assert chest[CHEST] == chest[CHEST_2] == "chest"
-    assert chest[dissolver] == "modular"
+    assert row(view, "Chest").pending
     legs = row(view, "Legs")
     assert legs.pending
     assert legs.leave_empty == ""

@@ -380,10 +380,6 @@ class MatchupRowView:
     changes: str
     note: str
     """The note's preview (``note_preview``)."""
-    preferred: str = ""
-    """A built-in variant's preferred turn order, below ``turn_order``."""
-    marker: str = ""
-    """"class", "talent" or "tag" for a matchup target, "" for a hero."""
     covers: str = ""
     """A target's "covers N heroes", "" for a hero."""
     without_hero: bool = False
@@ -415,7 +411,7 @@ def list_row(
     )
     parts = [part for part in (deck_part, zones) if part]
     matchup = result.matchup
-    turn, preferred = turn_columns(result, deck_default)
+    turn, _ = turn_columns(result, deck_default)
     return MatchupRowView(
         plan=matchup.key,
         label=matchup.key.display(hero_label),
@@ -425,8 +421,6 @@ def list_row(
         deck_size=result.resolved.config.match_deck_count,
         changes=" · ".join(parts) or "-",
         note=note_preview(matchup.note),
-        preferred=preferred,
-        marker=marker_of(matchup.hero),
         without_hero=without_hero(matchup.hero),
         flags=()
         if result.status is MatchupStatus.ARCHIVED
@@ -435,12 +429,6 @@ def list_row(
             for f in result.open_flags
         ),
     )
-
-
-def marker_of(hero: CardKey) -> str:
-    """Return a matchup target's marker, "" for a hero."""
-    target = parse_target(hero.name)
-    return "" if target is None else target.marker
 
 
 def without_hero(hero: CardKey) -> bool:
@@ -486,10 +474,9 @@ class TargetOption:
 
 @dataclass(frozen=True)
 class CoveredLine:
-    """A hero a target page lists: ``own`` when it has its own matchup."""
+    """A hero a target page lists."""
 
     label: str
-    own: bool
 
 
 @dataclass(frozen=True)
@@ -716,13 +703,7 @@ class MatchupPageView:
     """Why the matchup is archived (live), ``None`` when it is not."""
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None
-    deck_turn_default: TurnOrder = TurnOrder.FIRST
-    tag_turn_order: TurnOrder | None = None
-    """What the opponent's built-in turn-order tag sets (``None``: no tag)."""
     note: str = ""
-    fat_deck: bool = False
-    fat_deck_option: bool = False
-    """Whether the format has fat-deck matchups (CC only)."""
     fabrary_name: str | None = None
     result: ResultView | None = None
     flags: FlagsView | None = None

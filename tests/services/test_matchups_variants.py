@@ -117,11 +117,7 @@ def test_target_matchup_tab_dialog_and_page(
 
     view = services.matchups_tab(clean_deck)
     assert view is not None
-    assert [(r.label, r.marker) for r in view.rows] == [
-        (view.rows[0].label, ""),
-        ("Guardian", "class"),
-        ("Wall", "tag"),
-    ]
+    assert [r.label for r in view.rows][1:] == ["Guardian", "Wall"]
     assert view.rows[0].plan.hero.name == DORI_NAME
     assert view.rows[2].covers == "covers 1 hero"
     covered = {row.hero: row.by for row in view.covered}
@@ -134,8 +130,7 @@ def test_target_matchup_tab_dialog_and_page(
     assert page.full_name is None
     assert page.target is not None
     assert (page.target.marker, page.target.heading) == ("tag", "Covers 1 hero")
-    (line,) = page.target.heroes
-    assert not line.own
+    assert len(page.target.heroes) == 1
 
     # Without a hero the tag stays, because the matchup uses it.
     services.set_opponent_heroes(clean_deck, "Wall", [])

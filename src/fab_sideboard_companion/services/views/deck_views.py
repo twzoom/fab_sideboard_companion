@@ -9,7 +9,6 @@ the split editor's rows and edits.
 
 from collections import Counter
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
@@ -49,7 +48,6 @@ from fab_sideboard_companion.services.views.models import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from datetime import datetime, tzinfo
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.diff import DecklistDiff
@@ -648,8 +646,6 @@ def equipment_view(
     loadout = _worn_loadout(state.worn, cards, state.zones)
     items = _Items(totals, worn, loadout, cards, decklist.hero)
     waiting = unanswered(state)
-    # "modular" comes last: a zone or hands group of the same item wins.
-    waits = {key: g.subject for g in reversed(waiting) for key in g.copies}
     modular = [g for g in waiting if g.subject == MODULAR_SUBJECT]
     rows: list[SlotRow] = []
     for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
@@ -657,7 +653,6 @@ def equipment_view(
         chips = (
             items.hands() if title == _HANDS_GROUP else items.zone(EquipZone(subject))
         )
-        chips = tuple(replace(c, waits=waits.get(c.key, "")) for c in chips)
         own = any(g.subject == subject for g in waiting)
         listed = any(chip.key in g.copies for g in modular for chip in chips)
         rows.append(
@@ -674,41 +669,6 @@ def equipment_view(
 
 
 # --- Import -------------------------------------------------------------------
-
-
-_MONTHS = (
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-)
-
-
-def format_modified(
-    moment: datetime, *, now: datetime, zone: tzinfo | None = None
-) -> str:
-    """Return ``moment`` in ``zone`` (default: local time) as the UI shows it.
-
-    "today, 14:05", "yesterday, 22:30", else "18 Nov 2026, 09:12" (day without
-    a leading zero). ``now`` decides what today is, in the same zone. Tests
-    pass both: the machine's zone changes the text.
-    """
-    local = moment.astimezone(zone)
-    today = now.astimezone(zone).date()
-    clock = f"{local:%H:%M}"
-    if local.date() == today:
-        return f"today, {clock}"
-    if local.date() == today - timedelta(days=1):
-        return f"yesterday, {clock}"
-    return f"{local.day} {_MONTHS[local.month - 1]} {local.year}, {clock}"
 
 
 # --- Matchup import -------------------------------------------------------------

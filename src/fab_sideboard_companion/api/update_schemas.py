@@ -81,11 +81,9 @@ class UpdatedOut(BaseModel):
     """What confirming an update, or finishing its review, did."""
 
     deck_id: int
-    deck_name: str
     pending: bool
     version_added: bool
     matchups_created: int
-    matchups_waiting: bool
     warnings: list[str]
 
 

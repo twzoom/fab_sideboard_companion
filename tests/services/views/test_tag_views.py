@@ -41,7 +41,7 @@ def inferred(db: CardDatabase, dl: DeckList) -> dict[CardKey, frozenset[str]]:
 def test_rows_order_counts_and_no_demi_hero_row(db: CardDatabase) -> None:
     dl = decklist(db)
     tags = DeckTags().add_role_tag(SINK, "slow").lock(HEAD)
-    rows = tag_views.card_tag_rows(dl, tags, inferred(db, dl))
+    rows = tag_views.card_tag_rows(dl, tags)
     # main deck cards, main equipment, side-only cards, side-only equipment
     assert [r.key for r in rows] == [STEELBLADE, SINK, TALISHAR, HEAD, BLOOD, PARRY]
     by_key = {r.key: r for r in rows}
@@ -50,7 +50,6 @@ def test_rows_order_counts_and_no_demi_hero_row(db: CardDatabase) -> None:
     assert (by_key[PARRY].main, by_key[PARRY].side) == (0, 1)
     assert by_key[SINK].roles == ("slow",)
     assert by_key[HEAD].core
-    assert "pitch:1" in by_key[SINK].inferred
 
 
 def test_ranking_options_and_labels(db: CardDatabase) -> None:
@@ -79,7 +78,7 @@ def test_ranking_rows_include_demi_heroes_and_locks(db: CardDatabase) -> None:
     tags = DeckTags().add_role_tag(LEVIA, "flip").add_role_tag(SINK, "flip").lock(SINK)
     tags = tags.sync_rankings(inferred(db, dl))
     rows = tag_views.ranking_rows("flip", dl, tags)
-    assert [(r.position, r.key) for r in rows] == [(1, LEVIA), (2, SINK)]
+    assert [r.key for r in rows] == [LEVIA, SINK]
     assert (rows[1].main, rows[1].side, rows[1].locked) == (2, 1, True)
     assert (rows[0].main, rows[0].side, rows[0].locked) == (None, 1, False)
 
@@ -91,18 +90,3 @@ def test_inferred_tags_read_as_labels(db: CardDatabase) -> None:
     assert by_tag["red"].label.startswith("red · role · ")
     assert by_tag["pitch:1"].label.startswith("red (pitch:1) · inferred · ")
     assert by_tag["cost:0"].label.startswith("cost 0 · inferred · ")
-    made_up = frozenset(
-        {
-            "kw-conditional:go-again", "kw:ward", "kw-unconditional:ward",
-            "kw:go-again", "type:attack", "cost:2", "pitch:1", "kw:ward-1",
-            "kw-unconditional:go-again", "type:action",
-        }
-    )  # fmt: skip
-    rows = tag_views.card_tag_rows(dl, tags, {SINK: made_up})
-    sink = next(row for row in rows if row.key == SINK).inferred
-    # PREFIXES order, then by label within a prefix
-    assert sink == (
-        "pitch:1", "cost:2", "type:action", "type:attack", "kw:go-again",
-        "kw:ward", "kw:ward-1", "kw-unconditional:go-again",
-        "kw-unconditional:ward", "kw-conditional:go-again",
-    )  # fmt: skip

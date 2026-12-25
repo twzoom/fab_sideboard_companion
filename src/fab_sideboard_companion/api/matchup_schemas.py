@@ -139,8 +139,6 @@ class MatchupRowOut(_Out):
     deck_size: int
     changes: str
     note: str
-    preferred: str
-    marker: str
     covers: str
     without_hero: bool
     flags: list[RowFlagOut]
@@ -201,13 +199,11 @@ class CoveredLineOut(_Out):
     """A hero a target page lists (``CoveredLine``)."""
 
     label: str
-    own: bool
 
 
 class TargetPageOut(_Out):
     """What the page of a class, talent or tag matchup shows (``TargetPage``)."""
 
-    marker: str
     heroes: list[CoveredLineOut]
 
 
@@ -252,11 +248,7 @@ class MatchupOut(_Out):
     archived_reason: str | None
     reasons: list[str]
     turn_order: TurnOrder | None
-    deck_turn_default: TurnOrder
-    tag_turn_order: TurnOrder | None
     note: str
-    fat_deck: bool
-    fat_deck_option: bool
     fabrary_name: str | None
     result: ResultOut | None
     flags: FlagsOut | None

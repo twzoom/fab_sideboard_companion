@@ -8,7 +8,6 @@ const NO_DECKS = { ...ANSWERS, "/api/decks": [] };
 
 const IMPORTED: ImportedOut = {
   deck_id: 1,
-  deck_name: "Fang aggro",
   matchups: "imported",
   matchups_created: 8,
   unclear_names: 2,

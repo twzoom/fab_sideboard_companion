@@ -32,7 +32,8 @@ from fab_sideboard_companion.domain.hero_names import (
 )
 from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.services.options import AppOptions
-from fab_sideboard_companion.store import db as store_db, throwaway_db
+from fab_sideboard_companion.store import db as store_db, repo, throwaway_db
+from fab_sideboard_companion.store.db import get_session
 from tests.services.services_helpers import (
     BRAVO_NAME,
     DORI_NAME,
@@ -180,7 +181,8 @@ def test_apply_card_data_moves_decks(
     deck_id = _import_deck(text_export())
     card_versions("sample-2", banned=(SINK,))
     services.core.apply_card_data()
-    assert services.deck_view(deck_id).card_db_version == "sample-2"
+    with get_session(services.core.library().engine) as session:
+        assert repo.get_deck(session, deck_id).card_db_version == "sample-2"
     view = services.pending_card_update()
     assert view is not None
     assert [deck.deck_id for deck in view.flagged] == [deck_id]
@@ -234,7 +236,8 @@ def test_apply_card_data_after_versions_a_b_a(
     for version in ("sample-2", "sample-1", "sample-2"):
         card_versions(version)
         services.core.apply_card_data()
-        assert services.deck_view(deck_id).card_db_version == version
+        with get_session(services.core.library().engine) as session:
+            assert repo.get_deck(session, deck_id).card_db_version == version
 
 
 _FORBIDDEN = """\

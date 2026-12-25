@@ -30,14 +30,6 @@ if TYPE_CHECKING:
 # --- Deck list -----------------------------------------------------------------------
 
 
-def test_list_decks_carries_the_modified_time(
-    library: services.core.Library, text_export: Callable[..., str]
-) -> None:
-    import_new(text_export())
-    (row,) = services.list_decks()
-    assert row.modified.startswith("today, ")
-
-
 def modified_at(library: services.core.Library, deck_id: int) -> dt.datetime:
     with get_session(library.engine) as session:
         return repo.get_deck(session, deck_id).modified_at
@@ -86,7 +78,7 @@ def test_deck_view(
         Format.CC,
         LINK,
     )
-    assert (view.turn_order, view.card_db_version) == ("second", "sample-1")
+    assert view.turn_order == "second"
     assert view.split_mode is PdfSplitMode.KEEP
     assert [(m.label, m.value) for m in view.metrics] == [
         ("Decklist", 9),

@@ -6,13 +6,11 @@ import { errorMessage } from "../api";
 import { sharedRulesOptions } from "../client/@tanstack/react-query.gen";
 import type { OfferOut, SharedRuleOut } from "../client/types.gen";
 import { GroupsPanel } from "./GroupsPanel";
-import { ImportBanner } from "./ImportBanner";
 import matchupClasses from "./Matchups.module.css";
 import { RuleEditDialog } from "./RuleEditDialog";
 import classes from "./SharedRules.module.css";
 import { SuggestionLine } from "./SuggestionLine";
 import { SuggestionPreview } from "./SuggestionPreview";
-import { UpdateBanner } from "./UpdateBanner";
 import { offersShown, useDismissed } from "./useDismissed";
 import { useSharedRuleEdits } from "./useSharedRules";
 import { ViewToggle } from "./ViewToggle";
@@ -54,10 +52,6 @@ export function SharedRules() {
 
   return (
     <div className={matchupClasses.screen}>
-      <div className={matchupClasses.banner}>
-        <ImportBanner deckId={id} />
-        <UpdateBanner deckId={id} />
-      </div>
       <div className={matchupClasses.viewToggle}>
         <ViewToggle deckId={id} value="rules" />
       </div>

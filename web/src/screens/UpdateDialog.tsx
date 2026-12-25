@@ -14,7 +14,6 @@ import { BoxItems, DropArea, useDropBox } from "./dropBox";
 
 interface Props {
   deckId: number;
-  opened: boolean;
   onClose: () => void;
 }
 
@@ -42,7 +41,7 @@ function Lines({ lines }: { lines: string[] }) {
  * Update the open deck from a new Fabrary export: drop it, review what changes, confirm.
  * Nothing is saved before Confirm; a change to a matchup is then reviewed on its own page.
  */
-export function UpdateDialog({ deckId, opened, onClose }: Props) {
+export function UpdateDialog({ deckId, onClose }: Props) {
   const [staged, setStaged] = useState<UpdateOut | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -54,7 +53,7 @@ export function UpdateDialog({ deckId, opened, onClose }: Props) {
   const confirm = useMutation(confirmUpdateMutation());
   const cancel = useMutation(cancelUpdateMutation());
   const box = useDropBox({
-    active: opened && staged === null,
+    active: staged === null,
     submitting: stage.isPending,
     onChange: () => setFailure(null),
     onError: setFailure,
@@ -113,7 +112,7 @@ export function UpdateDialog({ deckId, opened, onClose }: Props) {
   const view = staged?.view;
   const busy = stage.isPending || setSplit.isPending || confirm.isPending || box.checking;
   return (
-    <Modal opened={opened} onClose={close} title="Update this deck from Fabrary" size="lg">
+    <Modal opened onClose={close} title="Update this deck from Fabrary" size="lg">
       {view === undefined || staged === null ? (
         <>
           <Text size="sm" c="dimmed" mb="sm">

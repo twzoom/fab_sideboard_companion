@@ -47,8 +47,6 @@ class DeckSummary:
     name: str
     hero: str
     format: Format
-    modified: str
-    """When the deck changed, as the picker shows it (``deck_views.format_modified``)."""
     review_pending: bool = False
     """The deck has a staged sync waiting for its review."""
     pitch_counts: tuple[int, ...] = ()
@@ -182,7 +180,6 @@ class ItemChip:
     note: str = ""
     reason: str = ""
     left: int = 0
-    waits: str = ""
 
 
 @dataclass(frozen=True)
@@ -220,10 +217,7 @@ class DeckView:
     format: Format
     link: str | None
     fabrary_name: str | None
-    modified: str
-    """When the deck changed, as the page shows it (``deck_views.format_modified``)."""
     turn_order: str
-    card_db_version: str
     split_mode: PdfSplitMode
     metrics: tuple[Metric, ...] = ()
     flags: tuple[Flag, ...] = ()
@@ -299,7 +293,6 @@ class NewDeckImport:
     """What importing a new deck did, for the page it opens on."""
 
     deck_id: int
-    deck_name: str
     matchups: MatchupState
     matchups_created: int
     unclear_names: int

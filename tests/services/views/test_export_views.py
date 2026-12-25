@@ -51,10 +51,10 @@ def test_stats_view_rows_in_saved_order() -> None:
     row = export_views.StatRow
     barrier = "kw:arcane-barrier"
     assert rows == (
-        row("slow", "slow", "custom", total=False, vanished=False),
-        row("pitch:1", "red", "pitch:1", total=False, vanished=False),
-        row("core", "core", "core", total=False, vanished=False),
-        row(barrier, "arcane barrier", barrier, total=True, vanished=False),
+        row("slow", "slow", total=False, vanished=False),
+        row("pitch:1", "red", total=False, vanished=False),
+        row("core", "core", total=False, vanished=False),
+        row(barrier, "arcane barrier", total=True, vanished=False),
     )
 
 
@@ -99,7 +99,7 @@ def test_stats_view_offers_totals_without_numbered_forms() -> None:
 
 def test_stat_row_captions() -> None:
     def captions(*, total: bool, vanished: bool) -> tuple[str, ...]:
-        row = export_views.StatRow("t", "t", "t", total=total, vanished=vanished)
+        row = export_views.StatRow("t", "t", total=total, vanished=vanished)
         return row.captions
 
     total = "total of the equipped loadout"

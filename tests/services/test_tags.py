@@ -39,13 +39,11 @@ def test_tag_writers_round_trip(
     row = next(r for r in view.rows if r.key == SINK)
     assert row.roles == ("fast", "slow")
     assert row.core
-    assert view.role_options == ("fast", "slow")
     assert [o.tag for o in view.options][:3] == ["core", "fast", "slow"]
     services.set_role_tags(deck_id, SINK, ["fast"])
     services.set_core(deck_id, SINK, locked=False)
     view = services.tags_view(deck_id)
     assert view is not None
-    assert view.role_options == ("fast",)
     assert "slow" not in {o.tag for o in view.options}
     assert "core" not in {o.tag for o in view.options}
 

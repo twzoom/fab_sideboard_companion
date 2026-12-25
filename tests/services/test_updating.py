@@ -92,7 +92,6 @@ def test_confirm_saves_a_deck_without_matchups_at_once(
     done = services.update_confirm(draft)
     assert done.confirmed.version_added
     assert not done.confirmed.pending
-    assert not done.matchups_waiting
 
 
 @pytest.mark.usefixtures("tmp_sample_library")

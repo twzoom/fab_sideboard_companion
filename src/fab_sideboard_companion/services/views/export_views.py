@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.tag_stats import (
     is_offered_stat,
-    is_role_stat,
     is_total_stat,
     stat_label,
 )
@@ -35,7 +34,6 @@ _FALLBACK_NAME = "deck"
 class ExportView:
     """What the export page knows of the deck; ``message`` replaces the form."""
 
-    deck_name: str
     matchups: int = 0
     """How many matchups print."""
     needs_attention: int = 0
@@ -59,8 +57,6 @@ class StatRow:
 
     tag: str
     label: str
-    chip: str
-    """The tag itself, or "custom" for a role tag."""
     total: bool
     """Whether it prints as a loadout total."""
     vanished: bool
@@ -128,7 +124,6 @@ def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
         StatRow(
             tag=tag,
             label=stat_label(tag),
-            chip="custom" if is_role_stat(tag) else tag,
             total=is_total_stat(tag),
             vanished=tag not in held,
         )

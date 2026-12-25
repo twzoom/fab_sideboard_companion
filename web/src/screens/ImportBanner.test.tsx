@@ -5,7 +5,6 @@ import { ANSWERS, openApp } from "../testing/app";
 
 const DONE: ImportedOut = {
   deck_id: 1,
-  deck_name: "Fang aggro",
   matchups: "imported",
   matchups_created: 1,
   unclear_names: 0,

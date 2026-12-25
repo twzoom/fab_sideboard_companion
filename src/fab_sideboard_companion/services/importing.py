@@ -270,7 +270,6 @@ def import_new_deck(
     report = done.unsided
     return NewDeckImport(
         done.deck_id,
-        done.deck_name,
         state,
         len(created),
         sum(1 for key in created if _is_name_target(key.hero)),

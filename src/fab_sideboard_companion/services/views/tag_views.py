@@ -9,7 +9,7 @@ its main-deck or default-loadout copies, its Side count its sideboard copies
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.tag_stats import stat_label, tag_label
+from fab_sideboard_companion.domain.tag_stats import tag_label
 from fab_sideboard_companion.domain.tags import CORE, PREFIXES
 lazy from fab_sideboard_companion.domain.cards import CardKey
 
@@ -34,7 +34,6 @@ class CardTagRow:
     side: int
     core: bool
     roles: tuple[str, ...]
-    inferred: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -58,7 +57,6 @@ class RankingOption:
 class RankingRow:
     """One ranked card: ``main`` is ``None`` for a Demi-Hero (shown as "-")."""
 
-    position: int
     key: CardKey
     main: int | None
     side: int
@@ -70,8 +68,6 @@ class TagsView:
     """Everything the Tags tab shows for one deck."""
 
     rows: tuple[CardTagRow, ...]
-    role_options: tuple[str, ...]
-    """Every role tag in use, sorted: the multi-selects' options."""
     options: tuple[RankingOption, ...]
     rankings: Mapping[str, tuple[RankingRow, ...]]
 
@@ -104,9 +100,7 @@ def row_keys(decklist: DeckList) -> list[CardKey]:
     return keys
 
 
-def card_tag_rows(
-    decklist: DeckList, tags: DeckTags, inferred: Mapping[CardKey, frozenset[str]]
-) -> tuple[CardTagRow, ...]:
+def card_tag_rows(decklist: DeckList, tags: DeckTags) -> tuple[CardTagRow, ...]:
     """Return one row per card (see ``row_keys``) with its tags."""
     rows = []
     for key in row_keys(decklist):
@@ -118,7 +112,6 @@ def card_tag_rows(
                 side=side,
                 core=key in tags.core,
                 roles=tuple(sorted(tags.role_tags(key))),
-                inferred=tuple(sorted(inferred.get(key, frozenset()), key=_label_rank)),
             )
         )
     return tuple(rows)
@@ -128,11 +121,6 @@ def _prefix_rank(tag: str) -> tuple[int, str]:
     prefix = tag.partition(":")[0]
     rank = PREFIXES.index(prefix) if prefix in PREFIXES else len(PREFIXES)
     return rank, tag
-
-
-def _label_rank(tag: str) -> tuple[int, str]:
-    """Sort key of an inferred tag: ``PREFIXES`` order, then its label."""
-    return _prefix_rank(tag)[0], stat_label(tag)
 
 
 def ranking_options(tags: DeckTags) -> tuple[RankingOption, ...]:
@@ -166,12 +154,11 @@ def ranking_rows(
 ) -> tuple[RankingRow, ...]:
     """Return the ranked cards of ``tag``, best first (Demi-Heroes included)."""
     rows = []
-    for position, key in enumerate(tags.ranking(tag).order, start=1):
+    for key in tags.ranking(tag).order:
         main, side = _counts(decklist, key)
         demi = decklist.demi_heroes[key]
         rows.append(
             RankingRow(
-                position=position,
                 key=key,
                 main=None if demi and not main else main,
                 side=side or demi,
@@ -181,16 +168,11 @@ def ranking_rows(
     return tuple(rows)
 
 
-def build(
-    decklist: DeckList,
-    tags: DeckTags,
-    inferred: Mapping[CardKey, frozenset[str]],
-) -> TagsView:
+def build(decklist: DeckList, tags: DeckTags) -> TagsView:
     """Return the whole Tags tab view."""
     options = ranking_options(tags)
     return TagsView(
-        rows=card_tag_rows(decklist, tags, inferred),
-        role_options=tuple(sorted(tags.role_tag_names)),
+        rows=card_tag_rows(decklist, tags),
         options=options,
         rankings={o.tag: ranking_rows(o.tag, decklist, tags) for o in options},
     )

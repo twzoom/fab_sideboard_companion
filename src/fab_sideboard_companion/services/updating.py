@@ -9,7 +9,6 @@ changes a matchup is stored as a pending review, see ``review_flow``).
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.changes import matchup_inbox
 from fab_sideboard_companion.changes.review import ReviewPendingError
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.importers import ImportFailedError
@@ -54,8 +53,6 @@ class UpdateResult:
     """What confirming an update did, for the deck's one-time message."""
 
     confirmed: Confirmed
-    matchups_waiting: bool
-    """The PDF's matchups wait for the review (or the loadout pick) to finish."""
     warnings: tuple[str, ...]
     """The import's warnings, with the default loadout the update picked."""
 
@@ -137,11 +134,4 @@ def update_confirm(draft: UpdateDraft) -> UpdateResult:
     warnings = staged.export.warnings
     if done.loadout_warning is not None and done.loadout_warning not in warnings:
         warnings = (*warnings, done.loadout_warning)
-    pdf = draft.parsed.pdf
-    waiting = (
-        done.matchups is None
-        and pdf is not None
-        and bool(pdf.matchups)
-        and matchup_inbox.wants_import(staged)
-    )
-    return UpdateResult(done, waiting, warnings)
+    return UpdateResult(done, warnings)

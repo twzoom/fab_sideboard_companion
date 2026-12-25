@@ -88,16 +88,12 @@ def set_update_split(deck_id: DeckId, body: SplitIn, store: Drafts) -> UpdateOut
     return _shown(body.draft, made)
 
 
-def _updated(
-    done: Confirmed, *, waiting: bool, warnings: tuple[str, ...]
-) -> UpdatedOut:
+def _updated(done: Confirmed, warnings: tuple[str, ...]) -> UpdatedOut:
     return UpdatedOut(
         deck_id=done.deck_id,
-        deck_name=done.deck_name,
         pending=done.pending,
         version_added=done.version_added,
         matchups_created=0 if done.matchups is None else len(done.matchups.created),
-        matchups_waiting=waiting,
         warnings=list(warnings),
     )
 
@@ -112,9 +108,7 @@ def confirm_update(deck_id: DeckId, body: ConfirmIn, store: Drafts) -> UpdatedOu
     draft = _of_deck(deck_id, store.get(body.draft, services.UpdateDraft))
     done = services.update_confirm(draft)
     store.remove(body.draft)
-    return _updated(
-        done.confirmed, waiting=done.matchups_waiting, warnings=done.warnings
-    )
+    return _updated(done.confirmed, done.warnings)
 
 
 @update_router.delete("/updates", operation_id="cancel_update", status_code=204)
@@ -237,7 +231,7 @@ def choose_review_fix(deck_id: DeckId, body: FixIn) -> ReviewOut:
 def apply_review(deck_id: DeckId) -> UpdatedOut:
     """Finish the review: save the update with the choices."""
     done = services.apply_review(deck_id)
-    return _updated(done, waiting=False, warnings=())
+    return _updated(done, ())
 
 
 @update_router.delete(

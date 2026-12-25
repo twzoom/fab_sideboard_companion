@@ -33,11 +33,9 @@ const STAGED: UpdateOut = {
 
 const UPDATED: UpdatedOut = {
   deck_id: 1,
-  deck_name: "Fang aggro",
   pending: false,
   version_added: true,
   matchups_created: 2,
-  matchups_waiting: false,
   warnings: [],
 };
 

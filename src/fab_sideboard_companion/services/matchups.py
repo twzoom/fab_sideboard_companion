@@ -549,14 +549,11 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         full_name = hero if target is None and shown != hero else None
         page = None
         if target is not None and target.kind is not TargetKind.NAME:
-            own = {m.hero for m in plans.list_matchups(session, deck)}
             tags = plans.load_tags(session, deck)
             found = _covered_labels(target, cards.heroes(deck.format), tags, namer)
             page = matchup_views.TargetPage(
                 target.marker,
-                tuple(
-                    matchup_views.CoveredLine(text, key in own) for key, text in found
-                ),
+                tuple(matchup_views.CoveredLine(text) for _, text in found),
             )
         default = deck.turn_order_default
         try:
@@ -580,7 +577,6 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
             else None
         )
         rules = rules_for(deck.format)
-        fat_deck_option = rules.allows_fat_deck
         editor = editor_view(session, deck, cards, result)
         pick = (
             heroes_to_pick(session, deck, cards, namer)
@@ -597,11 +593,7 @@ def matchup_page(deck_id: int, plan: PlanKey) -> matchup_views.MatchupPageView |
         archived_reason=archived_reason,
         reasons=matchup_views.status_reasons(result),
         turn_order=matchup.turn_order,
-        deck_turn_default=default,
-        tag_turn_order=result.tags.turn_order(plan.hero),
         note=matchup.note,
-        fat_deck=matchup.fat_deck,
-        fat_deck_option=fat_deck_option,
         fabrary_name=matchup.fabrary_name,
         result=matchup_views.result_view(result, default),
         flags=matchup_views.flag_views(result, pair_acks),

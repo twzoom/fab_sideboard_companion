@@ -198,19 +198,17 @@ def test_card_data_progress_is_idle_then_reports_the_running_job(
     idle = client.get("/api/card-data/progress").json()
     assert idle == {
         "running": False,
-        "job": None,
         "stage": None,
         "step": None,
         "total": None,
     }
-    fetch_runner.set_progress(JobProgress("card_data", "Reading", 2, 9))
+    fetch_runner.set_progress(JobProgress("Reading", 2, 9))
     try:
         busy = client.get("/api/card-data/progress").json()
     finally:
         fetch_runner.set_progress(None)
     assert busy == {
         "running": True,
-        "job": "card_data",
         "stage": "Reading",
         "step": 2,
         "total": 9,
@@ -231,7 +229,7 @@ def test_first_start_reports_missing_card_data_and_progress_while_fetching(
     seen: list[dict[str, object]] = []
 
     def run(command: list[str]) -> subprocess.CompletedProcess[str]:
-        fetch_runner.set_progress(JobProgress("card_data", "Downloading", None, None))
+        fetch_runner.set_progress(JobProgress("Downloading", None, None))
         seen.append(client.get("/api/card-data/progress").json())
         return subprocess.CompletedProcess(command, 0, "", "")
 

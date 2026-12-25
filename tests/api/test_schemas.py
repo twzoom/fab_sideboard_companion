@@ -1,25 +1,18 @@
 """Tests of the schemas: how the service views are sent."""
 
-import dataclasses
-from typing import TYPE_CHECKING
+import json
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-import pytest
-
-from fab_sideboard_companion.api import matchup_schemas as ms, schemas
+from fab_sideboard_companion.api import schemas
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.flags import Flag
-from fab_sideboard_companion.services.startup import AppStatus, StartupProblem
-from fab_sideboard_companion.services.views import matchup_views as mv
 from fab_sideboard_companion.services.views.models import (
-    DeckSummary,
-    DeckView,
-    Metric,
     ZoneLine,
-    ZoneList,
 )
 
 if TYPE_CHECKING:
-    from pydantic import BaseModel
+    from collections.abc import Iterator
 
 
 def test_pitch_zero_is_sent() -> None:
@@ -32,35 +25,77 @@ def test_pitch_zero_is_sent() -> None:
     }
 
 
-@pytest.mark.parametrize(
-    ("view", "schema"),
-    [
-        (DeckSummary, schemas.DeckSummaryOut),
-        (DeckView, schemas.DeckOut),
-        (Metric, schemas.MetricOut),
-        (Flag, schemas.FlagOut),
-        (ZoneLine, schemas.ZoneLineOut),
-        (ZoneList, schemas.ZoneOut),
-        (AppStatus, schemas.StatusOut),
-        (StartupProblem, schemas.ProblemOut),
-        (mv.MatchupRowView, ms.MatchupRowOut),
-        (mv.MatchupsTabView, ms.MatchupsOut),
-        (mv.MatchupPageView, ms.MatchupOut),
-        (mv.ResultView, ms.ResultOut),
-        (mv.FlagView, ms.FlagViewOut),
-        (mv.FlagsView, ms.FlagsOut),
-        (mv.TargetPage, ms.TargetPageOut),
-        (mv.PlanEditorView, ms.EditorOut),
-        (mv.EquipSlot, ms.EquipSlotOut),
-        (mv.ArchiveSuggestionRow, ms.ArchiveSuggestionOut),
-        (mv.HeroEntry, ms.HeroOut),
-        (mv.UnreleasedHero, ms.UnreleasedOut),
-        (mv.CoveredHero, ms.CoveredHeroOut),
-        (mv.ArchivedRow, ms.ArchivedRowOut),
-        (mv.CoveredLine, ms.CoveredLineOut),
-    ],
+WEB = Path(__file__).parents[2] / "web"
+_OPENAPI: dict[str, Any] = json.loads(
+    (WEB / "openapi.json").read_text(encoding="utf-8")
 )
-def test_schemas_have_every_view_field(view: type, schema: type[BaseModel]) -> None:
-    """A field added to a view is not forgotten in its schema."""
-    assert [f.name for f in dataclasses.fields(view)] == list(schema.model_fields)
-    assert all(field.is_required() for field in schema.model_fields.values())
+_NOT_UI = ("client", "testing")
+
+# Fields of an object the web uses whole, never one by one.
+_USED_WHOLE = {
+    ("RulePairOut", "second"),
+    ("SettingsModel", "red"),
+    ("SettingsModel", "yellow"),
+    ("SettingsModel", "blue"),
+}
+
+
+def _refs(node: object) -> Iterator[str]:
+    """Yield the names of the schemas ``node`` refers to."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$ref":
+                yield str(value).rsplit("/", 1)[1]
+            yield from _refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _refs(value)
+
+
+def _response_schemas() -> dict[str, dict[str, Any]]:
+    """Return every schema a response holds, at any depth."""
+    schemas = _OPENAPI["components"]["schemas"]
+    todo = [
+        name
+        for path in _OPENAPI["paths"].values()
+        for operation in path.values()
+        for name in _refs(operation["responses"])
+    ]
+    found: dict[str, dict[str, Any]] = {}
+    while todo:
+        name = todo.pop()
+        if name not in found:
+            found[name] = schemas[name]
+            todo.extend(_refs(schemas[name]))
+    return found
+
+
+def test_the_web_reads_every_response_field() -> None:
+    """A field no screen reads is not sent."""
+    source = WEB / "src"
+    code = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in source.rglob("*.ts*")
+        if path.relative_to(source).parts[0] not in _NOT_UI
+        and ".test." not in path.name
+    )
+    unread = {
+        (name, field)
+        for name, schema in _response_schemas().items()
+        for field in schema.get("properties", {})
+        if not re.search(rf"\.{field}\b", code)
+    }
+    assert unread == _USED_WHOLE
+
+
+def test_response_fields_are_required() -> None:
+    """A response field has no default, so none is silently left out."""
+    optional = {
+        name: sorted(missing)
+        for name, schema in _response_schemas().items()
+        if (
+            missing := set(schema.get("properties", {}))
+            - set(schema.get("required", ()))
+        )
+    }
+    assert optional == {}

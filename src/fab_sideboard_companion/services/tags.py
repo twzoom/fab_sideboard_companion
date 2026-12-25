@@ -53,8 +53,7 @@ def tags_view(deck_id: int) -> tag_views.TagsView | None:
         except DECK_UNREADABLE:
             return None
         tags = current_tags(session, deck, decklist, cards)
-        inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
-    return tag_views.build(decklist, tags, inferred)
+    return tag_views.build(decklist, tags)
 
 
 def _synced(session: Session, deck: Deck, cards: CardDatabase) -> DeckTags:

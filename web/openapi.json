@@ -7477,13 +7477,6 @@
             },
             "type": "array",
             "title": "Roles"
-          },
-          "inferred": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Inferred"
           }
         },
         "type": "object",
@@ -7492,8 +7485,7 @@
           "main",
           "side",
           "core",
-          "roles",
-          "inferred"
+          "roles"
         ],
         "title": "CardTagRowOut",
         "description": "One card of the deck with its tags (``CardTagRow``)."
@@ -7866,16 +7858,11 @@
           "label": {
             "type": "string",
             "title": "Label"
-          },
-          "own": {
-            "type": "boolean",
-            "title": "Own"
           }
         },
         "type": "object",
         "required": [
-          "label",
-          "own"
+          "label"
         ],
         "title": "CoveredLineOut",
         "description": "A hero a target page lists (``CoveredLine``)."
@@ -7919,17 +7906,9 @@
             ],
             "title": "Fabrary Name"
           },
-          "modified": {
-            "type": "string",
-            "title": "Modified"
-          },
           "turn_order": {
             "type": "string",
             "title": "Turn Order"
-          },
-          "card_db_version": {
-            "type": "string",
-            "title": "Card Db Version"
           },
           "split_mode": {
             "$ref": "#/components/schemas/PdfSplitMode"
@@ -7989,9 +7968,7 @@
           "format",
           "link",
           "fabrary_name",
-          "modified",
           "turn_order",
-          "card_db_version",
           "split_mode",
           "metrics",
           "flags",
@@ -8020,10 +7997,6 @@
           "format": {
             "$ref": "#/components/schemas/Format"
           },
-          "modified": {
-            "type": "string",
-            "title": "Modified"
-          },
           "review_pending": {
             "type": "boolean",
             "title": "Review Pending"
@@ -8042,7 +8015,6 @@
           "name",
           "hero",
           "format",
-          "modified",
           "review_pending",
           "pitch_counts"
         ],
@@ -8663,10 +8635,6 @@
             "type": "string",
             "title": "Message"
           },
-          "subject": {
-            "type": "string",
-            "title": "Subject"
-          },
           "fingerprint": {
             "type": "string",
             "title": "Fingerprint"
@@ -8677,7 +8645,6 @@
           "level",
           "code",
           "message",
-          "subject",
           "fingerprint"
         ],
         "title": "FlagOut",
@@ -9286,10 +9253,6 @@
             "type": "integer",
             "title": "Deck Id"
           },
-          "deck_name": {
-            "type": "string",
-            "title": "Deck Name"
-          },
           "matchups": {
             "$ref": "#/components/schemas/MatchupState"
           },
@@ -9327,7 +9290,6 @@
         "type": "object",
         "required": [
           "deck_id",
-          "deck_name",
           "matchups",
           "matchups_created",
           "unclear_names",
@@ -9366,10 +9328,6 @@
           "left": {
             "type": "integer",
             "title": "Left"
-          },
-          "waits": {
-            "type": "string",
-            "title": "Waits"
           }
         },
         "type": "object",
@@ -9380,8 +9338,7 @@
           "number",
           "note",
           "reason",
-          "left",
-          "waits"
+          "left"
         ],
         "title": "ItemChipOut",
         "description": "One item of a slot row (``ItemChip``)."
@@ -9554,30 +9511,9 @@
               }
             ]
           },
-          "deck_turn_default": {
-            "$ref": "#/components/schemas/TurnOrder"
-          },
-          "tag_turn_order": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TurnOrder"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "note": {
             "type": "string",
             "title": "Note"
-          },
-          "fat_deck": {
-            "type": "boolean",
-            "title": "Fat Deck"
-          },
-          "fat_deck_option": {
-            "type": "boolean",
-            "title": "Fat Deck Option"
           },
           "fabrary_name": {
             "anyOf": [
@@ -9678,11 +9614,7 @@
           "archived_reason",
           "reasons",
           "turn_order",
-          "deck_turn_default",
-          "tag_turn_order",
           "note",
-          "fat_deck",
-          "fat_deck_option",
           "fabrary_name",
           "result",
           "flags",
@@ -9733,14 +9665,6 @@
             "type": "string",
             "title": "Note"
           },
-          "preferred": {
-            "type": "string",
-            "title": "Preferred"
-          },
-          "marker": {
-            "type": "string",
-            "title": "Marker"
-          },
           "covers": {
             "type": "string",
             "title": "Covers"
@@ -9774,8 +9698,6 @@
           "deck_size",
           "changes",
           "note",
-          "preferred",
-          "marker",
           "covers",
           "without_hero",
           "flags",
@@ -10440,10 +10362,6 @@
       },
       "PrintViewOut": {
         "properties": {
-          "deck_name": {
-            "type": "string",
-            "title": "Deck Name"
-          },
           "matchups": {
             "type": "integer",
             "title": "Matchups"
@@ -10485,7 +10403,6 @@
         },
         "type": "object",
         "required": [
-          "deck_name",
           "matchups",
           "needs_attention",
           "archived",
@@ -10546,17 +10463,6 @@
             "type": "boolean",
             "title": "Running"
           },
-          "job": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Job"
-          },
           "stage": {
             "anyOf": [
               {
@@ -10594,7 +10500,6 @@
         "type": "object",
         "required": [
           "running",
-          "job",
           "stage",
           "step",
           "total"
@@ -10707,10 +10612,6 @@
       },
       "RankingRowOut": {
         "properties": {
-          "position": {
-            "type": "integer",
-            "title": "Position"
-          },
           "key": {
             "$ref": "#/components/schemas/CardOut"
           },
@@ -10736,7 +10637,6 @@
         },
         "type": "object",
         "required": [
-          "position",
           "key",
           "main",
           "side",
@@ -11608,17 +11508,9 @@
             "type": "string",
             "title": "Label"
           },
-          "chip": {
-            "type": "string",
-            "title": "Chip"
-          },
           "total": {
             "type": "boolean",
             "title": "Total"
-          },
-          "vanished": {
-            "type": "boolean",
-            "title": "Vanished"
           },
           "captions": {
             "items": {
@@ -11632,9 +11524,7 @@
         "required": [
           "tag",
           "label",
-          "chip",
           "total",
-          "vanished",
           "captions"
         ],
         "title": "StatRowOut",
@@ -11708,17 +11598,6 @@
             ],
             "title": "Note"
           },
-          "card_data": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Card Data"
-          },
           "problem": {
             "anyOf": [
               {
@@ -11735,7 +11614,6 @@
           "database",
           "path",
           "note",
-          "card_data",
           "problem"
         ],
         "title": "StatusOut",
@@ -11788,13 +11666,6 @@
             "type": "array",
             "title": "Rows"
           },
-          "role_options": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Role Options"
-          },
           "options": {
             "items": {
               "$ref": "#/components/schemas/RankingOptionOut"
@@ -11813,7 +11684,6 @@
         "type": "object",
         "required": [
           "rows",
-          "role_options",
           "options",
           "rankings"
         ],
@@ -11868,10 +11738,6 @@
       },
       "TargetPageOut": {
         "properties": {
-          "marker": {
-            "type": "string",
-            "title": "Marker"
-          },
           "heroes": {
             "items": {
               "$ref": "#/components/schemas/CoveredLineOut"
@@ -11882,7 +11748,6 @@
         },
         "type": "object",
         "required": [
-          "marker",
           "heroes"
         ],
         "title": "TargetPageOut",
@@ -12116,10 +11981,6 @@
             "type": "integer",
             "title": "Deck Id"
           },
-          "deck_name": {
-            "type": "string",
-            "title": "Deck Name"
-          },
           "pending": {
             "type": "boolean",
             "title": "Pending"
@@ -12132,10 +11993,6 @@
             "type": "integer",
             "title": "Matchups Created"
           },
-          "matchups_waiting": {
-            "type": "boolean",
-            "title": "Matchups Waiting"
-          },
           "warnings": {
             "items": {
               "type": "string"
@@ -12147,11 +12004,9 @@
         "type": "object",
         "required": [
           "deck_id",
-          "deck_name",
           "pending",
           "version_added",
           "matchups_created",
-          "matchups_waiting",
           "warnings"
         ],
         "title": "UpdatedOut",

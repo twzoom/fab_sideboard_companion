@@ -82,7 +82,7 @@ function OpenDeck({ deckId }: { deckId: string }) {
         <DownloadButton key={deck.deck_id} deckId={deck.deck_id} deckName={deck.name} />
       </div>
       {deck.review_pending && !onReview && <PendingBanner deckId={deck.deck_id} />}
-      {updating && <UpdateDialog deckId={deck.deck_id} opened onClose={() => setUpdating(false)} />}
+      {updating && <UpdateDialog deckId={deck.deck_id} onClose={() => setUpdating(false)} />}
       {deck.problem !== null && (
         <Alert color="red" radius={0}>
           {deck.problem}

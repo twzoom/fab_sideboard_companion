@@ -183,10 +183,6 @@ def _card_database(version: str) -> CardDatabase:
     return CardDatabase.load(version, overrides=load_default_overrides())
 
 
-def _now() -> dt.datetime:
-    return dt.datetime.now(dt.UTC)
-
-
 def library() -> Library:
     """Return the engine of the deck library and the card database.
 

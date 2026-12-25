@@ -52,7 +52,6 @@ class DeckSummaryOut(_Out):
     name: str
     hero: str
     format: Format
-    modified: str
     review_pending: bool
     pitch_counts: list[int]
 
@@ -71,7 +70,6 @@ class FlagOut(_Out):
     level: FlagLevel
     code: str
     message: str
-    subject: str
     fingerprint: str
 
 
@@ -100,9 +98,7 @@ class DeckOut(_Out):
     format: Format
     link: str | None
     fabrary_name: str | None
-    modified: str
     turn_order: str
-    card_db_version: str
     split_mode: PdfSplitMode
     metrics: list[MetricOut]
     flags: list[FlagOut]
@@ -128,7 +124,6 @@ class StatusOut(_Out):
     database: str
     path: Path | None
     note: str | None
-    card_data: str | None
     problem: ProblemOut | None
 
 
@@ -186,7 +181,6 @@ class ImportedOut(_Out):
     """What importing a new deck did (``NewDeckImport``)."""
 
     deck_id: int
-    deck_name: str
     matchups: MatchupState
     matchups_created: int
     unclear_names: int
@@ -221,7 +215,6 @@ class ItemChipOut(_Out):
     note: str
     reason: str
     left: int
-    waits: str
 
 
 class SlotRowOut(_Out):
@@ -348,7 +341,6 @@ class CardTagRowOut(_Out):
     side: int
     core: bool
     roles: list[str]
-    inferred: list[str]
 
 
 class RankingOptionOut(_Out):
@@ -363,7 +355,6 @@ class RankingOptionOut(_Out):
 class RankingRowOut(_Out):
     """One ranked card (``RankingRow``)."""
 
-    position: int
     key: CardOut
     main: int | None
     side: int
@@ -381,7 +372,6 @@ class TagsOut(BaseModel):
     """The deck's tags (``TagsView``): per card, the options and each tag's order."""
 
     rows: list[CardTagRowOut]
-    role_options: list[str]
     options: list[RankingOptionOut]
     rankings: list[RankingOut]
 
@@ -390,7 +380,6 @@ def tags_out(view: TagsView) -> TagsOut:
     """Return the tags view as sent."""
     return TagsOut(
         rows=[CardTagRowOut.model_validate(row) for row in view.rows],
-        role_options=list(view.role_options),
         options=[RankingOptionOut.model_validate(o) for o in view.options],
         rankings=[
             RankingOut(tag=tag, rows=[RankingRowOut.model_validate(r) for r in rows])

@@ -744,7 +744,14 @@ def apply_to_library(
                 today=dt.datetime.now().astimezone().date(),
             )
             session.commit()
-    except (LibraryFileError, SQLAlchemyError, OSError) as error:
+    except LibraryFileError as error:
+        # The app refuses the file too, so it won't apply the card data later.
+        _err(
+            f"fetch_cards: the card data {version} was fetched, but the decks were "
+            f"not updated. {error}\n"
+        )
+        return _NOT_APPLIED
+    except (SQLAlchemyError, OSError) as error:
         _err(
             f"fetch_cards: the card data {version} was fetched, but the decks were "
             f"not updated: {error}. The app applies it at its next start.\n"

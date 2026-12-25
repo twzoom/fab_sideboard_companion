@@ -167,7 +167,7 @@ def test_no_folder_no_cleanup(throwaway_state: SimpleNamespace) -> None:
     assert throwaway_state.calls == []
 
 
-# --- Post-approval nits: start race, re-check, backups ----------------------------
+# --- Post-approval nits: start race, re-check ------------------------------------
 
 
 def test_young_folder_is_kept(tmp_path: Path) -> None:

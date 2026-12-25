@@ -5,6 +5,7 @@ when migrations made them. It is frozen: never regenerate it, or these tests no
 longer show that existing files keep working.
 """
 
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import OperationalError
 from sqlmodel import SQLModel, select
 
 from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
@@ -301,11 +303,32 @@ def test_the_models_fit_an_existing_library(tmp_path: Path) -> None:
         was = _constraints(old, table.name)
         now = _constraints(new, table.name)
         columns = {column.name for column in table.columns}
+        dropped: list[str] = []
         for name, _type, nullable, default in was["columns"]:
             if name not in columns:
                 assert nullable or default is not None, f"{table.name}.{name}"
+                dropped.append(name)
+        was["checks"] = [
+            check
+            for check in was["checks"]
+            if not any(re.search(rf"\b{name}\b", check["sqltext"]) for name in dropped)
+        ]
         was["columns"] = [c for c in was["columns"] if c[0] in columns]
         for key in ("fks", "uniques"):
             field = "constrained_columns" if key == "fks" else "column_names"
             was[key] = [c for c in was[key] if set(c[field]) <= columns]
         assert was == now, table.name
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (ValueError("first\nsecond"), "ValueError: first"),
+        (ValueError(), "ValueError"),
+        (OperationalError("SELECT 1", {}, OSError("locked")), "OSError: locked"),
+        (ValueError("x" * 300), "ValueError: " + "x" * 197 + "..."),
+    ],
+    ids=["first line", "no message", "no SQL", "cut"],
+)
+def test_failure_reason_is_type_and_first_line(error: Exception, expected: str) -> None:
+    assert db._reason(error) == expected

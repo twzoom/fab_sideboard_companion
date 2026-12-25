@@ -219,8 +219,8 @@ def newest_deck_id(session: Session) -> int | None:
     (None); one from before ``open_library`` created files has ``('deck', 0)``.
 
     Deck ids are ``AUTOINCREMENT``, so this reads SQLite's ``sqlite_sequence``:
-    it counts deleted decks too and never goes down, so a deck created and deleted between a new-deck
-    stage and its confirm still makes it stale.
+    it counts deleted decks too and never goes down, so a deck created and
+    deleted between a new-deck stage and its confirm still makes it stale.
     """
     query = text("SELECT seq FROM sqlite_sequence WHERE name = :table")
     seq = session.connection().execute(query, {"table": "deck"}).scalar_one_or_none()

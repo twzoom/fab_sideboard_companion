@@ -4,6 +4,8 @@ import datetime as dt
 import functools
 import hashlib
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -978,6 +980,25 @@ def test_apply_failure_exits_3_with_a_message(
     assert "locked" in err
     assert err.rstrip().endswith("The app applies it at its next start.")
     assert _deck_versions(db_file) == [VERSION]
+
+
+def test_apply_to_a_refused_library_exits_3_and_leaves_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_file = tmp_path / "other.db"
+    with closing(sqlite3.connect(db_file)) as connection:
+        connection.execute("CREATE TABLE marker (x)")
+        connection.commit()
+    before = db_file.read_bytes()
+    _fetch_newer(tmp_path, monkeypatch)
+    assert fetch_cards.main(["--db", str(db_file)]) == 3
+    err = capsys.readouterr().err
+    assert "but the decks were not updated. The database " in err
+    assert "it lacks " in err
+    assert err.rstrip().endswith("to another file.")
+    assert db_file.read_bytes() == before
 
 
 def test_apply_with_nothing_to_move_prints_already_on(

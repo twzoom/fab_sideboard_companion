@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 RULE_JSON_VERSION = 3
-"""Version of the stored rule JSON; bump it (and convert old rules) on a format change."""
+"""Stored rule JSON version; bump it (and convert old rules) on a format change."""
 
 MAX_COUNT = 99
 """Largest count of copies in a line."""

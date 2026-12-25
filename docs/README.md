@@ -147,7 +147,7 @@ just render-pdfs   # out/words.pdf, out/dots.pdf, out/number.pdf; --out PATH
 Decks live in one SQLite file, `library.db`, in the OS user data folder (on Windows
 `%LOCALAPPDATA%\fab-sideboard-companion\library.db`). Set `FAB_SIDEBOARD_DB` to another file to override it
 (`get_engine(path)` overrides both). `store.db.open_library()` creates a new file from the models (`store/models.py`);
-a file with no tables at all counts as new. Any other file opens when it has every table and column of the models
+a file that holds nothing at all counts as new. Any other file opens when it has every table and column of the models
 (extra ones are ignored), else it is refused with `LibraryFileError` and left unchanged.
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
 Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user

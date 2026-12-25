@@ -11,7 +11,6 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.api.app import create_app
 from fab_sideboard_companion.api.web import WEB_DIST
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.services import startup
 from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.store.db import get_engine
 from tests.browser.browser_helpers import (
@@ -28,11 +27,9 @@ FIXTURES = Path(__file__).parents[1] / "fixtures"
 
 @pytest.fixture(autouse=True)
 def _app_state(app_argv: None) -> Iterator[None]:
-    """Run with no script arguments and no remembered upgrade or problem."""
-    startup._opened.clear()
+    """Run with no script arguments and no remembered opened library."""
     services.core._opened.clear()
     yield
-    startup._opened.clear()
     services.core._opened.clear()
 
 

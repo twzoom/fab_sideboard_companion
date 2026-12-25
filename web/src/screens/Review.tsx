@@ -42,16 +42,22 @@ export function Review() {
   const navigate = useNavigate();
   const [failure, setFailure] = useState<string | null>(null);
   const review = useQuery(deckReviewOptions({ path }));
-  const matchup = useMutation(chooseReviewMatchupMutation());
-  const all = useMutation(chooseReviewAllMutation());
-  const fix = useMutation(chooseReviewFixMutation());
-  const core = useMutation(chooseReviewCoreMutation());
-  const apply = useMutation(applyReviewMutation());
-  const gone =
+  // Each answer is the whole review: the saves run in turn, so an older one never lands last, and
+  // Finish waits for the choices before it.
+  const scope = { id: `review-${id}` };
+  const matchup = useMutation({ ...chooseReviewMatchupMutation(), scope });
+  const all = useMutation({ ...chooseReviewAllMutation(), scope });
+  const fix = useMutation({ ...chooseReviewFixMutation(), scope });
+  const core = useMutation({ ...chooseReviewCoreMutation(), scope });
+  const apply = useMutation({ ...applyReviewMutation(), scope });
+  const none =
     review.error !== null &&
     typeof review.error === "object" &&
     "error" in review.error &&
     (review.error as { error: { code: string } }).error.code === "no_review";
+  // The answer from after the last review is still there when the next one opens: only a new
+  // answer counts.
+  const gone = none && !review.isFetching;
 
   useEffect(() => {
     if (gone) void navigate({ to: "/decks/$deckId/matchups", params: { deckId }, replace: true });
@@ -81,9 +87,10 @@ export function Review() {
     });
   }
 
+  if (none) return null;
   const data = review.data;
   if (data === undefined) {
-    if (review.error === null || gone) return null;
+    if (review.error === null) return null;
     return (
       <Alert color="red" role="alert">
         {errorMessage(review.error)}

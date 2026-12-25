@@ -1,8 +1,16 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { CardOut, GridOut, GridRowOut, GridSlotOut, PlanOut } from "../client/types.gen";
+import type {
+  CardOut,
+  GridOut,
+  GridRowOut,
+  GridSlotOut,
+  PlanOut,
+  SharedSwapOut,
+} from "../client/types.gen";
 import { ANSWERS, openApp } from "../testing/app";
+import { sharedSwap } from "../testing/matchups";
 import { forgetGridPlace } from "./gridPlace";
 
 // Every render of a grid row reads the color of its card's pitch: count those reads.
@@ -766,4 +774,31 @@ test("another deck's grid starts with its own rows", async () => {
   history.push("/decks/2/matchups/all");
   await screen.findByRole("button", { name: /^Card 0 against Ira: 2/ });
   expect(screen.queryByText("Card 11")).toBeNull();
+});
+
+test("fast steps after Everywhere all count", async () => {
+  const shown = (swap: SharedSwapOut) =>
+    grid({
+      swaps: [swap],
+      rows: [row("Red card", { now: [3, 3 + swap.change, 3 + swap.change], shared: [-1, 0, 0] })],
+    });
+  const { state, share } = sharedSwap(-1, shown);
+  openApp(PATH, {
+    ...api().answers,
+    "/api/decks/1/matchups/grid": () => shown(state.swap),
+    "/api/decks/1/shared-swaps": share,
+  });
+  (await screen.findByRole("button", { name: /^Red card against Fang/ })).focus();
+  await userEvent.keyboard("-");
+  await userEvent.click(await screen.findByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(cell("Red card", "Fang")).toHaveFocus());
+  await userEvent.keyboard("-");
+  expect(cell("Red card", "Fang")).toHaveAccessibleName(/: 0,/);
+  await waitFor(() => expect(state.changes).toEqual([-2, -3]));
+  await waitFor(() => expect(cell("Red card", "Ira")).toHaveAccessibleName(/: 0,/));
+  await userEvent.keyboard("{+}");
+  await waitFor(() => expect(state.changes).toEqual([-2, -3, -2]));
+  await waitFor(() => expect(cell("Red card", "Ira")).toHaveAccessibleName(/: 1,/));
+  expect(cell("Red card", "Fang")).toHaveAccessibleName(/: 1,/);
+  expect(screen.queryByRole("alert")).toBeNull();
 });

@@ -20,6 +20,9 @@ import { AliasesBlock } from "./AliasesBlock";
 import { CardDataBlock } from "./CardDataBlock";
 import type { CardUpdate } from "./useCardUpdate";
 
+/** The saves of the settings: they run in turn, so an older one never lands last. */
+const SAVES = "settings-save";
+
 type Color = "red" | "yellow" | "blue";
 const COLORS: { key: Color; label: string }[] = [
   { key: "red", label: "Red" },
@@ -54,14 +57,18 @@ export function SettingsPanel({ opened, onClose, update }: Props) {
 function Settings() {
   const queryClient = useQueryClient();
   const { data } = useQuery(settingsOptions());
-  const save = useMutation(saveSettingsMutation());
+  const save = useMutation({
+    ...saveSettingsMutation(),
+    mutationKey: [SAVES],
+    scope: { id: SAVES },
+  });
   const [problem, setProblem] = useState<string | null>(null);
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   if (data === undefined) return null;
 
   /**
    * Saves `patch` on the latest settings. The change shows at once (a quick second change
-   * builds on it); every query is refetched after the save, as the screens behind the panel
+   * builds on it); every query is refetched after the last save, as the screens behind the panel
    * show these settings (unreleased heroes, pitch notes), and after a refusal, to show
    * what is stored.
    */
@@ -76,7 +83,10 @@ function Settings() {
     } catch (error) {
       setProblem(errorMessage(error));
     }
-    await queryClient.invalidateQueries();
+    // Fetched before a waiting save, the settings would lose the change it holds.
+    if (queryClient.isMutating({ mutationKey: [SAVES] }) === 0) {
+      await queryClient.invalidateQueries();
+    }
   }
 
   function color(key: Color, patch: Partial<ColorWarningModel>) {

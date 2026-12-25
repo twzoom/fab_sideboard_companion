@@ -70,4 +70,25 @@ describe("the first start", () => {
     expect(await screen.findByRole("heading", { name: "Decks" }, SLOW)).toBeVisible();
     expect(posts).toBe(0);
   });
+
+  test("a watched download that fails says so and offers a new try", async () => {
+    let posts = 0;
+    let polls = 0;
+    openApp("/decks", {
+      ...ANSWERS,
+      "/api/status": () => ({ ...STATUS, problem: posts > 0 ? null : MISSING }),
+      "/api/card-data/update": () => {
+        posts += 1;
+        return { status: "updated", version: "vault-new", message: "" };
+      },
+      "/api/card-data/progress": () => {
+        polls += 1;
+        return { ...IDLE, running: polls === 1 };
+      },
+    });
+    expect(await screen.findByRole("status")).toBeVisible();
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }, SLOW));
+    expect(await screen.findByRole("heading", { name: "Decks" })).toBeVisible();
+    expect(posts).toBe(1);
+  });
 });

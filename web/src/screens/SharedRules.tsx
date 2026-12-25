@@ -42,6 +42,10 @@ export function SharedRules() {
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SharedRuleOut | null>(null);
   const page = query.data;
+  function move(ruleId: string, step: -1 | 1) {
+    setError(undefined);
+    edits.move(ruleId, step).catch(setError);
+  }
   const shown = page?.suggestions.filter((s) => offersShown(s, dismissed).length > 0) ?? [];
   // Also a suggestion with one of its two ways dismissed: "show them again" brings it back.
   const hidden =
@@ -111,7 +115,7 @@ export function SharedRules() {
                     variant="default"
                     aria-label={`Move ${rule.title} up`}
                     disabled={index === 0 || edits.pending}
-                    onClick={() => void edits.move(rule.rule_id, -1).catch(setError)}
+                    onClick={() => move(rule.rule_id, -1)}
                   >
                     ▲
                   </Button>
@@ -120,7 +124,7 @@ export function SharedRules() {
                     variant="default"
                     aria-label={`Move ${rule.title} down`}
                     disabled={index === page.rules.length - 1 || edits.pending}
-                    onClick={() => void edits.move(rule.rule_id, 1).catch(setError)}
+                    onClick={() => move(rule.rule_id, 1)}
                   >
                     ▼
                   </Button>

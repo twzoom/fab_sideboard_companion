@@ -12,8 +12,7 @@ import {
   setSharedRuleOn,
 } from "../client/sdk.gen";
 import type { PlanOut, PreviewOut, SharedRulesOut } from "../client/types.gen";
-import { MUTATION } from "./usePlanEdits";
-import { refreshMatchups } from "./useShare";
+import { MUTATION, refreshMatchups } from "../deckQueries";
 
 /** Whom a rule applies to, and the new counts of its lines (by the line's position). */
 export interface RuleEdit {
@@ -60,8 +59,18 @@ export function useSharedRuleEdits(deckId: number) {
       ),
     addGroup: (name: string, heroes: string[]) =>
       run(() => addGroup({ path, body: { name, heroes }, throwOnError: true })),
-    setGroupHeroes: (name: string, heroes: string[]) =>
-      run(() => setGroupHeroes({ path: { ...path, name }, body: { heroes }, throwOnError: true })),
+    /** `change` gets the group's heroes once the edits before this one are saved. */
+    changeGroup: (name: string, change: (heroes: string[]) => string[]) =>
+      run(async () => {
+        const now = queryClient.getQueryData<SharedRulesOut>(sharedRulesQueryKey({ path }));
+        const before = now?.groups.find((group) => group.name === name)?.heroes ?? [];
+        const heroes = change(before);
+        const same =
+          heroes.length === before.length && heroes.every((hero, at) => hero === before[at]);
+        // A second click on the same hero has nothing left to do.
+        if (now !== undefined && same) return { data: now };
+        return setGroupHeroes({ path: { ...path, name }, body: { heroes }, throwOnError: true });
+      }),
     renameGroup: (name: string, next: string) =>
       run(() => renameGroup({ path: { ...path, name }, body: { name: next }, throwOnError: true })),
     apply: (draft: string, keep: PlanOut[]) =>

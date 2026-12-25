@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { FlagViewOut, MatchupOut, MatchupsOut } from "../client/types.gen";
 import { ANSWERS, deckPage, IRA, openApp } from "../testing/app";
-import { line, page, plan, row, tab } from "../testing/matchups";
+import { line, page, plan, row, sharedSwap, tab } from "../testing/matchups";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const refused = (message: string) => json({ error: { code: "refused", message } }, 422);
@@ -513,7 +513,7 @@ test("a swap other matchups share asks here only or everywhere", async () => {
   open({
     ...answers,
     "/api/decks/1/matchup/copies": record("copies", () => shared),
-    "/api/decks/1/shared-swaps": record("share", () => ({})),
+    "/api/decks/1/shared-swaps": record("share", () => ({ swaps: [] })),
   });
   await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
   const dialog = await screen.findByRole("dialog");
@@ -817,4 +817,50 @@ test("no Acknowledge in all matchups when no other matchup has the warning", asy
   open(api({ Dorinthea: open1 }, list).answers);
   expect(await screen.findByRole("button", { name: "Acknowledge" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Acknowledge in all matchups" })).toBeNull();
+});
+
+test("fast steps after Everywhere all count", async () => {
+  const { state, share } = sharedSwap(-1, (swap) => ({ swaps: [swap] }));
+  const shown = () => {
+    const { id, change } = state.swap;
+    const red = line("Red card", { now: 3 + change, changed: true, shared: id });
+    return page("Dorinthea", { editor: { sideboard: [], main: [red], equipment: [] } });
+  };
+  open({
+    ...api().answers,
+    "/api/decks/1/matchup": shown,
+    "/api/decks/1/shared-swaps": share,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: "Remove one Red card" }));
+  expect(screen.getByText("0 (−3)")).toBeVisible();
+  await waitFor(() => expect(state.changes).toEqual([-2, -3]));
+  await userEvent.click(screen.getByRole("button", { name: "Add one Red card" }));
+  await waitFor(() => expect(state.changes).toEqual([-2, -3, -2]));
+  expect(await screen.findByText("1 (−2)")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("an unsaved note stays with its deck when another deck opens", async () => {
+  const { answers } = api();
+  const saved: string[] = [];
+  const note = (deck: number) => async (request: Request) => {
+    const { text } = (await request.json()) as { text: string };
+    saved.push(`${deck}: ${text}`);
+    return page("Dorinthea", { note: text });
+  };
+  const { history } = open({
+    ...answers,
+    "/api/decks/1/matchup/note": note(1),
+    "/api/decks/2/matchups": tab(),
+    "/api/decks/2/matchup": page("Dorinthea", { note: "Of deck two" }),
+    "/api/decks/2/matchup/note": note(2),
+  });
+  await userEvent.type(await notesBox(), "Mine");
+  history.push("/decks/2/matchups");
+  await screen.findByRole("heading", { name: "Blitz Ira" });
+  await waitFor(async () => expect(await notesBox()).toHaveValue("Of deck two"));
+  await waitFor(() => expect(saved).toEqual(["1: Mine"]));
 });

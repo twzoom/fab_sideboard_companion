@@ -2,8 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { setPlanCopies, setPlanEquipment } from "../client/sdk.gen";
 import type { CardOut } from "../client/types.gen";
-import { cardId, MUTATION, type PlanRef } from "./usePlanEdits";
-import { refreshMatchups } from "./useShare";
+import { MUTATION, refreshMatchups } from "../deckQueries";
+import { cardId, type PlanRef } from "./usePlanEdits";
+import { type ShareAgain, useShareAgain } from "./useShare";
 
 /** The key of a plan in the grid's own maps. */
 export function planId(plan: PlanRef): string {
@@ -60,6 +61,7 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
   const path = { deck_id: deckId };
   const counts = usePending<number>();
   const items = usePending<CardOut>();
+  const shareAgain = useShareAgain(deckId);
   const { mutate } = useMutation({
     mutationKey: [MUTATION, deckId],
     scope: { id: `${MUTATION}-${deckId}` },
@@ -103,6 +105,9 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
           throwOnError: true,
         }),
       ),
+    /** Set the copies in every plan that shares the swap; `count` is what `plan` plays then. */
+    setEverywhere: (plan: PlanRef, count: number, what: ShareAgain) =>
+      run(counts, [cardId(what.card), planId(plan), count], () => shareAgain(what)),
     setEquipment: (plan: PlanRef, row: string, worn: CardOut, replacement: CardOut) =>
       run(items, [row, planId(plan), replacement], () =>
         setPlanEquipment({

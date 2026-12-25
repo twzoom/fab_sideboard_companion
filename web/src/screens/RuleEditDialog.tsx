@@ -137,11 +137,12 @@ export function RuleEditDialog({
                 label={entry.label}
                 checked={entry.on}
                 disabled={edits.pending}
-                onChange={(event) =>
-                  void edits
+                onChange={(event) => {
+                  setError(undefined);
+                  edits
                     .setOn(rule.rule_id, entry.plan, event.currentTarget.checked)
-                    .catch(setError)
-                }
+                    .catch(setError);
+                }}
               />
             ))}
           </Group>

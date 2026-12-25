@@ -1,4 +1,4 @@
-import { createTheme, type MantineColorsTuple } from "@mantine/core";
+import { Alert, createTheme, type MantineColorsTuple, Modal } from "@mantine/core";
 
 const amber: MantineColorsTuple = [
   "#fdf6e9",
@@ -35,4 +35,9 @@ export const theme = createTheme({
   fontFamily: '"Segoe UI", system-ui, sans-serif',
   headings: { fontFamily: "Georgia, serif", fontWeight: "600" },
   defaultRadius: 6,
+  // Mantine's close buttons have no name of their own.
+  components: {
+    Alert: Alert.extend({ defaultProps: { closeButtonLabel: "Close" } }),
+    Modal: Modal.extend({ defaultProps: { closeButtonProps: { "aria-label": "Close" } } }),
+  },
 });

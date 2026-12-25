@@ -31,7 +31,6 @@ import { ShareDialog } from "./ShareDialog";
 import { type Answer, SharedChoice } from "./SharedChoice";
 import { planId, useGridEdits } from "./useGridEdits";
 import { cardId, planRef } from "./usePlanEdits";
-import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
 const MAIN_ROWS = 8;
@@ -207,8 +206,7 @@ const Head = memo(function Head({ deckId, column, target, active }: HeadProps) {
 export function MatchupGrid({ deckId }: { deckId: number }) {
   const [error, setError] = useState<unknown>(undefined);
   const grid = useQuery(matchupGridOptions({ path: { deck_id: deckId } }));
-  const { counts, items, setCopies, setEquipment } = useGridEdits(deckId, setError);
-  const { mutateAsync: shareAgain } = useShare(deckId);
+  const { counts, items, setCopies, setEverywhere, setEquipment } = useGridEdits(deckId, setError);
   const [all, setAll] = useState(() => savedRows(deckId).all);
   // Main deck cards that had a change while this grid was open: a row stays after its change is
   // set back, and leaves on "Show fewer" or when the view switch opens the grid again.
@@ -259,10 +257,8 @@ export function MatchupGrid({ deckId }: { deckId: number }) {
     if (found === undefined || column === undefined) return;
     const swap = data?.swaps[found.shared[spot.col] ?? -1];
     if (answer === "everywhere" && swap !== undefined && next !== found.start) {
-      shareAgain({ card: found.card, swap: swap.id, change: next - found.start }).then(
-        () => setError(undefined),
-        setError,
-      );
+      const change = next - found.start;
+      setEverywhere(planRef(column.plan), next, { card: found.card, swap: swap.id, change });
     } else {
       setCopies(planRef(column.plan), found.card, next);
     }

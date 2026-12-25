@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import {
   cardDataProgressOptions,
+  statusQueryKey,
   updateCardDataMutation,
 } from "../client/@tanstack/react-query.gen";
+import type { StatusOut } from "../client/types.gen";
 import classes from "./Frame.module.css";
 
 /** How often the download's progress is asked for while it runs. */
@@ -44,15 +46,24 @@ export function FirstStart() {
     }
   }
 
+  /** A download of another page ended: the card data is there, or a new try is offered. */
+  async function watched() {
+    await queryClient.invalidateQueries();
+    const status = queryClient.getQueryData<StatusOut>(statusQueryKey());
+    if (status?.problem == null) return;
+    setFailure(
+      (now) => now ?? "The download started in another window ended without the card data.",
+    );
+  }
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: reacts to the answers about the download only
   useEffect(() => {
     if (progress === undefined || fetchData.isPending) return;
     if (progress.running) {
       sawRunning.current = true;
     } else if (sawRunning.current) {
-      // A download of another page ended: the card data is there, or the status says why not.
       sawRunning.current = false;
-      void queryClient.invalidateQueries();
+      void watched();
     } else if (!started.current) {
       started.current = true;
       void run();

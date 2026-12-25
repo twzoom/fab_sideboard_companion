@@ -1,7 +1,7 @@
 import { Alert, Button, Group, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import {
   dismissNewCardForMatchupMutation,
@@ -20,17 +20,29 @@ function cardText(card: CardOut) {
   return word ? `${card.name} (${word})` : card.name;
 }
 
-/** The sideboard cards the last update added that no matchup holds, with matchups to try them in. */
-export function NewCards({ deckId }: { deckId: number }) {
+/**
+ * The sideboard cards the last update added that no matchup holds, with matchups to try them in.
+ * An edit can bring one of them in: the box is fetched again when another plan opens (`plan`), not
+ * at the edit, where it would move the cards under the pointer.
+ */
+export function NewCards({ deckId, plan }: { deckId: number; plan: string }) {
   const path = { deck_id: deckId };
   const queryClient = useQueryClient();
   const [failure, setFailure] = useState<string | null>(null);
   const found = useQuery(newCardsOptions({ path }));
   const dismiss = useMutation(dismissNewCardMutation());
+  const { refetch } = found;
+  const shown = useRef(plan);
+  useEffect(() => {
+    if (shown.current === plan) return;
+    shown.current = plan;
+    void refetch();
+  }, [plan, refetch]);
   const cards = found.data?.cards ?? [];
   if (cards.length === 0 && failure === null) return null;
 
   async function drop(card: CardOut) {
+    setFailure(null);
     try {
       await dismiss.mutateAsync({ path, body: { card } });
       await queryClient.invalidateQueries({ queryKey: newCardsQueryKey({ path }) });
@@ -95,6 +107,7 @@ export function NewCardFlags({ deckId, plan }: { deckId: number; plan: PlanOut }
   if (cards.length === 0) return null;
 
   async function drop(card: CardOut) {
+    setFailure(null);
     try {
       await dismiss.mutateAsync({ path, body: { card, plan } });
       await queryClient.invalidateQueries({ queryKey: matchupNewCardsQueryKey({ path, query }) });

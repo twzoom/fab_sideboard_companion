@@ -295,3 +295,34 @@ test("the color scheme follows the system until chosen, and is remembered", asyn
   expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", "light");
   expect(localStorage.getItem("mantine-color-scheme-value")).toBe("light");
 });
+
+test("a quick second change waits for the first save and is not lost", async () => {
+  let stored = SETTINGS;
+  const saves: SettingsModel[] = [];
+  const answer: (() => void)[] = [];
+  const { answers } = settingsAnswers({
+    "/api/settings": async (request: Request) => {
+      if (request.method !== "PUT") return stored;
+      const body = (await request.json()) as SettingsModel;
+      saves.push(body);
+      await new Promise<void>((resolve) => answer.push(resolve));
+      stored = body;
+      return body;
+    },
+  });
+  openApp("/decks", answers);
+  const panel = await openSettings();
+  const archive = await within(panel).findByRole("switch", { name: /Archive illegal/ });
+  const unreleased = within(panel).getByRole("switch", { name: /Show unreleased/ });
+  await userEvent.click(archive);
+  await userEvent.click(unreleased);
+  expect(saves).toEqual([{ ...SETTINGS, auto_archive: true }]);
+  answer[0]?.();
+  await waitFor(() => expect(saves).toHaveLength(2));
+  expect(saves[1]).toEqual({ ...SETTINGS, auto_archive: true, show_unreleased: false });
+  expect(unreleased).not.toBeChecked();
+  answer[1]?.();
+  await waitFor(() => expect(stored).toEqual(saves[1]));
+  expect(archive).toBeChecked();
+  expect(unreleased).not.toBeChecked();
+});

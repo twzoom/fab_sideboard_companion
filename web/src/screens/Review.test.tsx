@@ -47,19 +47,20 @@ const REVIEW: ReviewOut = {
   core: [],
 };
 
+const DONE: UpdatedOut = {
+  deck_id: 2,
+  deck_name: "Blitz Ira",
+  pending: false,
+  version_added: true,
+  matchups_created: 0,
+  matchups_waiting: false,
+  warnings: [],
+};
+
 const PENDING = { ...ANSWERS, "/api/decks/2": deckPage(IRA) };
 
 test("choices are saved at once and Finish review opens Matchups with a banner", async () => {
   const sent: unknown[] = [];
-  const done: UpdatedOut = {
-    deck_id: 2,
-    deck_name: "Blitz Ira",
-    pending: false,
-    version_added: true,
-    matchups_created: 0,
-    matchups_waiting: false,
-    warnings: [],
-  };
   const { history } = openApp("/decks/2/review", {
     ...PENDING,
     "/api/decks/2/review": REVIEW,
@@ -71,7 +72,7 @@ test("choices are saved at once and Finish review opens Matchups with a banner",
         causes: [{ ...CAUSE, rows: [{ ...ROW, chosen: "preserve" }] }],
       };
     },
-    "/api/decks/2/review/apply": done,
+    "/api/decks/2/review/apply": DONE,
   });
   expect(await screen.findByText("Rules this update breaks · 1")).toBeVisible();
   expect(
@@ -187,4 +188,51 @@ test("a review with only core suggestions shows no matchup text", async () => {
   expect(await screen.findByText("Core tags · 1")).toBeVisible();
   expect(screen.queryByText(/Causes ·/)).toBeNull();
   expect(screen.queryByText(/matchups change when you finish/)).toBeNull();
+});
+
+const NO_REVIEW = () =>
+  Response.json({ error: { code: "no_review", message: "none" } }, { status: 404 });
+
+test("the next review opens after one was finished", async () => {
+  let pending = true;
+  const { history } = openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": () => (pending ? REVIEW : NO_REVIEW()),
+    "/api/decks/2/review/apply": () => {
+      pending = false;
+      return DONE;
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Finish review" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/decks/2/matchups"));
+  await screen.findByText("Deck updated.");
+  pending = true;
+  await userEvent.click(screen.getByRole("link", { name: "Open review" }));
+  expect(await screen.findByText("Rules this update breaks · 1")).toBeVisible();
+  expect(history.location.pathname).toBe("/decks/2/review");
+});
+
+test("quick choices are saved in turn, and Finish waits for them", async () => {
+  const sent: string[] = [];
+  const answer: (() => void)[] = [];
+  const slow = (name: string) => async () => {
+    sent.push(name);
+    await new Promise<void>((resolve) => answer.push(resolve));
+    return REVIEW;
+  };
+  openApp("/decks/2/review", {
+    ...PENDING,
+    "/api/decks/2/review": REVIEW,
+    "/api/decks/2/review/fix": slow("fix"),
+    "/api/decks/2/review/choice": slow("choice"),
+    "/api/decks/2/review/apply": slow("apply"),
+  });
+  await userEvent.click(await screen.findByRole("radio", { name: "Drop the rule" }));
+  await userEvent.click(screen.getByText("Ignore"));
+  await userEvent.click(screen.getByRole("button", { name: "Finish review" }));
+  expect(sent).toEqual(["fix"]);
+  answer[0]?.();
+  await waitFor(() => expect(sent).toEqual(["fix", "choice"]));
+  answer[1]?.();
+  await waitFor(() => expect(sent).toEqual(["fix", "choice", "apply"]));
 });

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { NewCardsOut } from "../client/types.gen";
 import { ANSWERS, openApp } from "../testing/app";
-import { row, tab } from "../testing/matchups";
+import { page, row, tab } from "../testing/matchups";
 
 const PLAN = { hero: "Fang, Dracai of Blades", kind: "plain" as const, name: "" };
 
@@ -41,4 +41,42 @@ test("the box lists the new cards and Dismiss drops one", async () => {
   expect(screen.getByRole("link", { name: "Open matchup" })).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   await waitFor(() => expect(dismissed).toEqual([{ card: { name: "Anothos", pitch: 0 } }]));
+});
+
+test("the box is fetched again when another plan opens", async () => {
+  let found = FOUND;
+  openApp("/decks/1/matchups", {
+    ...ANSWERS,
+    "/api/decks/1/matchups": tab(),
+    "/api/decks/1/matchup": (request: Request) =>
+      page(new URL(request.url).searchParams.get("hero") ?? ""),
+    "/api/decks/1/new-cards": () => found,
+  });
+  expect(await screen.findByText("New sideboard cards (1)")).toBeVisible();
+  await screen.findByRole("heading", { name: "Dorinthea" });
+  // An edit brought the card in.
+  found = { cards: [] };
+  await userEvent.click(screen.getByRole("link", { name: /^Fang/ }));
+  await screen.findByRole("heading", { name: "Fang" });
+  await waitFor(() => expect(screen.queryByText("New sideboard cards (1)")).toBeNull());
+});
+
+test("a dismissal that works clears the error of the one before", async () => {
+  let tries = 0;
+  openApp("/decks/1/matchups", {
+    ...ANSWERS,
+    "/api/decks/1/matchups": TAB,
+    "/api/decks/1/new-cards": FOUND,
+    "/api/decks/1/new-cards/dismiss": () => {
+      tries += 1;
+      return tries === 1
+        ? Response.json({ error: { code: "refused", message: "Not now." } }, { status: 422 })
+        : new Response(null, { status: 204 });
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+  expect(await screen.findByText("Not now.")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(tries).toBe(2));
+  await waitFor(() => expect(screen.queryByText("Not now.")).toBeNull());
 });

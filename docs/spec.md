@@ -923,7 +923,6 @@ whose output has to stay correct.
 | prek                     | Git hooks                                           | Runs ruff, pyrefly and typos before each commit                                  |
 | pytest + pytest-cov      | Tests and coverage                                  | Keep coverage high on the engine and validator; the UI matters less              |
 | SQLModel                 | Typed tables                                        | Saved sideboard state is typed, and an existing library file is checked against the models |
-| pytest-recording (vcrpy) | Recorded HTTP responses                             | Only if a live fetch is ever added; the export-based import needs none           |
 
 **Recommended additions**
 

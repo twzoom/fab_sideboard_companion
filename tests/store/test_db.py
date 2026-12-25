@@ -17,11 +17,15 @@ from sqlalchemy.exc import OperationalError
 from sqlmodel import SQLModel, select
 
 from fab_sideboard_companion.domain.enums import Format, Pitch, TurnOrder
-from fab_sideboard_companion.store import db
+from fab_sideboard_companion.pdf.settings import PdfSettings, load_layout
+from fab_sideboard_companion.store import db, repo
 from fab_sideboard_companion.store.models import Deck, PendingReviewRow, RuleRow
+from tests.store.plans_helpers import new_deck
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
+
+    from fab_sideboard_companion.cards.database import CardDatabase
 
 
 def test_foreign_keys_are_on_for_every_connection(tmp_path: Path) -> None:
@@ -202,6 +206,42 @@ def test_an_existing_library_opens_reads_and_writes(tmp_path: Path) -> None:
         assert [d.name for d in session.exec(select(Deck))] == ["D"]
         assert session.exec(select(RuleRow.id)).all() == ["r1"]
         assert session.exec(select(PendingReviewRow.stage_json)).all() == ["{}"]
+
+
+_REMOVED_ROWS = """
+INSERT INTO matchupnoticerow (deck_id, kind, hero_name) VALUES (1, 'suggested', 'Kano');
+INSERT INTO skippedfabraryrow (deck_id, name) VALUES (1, 'Aggro');
+INSERT INTO appsetting (name, value) VALUES ('pitch_display', 'dots');
+INSERT INTO appsetting (name, value)
+VALUES ('pdf_layout', '{"base_font_pt": 9, "min_font_pt": 6}');
+"""
+
+
+def test_a_library_with_removed_tables_works(
+    tmp_path: Path, card_db: CardDatabase
+) -> None:
+    """Tables, rows and settings no model knows anymore do no harm."""
+    target = _existing(tmp_path / "old.db")
+    db.open_library(target)
+    with db.get_session(db.get_engine(target)) as session:
+        new_deck(session, card_db, "Old")
+        session.commit()
+    db.dispose_engines()
+    _script(target, _REMOVED_ROWS)
+    db.open_library(target)
+    with db.get_session(db.get_engine(target)) as session:
+        (deck,) = repo.list_decks(session)
+        assert load_layout(repo.get_pdf_layout(session)) == PdfSettings.defaults()
+        repo.set_pdf_layout(session, PdfSettings.defaults().layout_json())
+        repo.delete_deck(session, deck)
+        session.commit()
+        assert repo.list_decks(session) == []
+    with closing(sqlite3.connect(target)) as connection:
+        left = connection.execute(
+            "SELECT deck_id FROM matchupnoticerow "
+            "UNION ALL SELECT deck_id FROM skippedfabraryrow"
+        )
+        assert left.fetchall() == []
 
 
 @pytest.mark.parametrize(

@@ -37,10 +37,10 @@ class ReviewIncompleteError(SyncError):
 
 def _write_rules(session: Session, deck: Deck, review: Review) -> None:
     kept = {rule.id: rule for rule in review.new.rules}
-    for applied in review.fixes:
-        rule = kept.get(applied.rule.id)
+    for rule_id in dict.fromkeys(a.rule.id for a in review.fixes):  # once a rule
+        rule = kept.get(rule_id)
         if rule is None:
-            plans.delete_rule(session, deck, applied.rule.id)
+            plans.delete_rule(session, deck, rule_id)
         else:
             plans.save_rule(session, deck, rule)
     for result in review.preserved:

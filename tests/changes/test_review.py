@@ -672,3 +672,33 @@ def test_apply_unlocks_a_core_card_a_matchup_now_boards(
     assert STEELBLADE not in core_of(session, deck_id)
     tags = plans.load_tags(session, repo.get_deck(session, deck_id))
     assert "core" not in {r.tag for r in tags.rankings}
+
+
+@pytest.mark.parametrize("last", [FixKind.DROP, None])
+def test_two_fixes_on_one_rule_write_it_once(
+    session: Session, db: CardDatabase, last: FixKind | None
+) -> None:
+    deck_id = saved_deck(session, db)
+    deck = repo.get_deck(session, deck_id)
+    both = broken_rule().model_copy(update={"lines": (cut(BLOOD), cut(STEELBLADE))})
+    plans.save_rule(session, deck, both)
+    session.commit()
+    gone = LESS_BLOOD.replace("2x Glistening Steelblade (yellow)\n", "")
+    outcome = submit_sync(session, db, stage(session, db, deck_id, gone), today=TODAY)
+    assert isinstance(outcome, Pending)
+    for turn in range(2):
+        review = open_review(session, db, deck_id, today=TODAY)
+        found = review.report.breaks[0]
+        kinds = [f.kind for f in found.fixes]
+        kind = (
+            last
+            if turn == 1 and last
+            else next(k for k in kinds if k is not FixKind.DROP)
+        )
+        fix = next(f for f in found.fixes if f.kind is kind)
+        choose_fix(session, review, RULE_ID, found.card, fix)
+    again = open_review(session, db, deck_id, today=TODAY)
+    assert len(again.fixes) == 2
+    apply_review(session, db, deck_id, today=TODAY)
+    kept = [r for r in plans.list_rules(session, deck) if r.id == RULE_ID]
+    assert kept == ([] if last else [again.new.rules[0]])

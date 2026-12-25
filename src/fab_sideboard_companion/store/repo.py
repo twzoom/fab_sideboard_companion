@@ -1,7 +1,6 @@
 """Deck repository: create, find, list and delete decks, add and load versions.
 
-Also the app-wide settings (``get_pitch_display`` / ``set_pitch_display``,
-``get_pitch_warning`` / ``set_pitch_warning``,
+Also the app-wide settings (``get_pitch_warning`` / ``set_pitch_warning``,
 ``get_hero_aliases`` / ``set_hero_aliases`` and
 ``get_pdf_layout`` / ``set_pdf_layout`` / ``delete_pdf_layout``).
 
@@ -32,7 +31,7 @@ from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.deck_id import is_deck_id
 from fab_sideboard_companion.domain.decklist import DeckZone, zone_problem
-from fab_sideboard_companion.domain.enums import FlagLevel, Pitch, PitchDisplay
+from fab_sideboard_companion.domain.enums import FlagLevel, Pitch
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.domain.hero_names import (
     DEFAULT_HERO_ALIASES,
@@ -69,9 +68,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.enums import Format, PdfSplitMode, TurnOrder
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
 
-
-PITCH_DISPLAY_SETTING = "pitch_display"
-"""``AppSetting.name`` of the pitch display (a ``PitchDisplay`` value)."""
 
 SHOW_UNRELEASED_SETTING = "show_unreleased_heroes"
 """``AppSetting.name`` of the Unreleased list's switch (``true``/``false``)."""
@@ -671,35 +667,6 @@ def _delete_setting(session: Session, name: str) -> None:
     if row is not None:
         session.delete(row)
         session.flush()
-
-
-def get_pitch_display(session: Session) -> PitchDisplay:
-    """Return how the UI shows pitch; ``TEXT`` until the user picks another.
-
-    A stored value this app does not know (written by a newer app, or edited
-    by hand) is logged and read as ``TEXT``: it is a display choice only.
-    """
-    stored = _setting(session, PITCH_DISPLAY_SETTING)
-    if stored is None:
-        return PitchDisplay.TEXT
-    try:
-        return PitchDisplay(stored)
-    except ValueError:
-        _LOG.warning("Unknown pitch display setting %r, using text", stored)
-        return PitchDisplay.TEXT
-
-
-def set_pitch_display(session: Session, display: PitchDisplay) -> None:
-    """Store how the UI shows pitch (app-wide); flush, never commit.
-
-    Raises:
-        TypeError: ``display`` is not a ``PitchDisplay``.
-
-    """
-    if not isinstance(display, PitchDisplay):
-        msg = f"display must be a PitchDisplay, got {display!r}"
-        raise TypeError(msg)
-    _set_setting(session, PITCH_DISPLAY_SETTING, display.value)
 
 
 def get_pitch_warning(session: Session) -> PitchWarningSettings:

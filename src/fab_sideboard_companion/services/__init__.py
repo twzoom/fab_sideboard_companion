@@ -109,7 +109,6 @@ from fab_sideboard_companion.services.matchups import (
     matchup_page as matchup_page,
     matchups_tab as matchups_tab,
     rename_variant as rename_variant,
-    set_fat_deck as set_fat_deck,
     set_matchup_turn_order as set_matchup_turn_order,
     set_note as set_note,
     set_turn_order_default as set_turn_order_default,

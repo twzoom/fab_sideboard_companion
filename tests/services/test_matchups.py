@@ -212,17 +212,6 @@ def test_living_legend_matchup_can_be_a_fat_deck(
     page = services.matchup_page(deck_id, pk(BRAVO_NAME))
     assert page is not None
     assert page.fat_deck_option
-    services.set_fat_deck(deck_id, pk(BRAVO_NAME), fat=True)
-    assert _matchup(clean_library, deck_id, BRAVO_NAME).fat_deck
-
-
-def test_set_fat_deck_refused_for_sage(sage_library: services.core.Library) -> None:
-    deck_id = _sage_deck(sage_library)
-    create_matchup(deck_id, KANO_NAME)
-    with pytest.raises(ValueError, match="Silver Age has no fat-deck matchups"):
-        services.set_fat_deck(deck_id, pk(KANO_NAME), fat=True)
-    assert not _matchup(sage_library, deck_id, KANO_NAME).fat_deck
-    services.set_fat_deck(deck_id, pk(KANO_NAME), fat=False)
 
 
 def test_matchup_page_shows_illegal_hero_error(
@@ -251,17 +240,11 @@ def test_matchup_settings_round_trip(
     create_matchup(matchup_deck, BRAVO_NAME)
     services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), TurnOrder.FIRST)
     services.set_note(matchup_deck, pk(BRAVO_NAME), "note")
-    services.set_fat_deck(matchup_deck, pk(BRAVO_NAME), fat=True)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
-    assert (found.turn_order, found.note, found.fat_deck) == (
-        TurnOrder.FIRST,
-        "note",
-        True,
-    )
+    assert (found.turn_order, found.note) == (TurnOrder.FIRST, "note")
     services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), None)
-    services.set_fat_deck(matchup_deck, pk(BRAVO_NAME), fat=False)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
-    assert (found.turn_order, found.fat_deck) == (None, False)
+    assert found.turn_order is None
     with pytest.raises(plans.MatchupNotFoundError):
         services.set_note(matchup_deck, pk("Nobody"), "x")
 

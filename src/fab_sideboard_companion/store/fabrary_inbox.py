@@ -15,7 +15,7 @@ from sqlalchemy import delete, update
 from sqlmodel import col, select
 
 from fab_sideboard_companion.store._session import check_session, flushed_id
-from fab_sideboard_companion.store.models import FabraryMatchupRow, SkippedFabraryRow
+from fab_sideboard_companion.store.models import FabraryMatchupRow
 
 if TYPE_CHECKING:
     from sqlmodel import Session
@@ -109,13 +109,3 @@ def waiting_deck_ids(session: Session) -> tuple[int, ...]:
     """Return the ids of the decks with entries, ascending."""
     rows = session.exec(select(FabraryMatchupRow.deck_id).distinct())
     return tuple(sorted(rows))
-
-
-def skipped_names(session: Session, deck: Deck) -> frozenset[str]:
-    """Return the names the user skipped for good (no new ones are added)."""
-    rows = session.exec(
-        select(SkippedFabraryRow.name).where(
-            SkippedFabraryRow.deck_id == _deck_id(session, deck)
-        )
-    )
-    return frozenset(rows)

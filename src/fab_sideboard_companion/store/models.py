@@ -212,7 +212,7 @@ class AppSetting(SQLModel, table=True):
     """One app-wide setting: its ``name`` and its ``value`` as a string.
 
     Not per deck (no deck id). Read and write settings through the repo's typed
-    functions (such as ``get_pitch_display`` / ``set_pitch_display``), which
+    functions (such as ``get_auto_archive`` / ``set_auto_archive``), which
     own the names.
     """
 
@@ -614,13 +614,3 @@ class FabraryMatchupRow(SQLModel, table=True):
     name: str
     matchup_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
     held: bool = False
-
-
-class SkippedFabraryRow(SQLModel, table=True):
-    """A Fabrary matchup name the user skipped; it never comes back (``0018``)."""
-
-    __table_args__ = (sa.UniqueConstraint("deck_id", "name", name="key"),)
-
-    id: int | None = Field(default=None, primary_key=True)
-    deck_id: int = Field(sa_column=_deck_id_column())
-    name: str

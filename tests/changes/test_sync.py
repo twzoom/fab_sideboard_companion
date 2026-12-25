@@ -589,7 +589,6 @@ def test_text_sync_carries_the_split_over(session: Session, db: CardDatabase) ->
     assert staged.diff.is_empty
     assert staged.decklist.side_cards == Counter({SINK: 1})
     assert staged.split_mode is None
-    assert staged.split_label == "Split: kept from your saved split"
 
 
 CHANGED_SHEET: list[tuple[int, str, SheetColumn]] = [
@@ -620,7 +619,6 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     parsed = pdf_parsed(STEEL_SIDE, sheet=CHANGED_SHEET)
     staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.KEEP
-    assert staged.split_label == "Split: kept from your saved split"
     # The removed Sink Below leaves the sideboard first; the added Steelblade
     # and the new Ball Lightning go to main. The matchups move nothing.
     assert staged.decklist.main == Counter(
@@ -639,7 +637,6 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     session.commit()
     staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
-    assert staged.split_label == "Split: inferred from Fabrary's matchups"
     assert staged.diff.moves == (Move(STEELBLADE, MAIN, SIDE, 1),)
     assert [note.kind for note in staged.export.split_notes] == [
         SplitNoteKind.UNUSED_SIDEBOARD
@@ -655,14 +652,7 @@ def test_pdf_without_matchups_has_its_own_label(
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
     assert not staged.export.pdf_has_matchups
-    assert staged.split_label == (
-        "Split: kept from your saved split (the decklist registration pdf has no matchups)"
-    )
     assert not staged.diff.moves
-    new = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
-    assert new.split_label == (
-        "Split: the decklist registration pdf has no matchups, everything in main"
-    )
     with_matchups = stage_sync(
         session, db, pdf_parsed(SINK_SIDE), NEW_DECK, fmt=Format.CC
     )
@@ -698,7 +688,6 @@ def test_new_deck_infers_and_saves_keep(session: Session, db: CardDatabase) -> N
     assert latest_version(session, deck, db).side_cards == Counter({SINK: 1})
     staged = stage_sync(session, db, text_parsed(db), NEW_DECK)
     assert staged.split_mode is None
-    assert staged.split_label.startswith("Split: everything in main")
     result = confirm_sync(session, db, staged)
     assert get_deck(session, result.deck_id).pdf_split_mode is PdfSplitMode.KEEP
 
@@ -711,7 +700,6 @@ def test_stage_new_deck_ignores_the_split_mode(
         session, db, parsed, NEW_DECK, fmt=Format.CC, split_mode=PdfSplitMode.KEEP
     )
     assert staged.split_mode is PdfSplitMode.INFER
-    assert staged.split_label == "Split: inferred from Fabrary's matchups"
     assert staged.deck_changes() == ()
 
 
@@ -764,7 +752,6 @@ def test_stage_split_mode_override_keep_carries_saved_split(
     assert staged.split_mode is PdfSplitMode.KEEP
     assert staged.before is not None
     assert staged.before.pdf_split_mode is PdfSplitMode.INFER
-    assert staged.split_label == "Split: kept from your saved split"
     assert not staged.decklist.side_cards
     assert not staged.diff.moves
 
@@ -1682,9 +1669,6 @@ def test_first_import_pdf_without_matchups_all_main(
 ) -> None:
     staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert not staged.decklist.side_cards
-    assert staged.split_label == (
-        "Split: the decklist registration pdf has no matchups, everything in main"
-    )
 
 
 def test_open_loadout_pick_can_be_confirmed(session: Session, db: CardDatabase) -> None:

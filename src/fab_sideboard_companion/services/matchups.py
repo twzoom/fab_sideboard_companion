@@ -19,7 +19,6 @@ from fab_sideboard_companion.services.core import (
     _session,
     _write_session,
 )
-from fab_sideboard_companion.services.importing import deck_format
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.plan_editor import (
     archive_rows,
@@ -174,21 +173,6 @@ def set_note(deck_id: int, plan: PlanKey, text: str) -> None:
 
     """
     _edit_matchup(deck_id, plan, note=text)
-
-
-def set_fat_deck(deck_id: int, plan: PlanKey, *, fat: bool) -> None:
-    """Save the fat-deck marker.
-
-    Raises:
-        ValueError: ``fat`` on a Silver Age deck.
-        DeckNotFoundError: the deck was deleted.
-        MatchupNotFoundError: the deck has no matchup ``plan``.
-
-    """
-    if fat and not rules_for(deck_format(deck_id)).allows_fat_deck:
-        msg = "Silver Age has no fat-deck matchups."
-        raise ValueError(msg)
-    _edit_matchup(deck_id, plan, fat_deck=fat)
 
 
 def _change_set(

@@ -14,7 +14,6 @@ from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.store import fabrary_inbox, pending, plans, repo
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
-from fab_sideboard_companion.store.models import SkippedFabraryRow
 from tests.changes.matchup_inbox_helpers import (
     ANOTHOS,
     BRAVO,
@@ -79,19 +78,20 @@ def test_every_matchup_imports(session: Session, db: CardDatabase) -> None:
     assert row_names(session, deck) == []
 
 
-def test_skipped_name_stays_skipped(session: Session, db: CardDatabase) -> None:
+def test_a_name_skipped_before_imports(session: Session, db: CardDatabase) -> None:
+    """A skip stored by an older version of the app no longer holds a name back."""
     deck = make_deck(session, db)
-    session.add(SkippedFabraryRow(deck_id=deck.id or 0, name="Aggro"))
-    session.flush()
+    old = session.connection()
+    old.exec_driver_sql("CREATE TABLE skippedfabraryrow (deck_id INTEGER, name TEXT)")
+    old.exec_driver_sql(
+        "INSERT INTO skippedfabraryrow VALUES (?, ?)", (deck.id, "Aggro")
+    )
 
-    result = arrive(session, db, deck, "Aggro", "Bravo")
+    result = arrive(session, db, deck, "Aggro")
 
     assert result is not None
-    assert [(s.name, s.why) for s in result.skipped] == [
-        ("Aggro", matchup_inbox.SKIPPED_BEFORE)
-    ]
-    assert result.created == (PlanKey(BRAVO),)
-    assert row_names(session, deck) == []
+    assert result.skipped == ()
+    assert result.created == (PlanKey(CardKey(name_target("Aggro").name)),)
 
 
 def test_sync_adds_only_missing(session: Session, db: CardDatabase) -> None:
@@ -139,7 +139,7 @@ def test_discard_drops_held_keeps_waiting(session: Session, db: CardDatabase) ->
     wait(session, deck, "Aggro")
     matchup_inbox.hold(session, deck, [block("Bravo")])
 
-    matchup_inbox.drop_held(session, deck)
+    fabrary_inbox.drop_held(session, deck)
     pending.delete_pending(session, deck)
 
     assert row_names(session, deck) == ["Aggro"]
@@ -172,7 +172,7 @@ def test_discard_keeps_the_older_row_of_a_name(
     wait(session, deck, "Aggro", note="older")
     matchup_inbox.hold(session, deck, [block("Aggro", note="newer")])
 
-    matchup_inbox.drop_held(session, deck)
+    fabrary_inbox.drop_held(session, deck)
 
     entries = fabrary_inbox.list_entries(session, deck)
     assert [e.name for e in entries] == ["Aggro"]
@@ -190,7 +190,7 @@ def test_rows_a_release_could_not_import_outlive_a_discard(
 
     pending.save_pending(session, deck, "{}")
     matchup_inbox.hold(session, deck, [block("Gravy Bones")])
-    matchup_inbox.drop_held(session, deck)
+    fabrary_inbox.drop_held(session, deck)
 
     assert row_names(session, deck) == ["Bravo"]
 

@@ -8,7 +8,7 @@ from sqlmodel import select
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-from fab_sideboard_companion.store import new_cards, plan_copy, plans, repo
+from fab_sideboard_companion.store import new_cards, plans, repo
 from fab_sideboard_companion.store.models import NewCardDismissalRow, NewCardRow
 from tests.factories import SIDE_FILLERS, SPARE_HEAD, clean_card_db, clean_decklist
 
@@ -100,14 +100,3 @@ def test_rows_cascade(session: Session, db: CardDatabase) -> None:
 
     assert session.exec(select(NewCardRow)).all() == []
     assert session.exec(select(NewCardDismissalRow)).all() == []
-
-
-def test_a_fork_copies_none(session: Session, db: CardDatabase) -> None:
-    source = make_deck(session, db)
-    plans.create_matchup(session, source, Matchup(hero=BRAVO))
-    new_cards.add_new_cards(session, source, [CARD])
-    target = make_deck(session, db)
-
-    plan_copy.copy_plan(session, source, target)
-
-    assert new_cards.list_new_cards(session, target) == []

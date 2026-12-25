@@ -15,7 +15,6 @@ from fab_sideboard_companion.domain.tag_stats import (
     move_stat,
     prune_stats,
     remove_stat,
-    rename_stat,
     stat_label,
     tag_label,
 )
@@ -125,12 +124,6 @@ def test_add_move_remove_keep_order() -> None:
     for index in (-1, 3):
         with pytest.raises(IndexError):
             move_stat(tags, "core", index)
-
-
-def test_rename_keeps_position() -> None:
-    tags = ("core", "slow", "pitch:3")
-    assert rename_stat(tags, "slow", "late") == ("core", "late", "pitch:3")
-    assert rename_stat(tags, "absent", "late") == tags
 
 
 def test_prune_drops_only_unused_roles() -> None:

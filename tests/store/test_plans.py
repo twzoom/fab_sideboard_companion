@@ -55,7 +55,6 @@ from fab_sideboard_companion.store.plans import (
     load_stat_tags,
     load_tags,
     rename_opponent_tag,
-    rename_role_tag,
     rename_variant,
     reorder_rules,
     rules_deleted_with,
@@ -544,26 +543,6 @@ def swap_rule(rule_id: str, cut: str, add: str, tag: str, priority: int = 0) -> 
     )
 
 
-def test_rename_role_tag_updates_tags_rankings_and_rules(
-    session: Session, card_db: CardDatabase
-) -> None:
-    deck = new_deck(session, card_db)
-    tags = full_tags().add_role_tag(BALL_LIGHTNING, "finisher")
-    tags = tags.sync_rankings({k: frozenset() for k in (SINGULARITY, BALL_LIGHTNING)})
-    save_tags(session, deck, tags.lock(BATTERY_PACK))
-    save_rule(session, deck, swap_rule(RULE_A, "finisher", "anti-aggro", "aggro"))
-    save_rule(session, deck, hero_rule())
-    rename_role_tag(session, deck, "finisher", "closer")
-    loaded = load_tags(session, deck)
-    assert loaded.role_tags(SINGULARITY) == {"closer"}
-    assert loaded.role_tags(BALL_LIGHTNING) == {"closer", "anti-aggro"}
-    assert loaded.ranking("closer").order == tags.ranking("finisher").order
-    assert loaded.ranking("finisher").order == ()
-    renamed, hero = list_rules(session, deck)
-    assert renamed.lines == (*tag_swap("closer", "anti-aggro", 1),)
-    assert hero == hero_rule()
-
-
 def test_rename_opponent_tag_updates_heroes_and_conditions(
     session: Session, card_db: CardDatabase
 ) -> None:
@@ -583,10 +562,6 @@ def test_rename_refused_writes_nothing(session: Session, card_db: CardDatabase) 
     save_tags(session, deck, full_tags())
     save_rule(session, deck, swap_rule(RULE_A, "finisher", "x", "aggro"))
     before = (load_tags(session, deck), list_rules(session, deck))
-    with pytest.raises(ValueError, match="already in use"):
-        rename_role_tag(session, deck, "finisher", "anti-aggro")
-    with pytest.raises(ValueError, match="not a role tag"):
-        rename_role_tag(session, deck, "nope", "x")
     with pytest.raises(ValueError, match="already in use"):
         rename_opponent_tag(session, deck, "aggro", "arcane")
     assert (load_tags(session, deck), list_rules(session, deck)) == before
@@ -689,7 +664,6 @@ def test_rename_and_reorder_stamp_modified_at(
     save_rule(session, deck, general_rule(RULE_A, priority=5))
     save_rule(session, deck, general_rule(RULE_B, priority=5))
     steps = (
-        lambda: rename_role_tag(session, deck, "finisher", "closer"),
         lambda: rename_opponent_tag(session, deck, "x", "y"),
         lambda: reorder_rules(session, deck, [RULE_B, RULE_A]),
     )
@@ -786,20 +760,6 @@ def test_vanished_inferred_stat_entry_stays(
     save_stat_tags(session, deck, ["pitch:1", "core", "cost:3"])
     save_tags(session, deck, DeckTags())  # no ranking or core card left
     assert load_stat_tags(session, deck) == ("pitch:1", "core", "cost:3")
-
-
-def test_rename_role_tag_renames_stat_entry(
-    session: Session, card_db: CardDatabase
-) -> None:
-    deck = stat_deck(session, card_db)
-    stats = ("core", "finisher", "pitch:1")
-    save_stat_tags(session, deck, stats)
-    with pytest.raises(ValueError, match="already in use"):
-        rename_role_tag(session, deck, "finisher", "anti-aggro")
-    assert load_stat_tags(session, deck) == stats
-    rename_role_tag(session, deck, " finisher ", " closer ")
-    session.commit()
-    assert load_stat_tags(session, deck) == ("core", "closer", "pitch:1")
 
 
 def test_archive_keeps_modified_at(session: Session, card_db: CardDatabase) -> None:

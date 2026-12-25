@@ -43,7 +43,6 @@ NO_CALLER_YET = {
     "card_data_version",
     "decks_need_card_data",
     "load_card_data",
-    "set_fat_deck",
 }
 
 

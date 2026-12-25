@@ -18,7 +18,6 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     PdfSplitMode,
     Pitch,
-    PitchDisplay,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
@@ -46,7 +45,6 @@ from fab_sideboard_companion.store.models import (
 from fab_sideboard_companion.store.repo import (
     CARD_DOES_NOT_FIT,
     CARD_NOT_IN_DATA,
-    PITCH_DISPLAY_SETTING,
     DeckNotFoundError,
     LeftOutReason,
     NoDeckVersionError,
@@ -62,7 +60,6 @@ from fab_sideboard_companion.store.repo import (
     get_deck,
     get_hero_aliases,
     get_pdf_layout,
-    get_pitch_display,
     get_pitch_warning,
     get_show_unreleased,
     latest_version,
@@ -82,7 +79,6 @@ from fab_sideboard_companion.store.repo import (
     set_modular_zones,
     set_pdf_layout,
     set_pdf_split_mode,
-    set_pitch_display,
     set_pitch_warning,
     set_show_unreleased,
     set_turn_order_default,
@@ -768,43 +764,6 @@ def test_deck_from_another_session_is_rejected(
 
 
 # --- App settings ------------------------------------------------------------
-
-
-def test_pitch_display_defaults_to_text_and_round_trips(session: Session) -> None:
-    assert get_pitch_display(session) is PitchDisplay.TEXT
-    set_pitch_display(session, PitchDisplay.DOTS)
-    session.commit()
-    assert get_pitch_display(session) is PitchDisplay.DOTS
-    set_pitch_display(session, PitchDisplay.TEXT)
-    session.commit()
-    assert get_pitch_display(session) is PitchDisplay.TEXT
-    assert len(session.exec(select(AppSetting)).all()) == 1
-
-
-def test_pitch_display_persists_in_the_file(tmp_path: Path) -> None:
-    """Saved app-wide in the database, so a new session (app start) sees it."""
-    target = tmp_path / "settings.db"
-    open_library(target)
-    with get_session(get_engine(target)) as first:
-        set_pitch_display(first, PitchDisplay.DOTS)
-        first.commit()
-    dispose_engines()
-    with get_session(get_engine(target)) as second:
-        assert get_pitch_display(second) is PitchDisplay.DOTS
-
-
-def test_unknown_stored_pitch_display_reads_as_text(
-    session: Session, caplog: pytest.LogCaptureFixture
-) -> None:
-    session.add(AppSetting(name=PITCH_DISPLAY_SETTING, value="sparkles"))
-    session.flush()
-    assert get_pitch_display(session) is PitchDisplay.TEXT
-    assert "sparkles" in caplog.text
-
-
-def test_pitch_display_must_be_the_enum(session: Session) -> None:
-    with pytest.raises(TypeError, match="PitchDisplay"):
-        set_pitch_display(session, cast("PitchDisplay", "dots"))
 
 
 def test_pdf_layout_starts_unset(session: Session) -> None:

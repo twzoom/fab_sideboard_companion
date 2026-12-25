@@ -171,17 +171,6 @@ def move_stat(tags: tuple[str, ...], tag: str, index: int) -> tuple[str, ...]:
     return tuple(rest)
 
 
-def rename_stat(tags: tuple[str, ...], old: str, new: str) -> tuple[str, ...]:
-    """Return ``tags`` with ``old`` replaced by ``new`` in the same position.
-
-    No-op when ``old`` is absent. Raises like ``check_stat_tags`` when the
-    result is not a valid list (``new`` already listed).
-    """
-    if old not in tags:
-        return tags
-    return check_stat_tags(tuple(new if t == old else t for t in tags))
-
-
 def prune_stats(tags: tuple[str, ...], role_names: frozenset[str]) -> tuple[str, ...]:
     """Return ``tags`` without the role tags not in ``role_names``, order kept.
 

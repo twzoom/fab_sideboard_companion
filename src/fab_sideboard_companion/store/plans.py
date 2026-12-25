@@ -37,19 +37,16 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tag_rename import (
     rename_opponent_tag_in_rule,
-    rename_role_tag_in_rule,
 )
 from fab_sideboard_companion.domain.tag_stats import (
     check_stat_tags,
     is_role_stat,
     prune_stats,
-    rename_stat,
 )
 from fab_sideboard_companion.domain.tags import (
     DeckTags,
     TagRanking,
     opponent_tag_name,
-    role_tag_name,
 )
 from fab_sideboard_companion.domain.targets import Target, TargetKind, targeted_tags
 from fab_sideboard_companion.store import new_cards, pending
@@ -191,29 +188,6 @@ def _rewrite_rules(
         changed = change(rule)
         if changed is not rule:
             save_rule(session, deck, changed)
-
-
-def rename_role_tag(session: Session, deck: Deck, old: str, new: str) -> None:
-    """Rename role tag ``old`` to ``new`` in the deck's tags, rankings and rules; flush.
-
-    Cards' role tags, the ranking, the statistic entry (same position) and the
-    tag swaps of every rule (any scope) change together. Nothing is written when the rename is refused.
-
-    Raises:
-        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
-            ``DeckTags.rename_role_tag`` refuses the names (unknown ``old``,
-            ``new`` in use, invalid name).
-
-    """
-    tags = load_tags(session, deck)
-    renamed = tags.rename_role_tag(old, new)
-    if renamed == tags:
-        return
-    old, new = role_tag_name(old), role_tag_name(new)
-    stats = load_stat_tags(session, deck)  # save_tags prunes the old name
-    save_tags(session, deck, renamed)
-    save_stat_tags(session, deck, rename_stat(stats, old, new))
-    _rewrite_rules(session, deck, lambda r: rename_role_tag_in_rule(r, old, new))
 
 
 def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> None:

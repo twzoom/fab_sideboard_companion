@@ -127,7 +127,7 @@ Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key fo
 style, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (every field);
 `PdfSettings.from_layout_json(text)` reads it back (a layout saved with a base and a minimum font size at its base
 size, or without pitch and marker with their defaults), and `pdf.settings.load_layout` gives the defaults for `None` or
-invalid text. `pitch` is a `PdfPitch` (words, dots or number), separate from the app's own `PitchDisplay`.
+invalid text. `pitch` is a `PdfPitch` (words, dots or number).
 `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
 `SheetPdf` (`pdf`, `page_count`) at `settings.font_pt`, laid out once, twice when a matchup is longer than a column.
 Below it: `long_matchups` (the matchups longer than a column, which may split) and `render_html(..., long=)`. Everything
@@ -156,8 +156,7 @@ picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (no
 deck with everything stored for it; deck ids are never reused.
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the web app's `Review` screen shows a pending review).
 An import with an inferred split carries an `UnsidedReport` (`ExportFacts.unsided`, `Confirmed.unsided`): main deck
-cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it against the deck as it is now and
-`move_to_sideboard` moves chosen copies like a split editor Save (flush, never commit).
+cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it against the deck as it is now.
 New card data goes through `changes.card_update`: `apply_card_data(session, cards, load_old=..., today=...)` moves
 every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflagged one), `summary_lines` is its text.
 
@@ -175,8 +174,7 @@ it (`PendingReviewRow.at`). `test_the_models_fit_an_existing_library` (`tests/st
 and constraints against the frozen schema of existing files. It can't see a changed JSON format (`RULE_JSON_VERSION`,
 stored review stages): convert those on load.
 
-App-wide settings live in the same file (`appsetting` table, `store.repo`): the pitch display, text or colored dots
-(`get_`/`set_pitch_display`, for the app's own screens; the PDF's pitch style is in its layout) and whether
+App-wide settings live in the same file (`appsetting` table, `store.repo`): whether
 unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the pitch count flag
 (`get_`/`set_pitch_warning`, `domain.pitch_warning`), hero aliases (`get_`/`set_hero_aliases`,
 `domain.hero_names`) and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, text from `PdfSettings.layout_json`).
@@ -185,7 +183,7 @@ A deck's sideboard plan is read and written through `store.plans` (same conventi
 values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `load_stat_tags`/
 `save_stat_tags` (the match-deck statistic tags in order; helpers in `domain.tag_stats`), `save_rule`/
 `delete_rule`/`list_rules` (`Rule`, by priority), `add_rule_last`/`reorder_rules` (new rules go last; reorder
-rewrites `Rule.priority` of a whole scope), `rename_role_tag`/`rename_opponent_tag` (tags, rankings and rules in one
+rewrites `Rule.priority` of a whole scope), `rename_opponent_tag` (tags and rules in one
 transaction), `create_matchup`/`save_matchup`/`get_matchup`/`list_matchups`/
 `delete_matchup` (`Matchup`, one per plan: `Matchup.key` is a `PlanKey` of hero, kind and variant name) and `load_pair_acks`/`acknowledge_pair`/`withdraw_pair`
 (acknowledged stacking `RulePair`s). Deleting a rule drops it from every matchup's disabled set and every pair.

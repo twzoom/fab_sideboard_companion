@@ -99,13 +99,11 @@ def stage_sync(
     split_mode: PdfSplitMode | None = None,
     *,
     fmt: Format | None = None,
-    copy_from: int | None = None,
 ) -> StagedSync:
     """Stage the sync for the review; nothing is saved (``stage_sync``).
 
     ``split_mode`` is the review's PDF split mode choice (saved on confirm);
-    ``fmt`` is the user's pick where a new deck's format is open; ``copy_from``
-    the saved deck a new deck copies its plan from.
+    ``fmt`` is the user's pick where a new deck's format is open.
 
     Raises:
         ImportFailedError: building the deck failed.
@@ -122,7 +120,6 @@ def stage_sync(
             target,
             split_mode=split_mode,
             fmt=fmt,
-            copy_from=copy_from,
         )
 
 
@@ -252,17 +249,6 @@ def deck_name(deck_id: int) -> str:
     """
     with _session() as session:
         return repo.get_deck(session, deck_id).name
-
-
-def deck_format(deck_id: int) -> Format:
-    """Return the deck's format.
-
-    Raises:
-        DeckNotFoundError: no such deck.
-
-    """
-    with _session() as session:
-        return repo.get_deck(session, deck_id).format
 
 
 # --- Import of a new deck -----------------------------------------------

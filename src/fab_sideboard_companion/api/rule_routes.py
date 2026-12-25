@@ -57,7 +57,6 @@ rules_router = APIRouter(
 )
 
 type RuleId = Annotated[str, Path(pattern=RULE_ID)]
-type GroupName = Annotated[str, Path(min_length=1, max_length=100)]
 
 
 @dataclass(frozen=True)
@@ -194,26 +193,24 @@ def add_group(deck_id: DeckId, body: GroupIn) -> SharedRulesOut:
 
 
 @rules_router.put(
-    "/decks/{deck_id}/groups/{name}/heroes",
+    "/decks/{deck_id}/groups/heroes",
     operation_id="set_group_heroes",
     response_model=SharedRulesOut,
 )
-def set_group_heroes(
-    deck_id: DeckId, name: GroupName, body: GroupHeroesIn
-) -> SharedRulesOut:
+def set_group_heroes(deck_id: DeckId, body: GroupHeroesIn) -> SharedRulesOut:
     """Give the group exactly these heroes; with none the group is gone."""
-    services.set_opponent_heroes(deck_id, name, body.heroes)
+    services.set_opponent_heroes(deck_id, body.name, body.heroes)
     return _page(deck_id)
 
 
 @rules_router.put(
-    "/decks/{deck_id}/groups/{name}/name",
+    "/decks/{deck_id}/groups/name",
     operation_id="rename_group",
     response_model=SharedRulesOut,
 )
-def rename_group(deck_id: DeckId, name: GroupName, body: GroupNameIn) -> SharedRulesOut:
+def rename_group(deck_id: DeckId, body: GroupNameIn) -> SharedRulesOut:
     """Rename a group on its heroes and in every rule that names it."""
-    services.rename_opponent_tag(deck_id, name, body.name)
+    services.rename_opponent_tag(deck_id, body.name, body.new_name)
     return _page(deck_id)
 
 

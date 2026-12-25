@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.rules import Rule, new_rule_id
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 
@@ -75,7 +75,7 @@ def save_rule(
 
     """
     key = None if plan is None else plan.hero
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         if rule_id is None:
             built = rule_views.build_rule(
@@ -118,7 +118,7 @@ def move_rule(
 
     """
     key = None if hero is None else CardKey(hero)
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         ids = [r.id for r in plans.list_rules(session, deck) if r.hero == key]
         if rule_id not in ids:
@@ -142,6 +142,6 @@ def delete_rule(deck_id: int, rule_id: str) -> None:
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         plans.delete_rule(session, repo.get_deck(session, deck_id), rule_id)
         session.commit()

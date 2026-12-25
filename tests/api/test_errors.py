@@ -11,7 +11,15 @@ from fab_sideboard_companion.api.app import create_app
 from fab_sideboard_companion.api.errors import INTERNAL_MESSAGE
 from fab_sideboard_companion.api.routes import MAX_ID, drafts
 from fab_sideboard_companion.services.drafts import DraftStore
+from fab_sideboard_companion.store.repo import NoDeckVersionError
 from tests.api.conftest import BASE_URL
+from tests.services.services_helpers import (
+    BRAVO_NAME,
+    DORINTHEA,
+    SINK,
+    create_matchup,
+    lose_cards,
+)
 
 # Module level: ruff sees the route's annotations as read at runtime (``pyproject.toml``).
 drafts_router = APIRouter()
@@ -110,3 +118,41 @@ def test_http_error_detail_is_sent_as_text() -> None:
         answer = client.get("/api/conflict")
     assert answer.status_code == 409
     assert _error(answer.json()) == {"code": "http_409", "message": "{'why': 'taken'}"}
+
+
+def test_a_deck_without_its_hero_in_the_card_data_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+    library: services.core.Library,
+    client: TestClient,
+    matchup_deck: int,
+) -> None:
+    create_matchup(matchup_deck, BRAVO_NAME)
+    lose_cards(monkeypatch, library, DORINTHEA)
+    base = f"/api/decks/{matchup_deck}"
+    plan = {"hero": BRAVO_NAME, "kind": "plain", "name": ""}
+    sink = {"card": SINK.name, "pitch": SINK.pitch.value}
+    locked = {"name": SINK.name, "pitch": SINK.pitch.value, "locked": True}
+    calls = {
+        "tags/core": ("PUT", locked),
+        "groups": ("POST", {"name": "slow", "heroes": [BRAVO_NAME]}),
+        "matchup/copies": ("PUT", {**sink, "plan": plan, "count": 1}),
+        "shared-swaps": ("POST", {**sink, "plans": [plan], "change": 1}),
+    }
+    for tail, (method, body) in calls.items():
+        answer = client.request(method, f"{base}/{tail}", json=body)
+        error = _error(answer.json())
+        assert (answer.status_code, error["code"]) == (409, "deck_unreadable"), tail
+        assert "Deck page" in str(error["message"])
+
+
+def test_a_deck_without_a_version_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch, library: services.core.Library, client: TestClient
+) -> None:
+    def fail() -> None:
+        msg = "Deck 1 has no saved version"
+        raise NoDeckVersionError(msg)
+
+    monkeypatch.setattr(services, "list_decks", fail)
+    answer = client.get("/api/decks")
+    assert answer.status_code == 409
+    assert _error(answer.json())["code"] == "deck_unreadable"

@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
+from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.changes.matchup_lifecycle import NotSuggestedError
 from fab_sideboard_companion.changes.review import (
     NoPendingReviewError,
@@ -33,7 +34,7 @@ from fab_sideboard_companion.importers import ImportFailedError
 from fab_sideboard_companion.services import CardUpdateRunningError, PdfUnavailableError
 from fab_sideboard_companion.services.drafts import DraftNotFoundError
 from fab_sideboard_companion.store.plans import MatchupNotFoundError, RuleNotFoundError
-from fab_sideboard_companion.store.repo import DeckNotFoundError
+from fab_sideboard_companion.store.repo import DeckNotFoundError, NoDeckVersionError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.services.startup import StartupProblem
 
+UNREADABLE_MESSAGE = "This deck's list can't be read: see the Deck page."
 INTERNAL_MESSAGE = "Something went wrong in the app. The details are in its log."
 _LOGGER = logging.getLogger(__name__)
 
@@ -174,8 +176,15 @@ async def _conflict(_request: Request, error: Exception) -> JSONResponse:
         CardUpdateRunningError: "update_running",
     }
     code = codes.get(type(error), "conflict")
-    message = str(error) or "This deck's list can't be read: see the Deck page."
+    message = str(error) or UNREADABLE_MESSAGE
     return error_response(status.HTTP_409_CONFLICT, code, message)
+
+
+async def _unreadable(_request: Request, error: Exception) -> JSONResponse:
+    """Answer a call that needs a card (or a list) the deck no longer has."""
+    _LOGGER.warning("A deck can't be read: %s", error)
+    message = f"{UNREADABLE_MESSAGE} ({error})"
+    return error_response(status.HTTP_409_CONFLICT, "deck_unreadable", message)
 
 
 async def _pdf_not_ready(_request: Request, error: Exception) -> JSONResponse:
@@ -233,6 +242,8 @@ def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotSuggestedError, _conflict)
     app.add_exception_handler(LoadoutChoiceNeededError, _conflict)
     app.add_exception_handler(DeckUnreadableError, _conflict)
+    app.add_exception_handler(UnknownCardError, _unreadable)
+    app.add_exception_handler(NoDeckVersionError, _unreadable)
     app.add_exception_handler(ReviewIncompleteError, _conflict)
     app.add_exception_handler(PendingUnreadableError, _conflict)
     app.add_exception_handler(CardUpdateRunningError, _conflict)

@@ -69,10 +69,10 @@ export function useSharedRuleEdits(deckId: number) {
           heroes.length === before.length && heroes.every((hero, at) => hero === before[at]);
         // A second click on the same hero has nothing left to do.
         if (now !== undefined && same) return { data: now };
-        return setGroupHeroes({ path: { ...path, name }, body: { heroes }, throwOnError: true });
+        return setGroupHeroes({ path, body: { name, heroes }, throwOnError: true });
       }),
     renameGroup: (name: string, next: string) =>
-      run(() => renameGroup({ path: { ...path, name }, body: { name: next }, throwOnError: true })),
+      run(() => renameGroup({ path, body: { name, new_name: next }, throwOnError: true })),
     apply: (draft: string, keep: PlanOut[]) =>
       run(() => applySuggestion({ path, body: { draft, keep }, throwOnError: true })),
   };

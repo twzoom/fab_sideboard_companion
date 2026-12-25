@@ -21,6 +21,7 @@ from fab_sideboard_companion.services.core import (
     _cards,
     _id,
     _session,
+    _write_session,
 )
 from fab_sideboard_companion.services.fetch_runner import PANGO_LOG
 from fab_sideboard_companion.services.tags import _synced
@@ -215,7 +216,7 @@ def _edit_stats(
     deck_id: int, change: Callable[[tuple[str, ...]], tuple[str, ...]]
 ) -> None:
     """Apply one change to the stored statistic list and save at once."""
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         changed = change(plans.load_stat_tags(session, deck))
         plans.save_stat_tags(session, deck, changed)

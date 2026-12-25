@@ -5222,7 +5222,7 @@
         }
       }
     },
-    "/api/decks/{deck_id}/groups/{name}/heroes": {
+    "/api/decks/{deck_id}/groups/heroes": {
       "put": {
         "summary": "Set Group Heroes",
         "description": "Give the group exactly these heroes; with none the group is gone.",
@@ -5237,17 +5237,6 @@
               "maximum": 9223372036854775807,
               "minimum": 1,
               "title": "Deck Id"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100,
-              "title": "Name"
             }
           }
         ],
@@ -5315,7 +5304,7 @@
         }
       }
     },
-    "/api/decks/{deck_id}/groups/{name}/name": {
+    "/api/decks/{deck_id}/groups/name": {
       "put": {
         "summary": "Rename Group",
         "description": "Rename a group on its heroes and in every rule that names it.",
@@ -5330,17 +5319,6 @@
               "maximum": 9223372036854775807,
               "minimum": 1,
               "title": "Deck Id"
-            }
-          },
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100,
-              "title": "Name"
             }
           }
         ],
@@ -9083,6 +9061,9 @@
       },
       "GroupHeroesIn": {
         "properties": {
+          "name": {
+            "$ref": "#/components/schemas/GroupName"
+          },
           "heroes": {
             "items": {
               "type": "string",
@@ -9095,10 +9076,11 @@
         },
         "type": "object",
         "required": [
+          "name",
           "heroes"
         ],
         "title": "GroupHeroesIn",
-        "description": "The heroes a group has from now on (none: the group is gone)."
+        "description": "The heroes group ``name`` has from now on (none: the group is gone)."
       },
       "GroupIn": {
         "properties": {
@@ -9125,20 +9107,29 @@
         "title": "GroupIn",
         "description": "A new group: its name and at least one hero."
       },
+      "GroupName": {
+        "type": "string",
+        "maxLength": 100,
+        "minLength": 1
+      },
       "GroupNameIn": {
         "properties": {
           "name": {
+            "$ref": "#/components/schemas/GroupName"
+          },
+          "new_name": {
             "type": "string",
             "maxLength": 100,
-            "title": "Name"
+            "title": "New Name"
           }
         },
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "new_name"
         ],
         "title": "GroupNameIn",
-        "description": "A group's new name."
+        "description": "The new name of group ``name``."
       },
       "GroupOut": {
         "properties": {

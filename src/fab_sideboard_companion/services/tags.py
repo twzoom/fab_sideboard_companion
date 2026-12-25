@@ -16,7 +16,7 @@ from fab_sideboard_companion.domain.tags import (
 )
 from fab_sideboard_companion.domain.targets import targeted_tags
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.views import tag_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
@@ -82,7 +82,7 @@ def _edit_tags(deck_id: int, change: Callable[[DeckTags], DeckTags]) -> None:
     them). Any error rolls back, so a refused edit writes nothing.
     """
     cards = _cards()
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         decklist = repo.load_latest(session, deck, cards).decklist
         changed = change(current_tags(session, deck, decklist, cards))
@@ -220,7 +220,7 @@ def rename_opponent_tag(deck_id: int, old: str, new: str) -> str:
 
     """
     cards = _cards()
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         plans.save_tags(session, deck, _synced(session, deck, cards))
         plans.rename_opponent_tag(session, deck, old, new)

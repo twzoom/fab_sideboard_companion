@@ -43,6 +43,7 @@ from fab_sideboard_companion.store.db import (
     get_session,
     resolve_db_path,
     upgrade_database,
+    write_session,
 )
 
 if TYPE_CHECKING:
@@ -205,6 +206,11 @@ def _session() -> Session:
     return get_session(library().engine)
 
 
+def _write_session() -> contextlib.AbstractContextManager[Session]:
+    """Return the session of an edit: parallel edits wait for each other."""
+    return write_session(library().engine)
+
+
 def _cards() -> CardDatabase:
     return library().cards
 
@@ -283,7 +289,7 @@ def take_quiet_card_update() -> tuple[str, str, str] | None:
 
 def dismiss_card_update() -> None:
     """Forget the pending update summary, for every session."""
-    with _session() as session:
+    with _write_session() as session:
         card_update.dismiss_summary(session)
         session.commit()
 
@@ -378,7 +384,7 @@ def pitch_warning() -> PitchWarningSettings:
 
 def set_pitch_warning(settings: PitchWarningSettings) -> None:
     """Save the app-wide pitch warning settings."""
-    with _session() as session:
+    with _write_session() as session:
         repo.set_pitch_warning(session, settings)
         session.commit()
 
@@ -411,7 +417,7 @@ def add_hero_alias(hero: str, alias: str) -> None:
 
     """
     heroes = _hero_names()
-    with _session() as session:
+    with _write_session() as session:
         changed = repo.get_hero_aliases(session).with_alias(hero, alias, heroes)
         repo.set_hero_aliases(session, changed)
         session.commit()
@@ -419,7 +425,7 @@ def add_hero_alias(hero: str, alias: str) -> None:
 
 def remove_hero_alias(hero: str, alias: str) -> None:
     """Remove a hero's alias (it may not have it); a selected one is unselected."""
-    with _session() as session:
+    with _write_session() as session:
         changed = repo.get_hero_aliases(session).without_alias(hero, alias)
         repo.set_hero_aliases(session, changed)
         session.commit()
@@ -432,7 +438,7 @@ def select_hero_alias(hero: str, alias: str | None) -> None:
         AliasError: the hero does not have the alias.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         changed = repo.get_hero_aliases(session).with_selected(hero, alias)
         repo.set_hero_aliases(session, changed)
         session.commit()
@@ -446,7 +452,7 @@ def show_unreleased() -> bool:
 
 def set_show_unreleased(*, on: bool) -> None:
     """Save whether the Matchups tab lists unreleased heroes."""
-    with _session() as session:
+    with _write_session() as session:
         repo.set_show_unreleased(session, on=on)
         session.commit()
 
@@ -459,7 +465,7 @@ def auto_archive() -> bool:
 
 def set_auto_archive(*, on: bool) -> None:
     """Save whether a card update archives illegal heroes itself."""
-    with _session() as session:
+    with _write_session() as session:
         repo.set_auto_archive(session, on=on)
         session.commit()
 
@@ -476,14 +482,14 @@ def pdf_settings() -> PdfSettings:
 
 def save_pdf_settings(settings: PdfSettings) -> None:
     """Save the layout of ``settings`` (every field)."""
-    with _session() as session:
+    with _write_session() as session:
         repo.set_pdf_layout(session, settings.layout_json())
         session.commit()
 
 
 def reset_pdf_settings() -> PdfSettings:
     """Forget the saved layout; return the defaults."""
-    with _session() as session:
+    with _write_session() as session:
         repo.delete_pdf_layout(session)
         settings = _pdf_settings(session)
         session.commit()

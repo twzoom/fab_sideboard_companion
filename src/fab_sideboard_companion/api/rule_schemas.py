@@ -158,6 +158,10 @@ class RulePlanIn(BaseModel):
     on: bool
 
 
+type GroupName = Annotated[str, Field(min_length=1, max_length=100)]
+"""The name of a group the deck has. In a body, never the address: it may hold a "/"."""
+
+
 class GroupIn(BaseModel):
     """A new group: its name and at least one hero."""
 
@@ -166,15 +170,17 @@ class GroupIn(BaseModel):
 
 
 class GroupHeroesIn(BaseModel):
-    """The heroes a group has from now on (none: the group is gone)."""
+    """The heroes group ``name`` has from now on (none: the group is gone)."""
 
+    name: GroupName
     heroes: list[Annotated[str, Field(max_length=200)]] = Field(max_length=500)
 
 
 class GroupNameIn(BaseModel):
-    """A group's new name."""
+    """The new name of group ``name``."""
 
-    name: str = Field(max_length=100)
+    name: GroupName
+    new_name: str = Field(max_length=100)
 
 
 class PreviewIn(BaseModel):

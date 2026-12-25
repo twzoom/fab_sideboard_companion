@@ -14,6 +14,7 @@ from fab_sideboard_companion.services.core import (
     _id,
     _now,
     _session,
+    _write_session,
 )
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
@@ -139,7 +140,7 @@ def set_pdf_split_mode(deck_id: int, mode: PdfSplitMode) -> None:
         DeckNotFoundError: the deck was deleted.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         repo.set_pdf_split_mode(session, repo.get_deck(session, deck_id), mode)
         session.commit()
 
@@ -156,7 +157,7 @@ def rename_deck(deck_id: int, name: str) -> str:
     if not stripped:
         msg = "A deck name can't be blank."
         raise ValueError(msg)
-    with _session() as session:
+    with _write_session() as session:
         repo.update_deck(session, repo.get_deck(session, deck_id), name=stripped)
         session.commit()
     return stripped
@@ -169,7 +170,7 @@ def delete_deck(deck_id: int) -> str:
         DeckNotFoundError: the deck was already deleted.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         name = deck.name
         repo.delete_deck(session, deck)

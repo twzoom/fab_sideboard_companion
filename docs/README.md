@@ -334,7 +334,7 @@ with the matchups it reaches and its on/off there, the rule suggestions (each wi
 `key` and the `dismiss_key` the browser stores), the opponent groups and the
 choice lists). Every edit answers with the fresh page: `PUT .../shared-rules/{rule_id}` (whom it applies to and the
 lines' counts; a 422 with the reasons), `POST .../{rule_id}/move`, `DELETE .../{rule_id}`, `PUT .../{rule_id}/plans`
-(on or off in one plan), `POST .../groups`, `PUT .../groups/{name}/heroes|name`. `POST .../shared-rules/reach` says how
+(on or off in one plan), `POST .../groups`, `PUT .../groups/heroes|name` (the group's name is in the body). `POST .../shared-rules/reach` says how
 many heroes a condition not saved yet reaches. `POST .../suggestions/preview` (a `key`, and a `tag_name` for a
 missing-tag one) keeps the previewed suggestion in the drafts store and `POST .../suggestions/apply` takes its `draft`
 and the plans to keep as they are (a 409 when the rules changed since). A gone suggestion is a 409 `not_suggested`.

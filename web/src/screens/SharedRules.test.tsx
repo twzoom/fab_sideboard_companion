@@ -140,7 +140,7 @@ function api(start: SharedRulesOut = pageOf()) {
     }),
     "/api/decks/1/shared-rules/a/plans": same,
     "/api/decks/1/groups": same,
-    "/api/decks/1/groups/aggro/heroes": same,
+    "/api/decks/1/groups/heroes": same,
     "/api/decks/1/suggestions/preview": call(preview),
     "/api/decks/1/suggestions/apply": call(() => {
       state.page = { ...state.page, suggestions: [] };
@@ -298,7 +298,8 @@ test("takes a hero out of a group and makes a new one", async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Take Dorinthea out of aggro" }));
   await waitFor(() =>
-    expect(seen.find((c) => c.path.endsWith("/groups/aggro/heroes"))?.body).toEqual({
+    expect(seen.find((c) => c.path.endsWith("/groups/heroes"))?.body).toEqual({
+      name: "aggro",
       heroes: [],
     }),
   );
@@ -360,7 +361,7 @@ test("two heroes taken out of a group quickly are both gone", async () => {
   openApp(OPEN, {
     ...answers,
     "/api/decks/1/shared-rules": () => now,
-    "/api/decks/1/groups/aggro/heroes": async (request: Request) => {
+    "/api/decks/1/groups/heroes": async (request: Request) => {
       const { heroes } = (await request.json()) as { heroes: string[] };
       sent.push(heroes);
       await held.hold();
@@ -414,7 +415,7 @@ test("a rule or group change that works clears the error of the one before", asy
   openApp(OPEN, {
     ...answers,
     "/api/decks/1/shared-rules/a/move": once("Not moved."),
-    "/api/decks/1/groups/aggro/heroes": once("Not taken out."),
+    "/api/decks/1/groups/heroes": once("Not taken out."),
   });
   const user = userEvent.setup();
   for (const [name, message] of [
@@ -454,7 +455,7 @@ test("a new name for a group is tried again without the old error", async () => 
   let tries = 0;
   openApp(OPEN, {
     ...answers,
-    "/api/decks/1/groups/aggro/name": async () => {
+    "/api/decks/1/groups/name": async () => {
       tries += 1;
       if (tries > 1) await held.hold();
       return refused("That name is taken.");

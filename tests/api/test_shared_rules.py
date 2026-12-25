@@ -136,13 +136,15 @@ def test_groups_are_made_changed_renamed_and_dropped(
     base = f"/api/decks/{deck}/groups"
     made = client.post(base, json={"name": "slow", "heroes": [DORI_NAME]})
     assert {"name": "slow", "heroes": [DORI_NAME]} in made.json()["groups"]
-    more = client.put(f"{base}/slow/heroes", json={"heroes": [DORI_NAME, KAYO_NAME]})
+    more = client.put(
+        f"{base}/heroes", json={"name": "slow", "heroes": [DORI_NAME, KAYO_NAME]}
+    )
     assert {"name": "slow", "heroes": sorted([DORI_NAME, KAYO_NAME])} in more.json()[
         "groups"
     ]
-    renamed = client.put(f"{base}/slow/name", json={"name": "slower"})
+    renamed = client.put(f"{base}/name", json={"name": "slow", "new_name": "slower"})
     assert "slower" in [g["name"] for g in renamed.json()["groups"]]
-    dropped = client.put(f"{base}/slower/heroes", json={"heroes": []})
+    dropped = client.put(f"{base}/heroes", json={"name": "slower", "heroes": []})
     assert "slower" not in [g["name"] for g in dropped.json()["groups"]]
     assert client.post(base, json={"name": "x", "heroes": []}).status_code == 422
 
@@ -251,5 +253,19 @@ def test_a_count_on_a_missing_line_is_refused(client: TestClient, deck: int) -> 
 
 def test_groups_refuse_blank_and_built_in_names(client: TestClient, deck: int) -> None:
     base = f"/api/decks/{deck}/groups"
-    assert client.put(f"{base}/aggro/name", json={"name": "  "}).status_code == 422
-    assert client.put(f"{base}/nothing/name", json={"name": "x"}).status_code == 422
+    for name, new_name in (("aggro", "  "), ("nothing", "x"), ("", "x")):
+        body = {"name": name, "new_name": new_name}
+        assert client.put(f"{base}/name", json=body).status_code == 422
+
+
+def test_a_group_name_may_hold_a_slash(client: TestClient, deck: int) -> None:
+    base = f"/api/decks/{deck}/groups"
+    client.post(base, json={"name": "wizard/runeblade", "heroes": [DORI_NAME]})
+    body = {"name": "wizard/runeblade", "heroes": [KAYO_NAME]}
+    changed = client.put(f"{base}/heroes", json=body)
+    assert {"name": "wizard/runeblade", "heroes": [KAYO_NAME]} in changed.json()[
+        "groups"
+    ]
+    names = {"name": "wizard/runeblade", "new_name": "arcane/any"}
+    renamed = client.put(f"{base}/name", json=names)
+    assert {"name": "arcane/any", "heroes": [KAYO_NAME]} in renamed.json()["groups"]

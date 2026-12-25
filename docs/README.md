@@ -296,13 +296,15 @@ reports a startup problem (database, card data) instead of stopping. Imports and
 kept in memory by id for 24 hours since their last use: a restart loses them.
 
 The routes, with what each takes and answers, are in `web/openapi.json` (the text comes from the route functions in
-`api/*_routes.py`). What holds for all of them:
+`api/*_routes.py`). What holds across them:
 
-- **Answers:** an edit answers with the fresh page, list or grid it changed.
+- **Answers:** an edit of a plan, the shared rules, the grid, a review or a draft answers with the fresh page, list or
+  grid. The deck's own fields, its tags and the dismissals answer 204.
 - **Drafts:** a deck edit, an update from Fabrary and a suggestion preview live in the drafts store
   (`services/drafts.py`) and are named by their `draft` id; nothing is saved before their `save`, `confirm` or `apply`.
   A deck edit's draft goes when it is back to the saved deck. A draft that expired or belongs to another deck is a 404.
-- **Reviews:** an edit or update that would change a matchup leaves the deck's review pending (stored with the deck).
+- **Reviews:** saving a deck edit or an update from Fabrary that would change a matchup leaves the deck's review pending
+  (stored with the deck). Edits of plans, shared rules and shared swaps apply at once.
 - **Errors** (`api/errors.py`, one shape): something missing is a 404, a refused edit a 422 with its reason, a deck whose
   list can't be read (`deck_unreadable`) or a call that no longer fits the stored data a 409, a startup problem a 503.
   A deck edit or update of a deck that changed since is a 422 (`deck_changed`). The card data update and the About

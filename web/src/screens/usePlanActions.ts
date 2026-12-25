@@ -8,7 +8,7 @@ import {
   renameVariant,
 } from "../client/sdk.gen";
 import type { MatchupOut, MatchupsOut } from "../client/types.gen";
-import { MUTATION, refreshDeck } from "../deckQueries";
+import { invalidateDeck, MUTATION } from "../deckQueries";
 import type { PlanRef } from "./usePlanEdits";
 
 /**
@@ -23,7 +23,7 @@ export function usePlanActions(deckId: number) {
   const options = {
     mutationKey: [MUTATION, deckId],
     scope: { id: `${MUTATION}-${deckId}` },
-    onSettled: () => refreshDeck(queryClient, deckId),
+    onSettled: () => invalidateDeck(queryClient, deckId),
   };
   const forget = (plan: PlanRef) =>
     queryClient.removeQueries({ queryKey: matchupQueryKey({ path, query: plan }) });

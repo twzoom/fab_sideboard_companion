@@ -12,7 +12,7 @@ import {
   setSharedRuleOn,
 } from "../client/sdk.gen";
 import type { PlanOut, PreviewOut, SharedRulesOut } from "../client/types.gen";
-import { MUTATION, refreshMatchups } from "../deckQueries";
+import { invalidateDeck, MATCHUPS_TAB, MUTATION } from "../deckQueries";
 
 /** Whom a rule applies to, and the new counts of its lines (by the line's position). */
 export interface RuleEdit {
@@ -35,7 +35,7 @@ export function useSharedRuleEdits(deckId: number) {
     mutationFn: (call: () => Promise<{ data: SharedRulesOut }>) => call().then((r) => r.data),
     onSuccess: (data: SharedRulesOut) => {
       queryClient.setQueryData(sharedRulesQueryKey({ path }), data);
-      void refreshMatchups(queryClient, deckId);
+      void invalidateDeck(queryClient, deckId, MATCHUPS_TAB);
     },
   });
   const run = (call: () => Promise<{ data: SharedRulesOut }>) => page.mutateAsync(call);

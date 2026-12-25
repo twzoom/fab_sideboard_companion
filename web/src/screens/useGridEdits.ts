@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { setPlanCopies, setPlanEquipment } from "../client/sdk.gen";
 import type { CardOut } from "../client/types.gen";
-import { MUTATION, refreshMatchups } from "../deckQueries";
+import { invalidateDeck, MATCHUPS_TAB, MUTATION } from "../deckQueries";
 import { cardId, type PlanRef } from "./usePlanEdits";
 import { type ShareAgain, useShareAgain } from "./useShare";
 
@@ -90,7 +90,7 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
     onSettled: async () => {
       if (queryClient.isMutating({ mutationKey: [MUTATION, deckId] }) > 1) return;
       // Awaited, so the next edit waits and the changes stay until the grid shows them.
-      await refreshMatchups(queryClient, deckId);
+      await invalidateDeck(queryClient, deckId, MATCHUPS_TAB);
       counts.settle();
       items.settle();
       // An edit made meanwhile may go on from the swap of the last one.

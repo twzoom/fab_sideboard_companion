@@ -3,12 +3,24 @@ import type { Query, QueryClient } from "@tanstack/react-query";
 /** The key and the scope name of every mutation that edits a deck's plans: they run in turn. */
 export const MUTATION = "plan-edit";
 
-/** What an edit of one plan can change beside that plan's own page. */
-const AROUND_PLAN = new Set(["matchups", "sharedRules", "matchupNewCards"]);
+/** Calls to mark as old with `invalidateDeck`: only the plans' own pages. */
+export const PLAN_PAGES: ReadonlySet<string> = new Set(["matchup"]);
 
+/** What an edit of one plan can change beside that plan's own page (its answer is the new page). */
+export const AROUND_PLAN: ReadonlySet<string> = new Set([
+  "matchups",
+  "sharedRules",
+  "matchupNewCards",
+]);
+
+/** Everything the matchups tab shows. */
 // The box of new cards (`newCards`) is left out: it stands above the cards, which must not move
 // under a click, so it is fetched again when another plan opens (`NewCards`).
-const MATCHUP_CALLS = new Set([...AROUND_PLAN, "matchup", "matchupGrid"]);
+export const MATCHUPS_TAB: ReadonlySet<string> = new Set([
+  ...AROUND_PLAN,
+  ...PLAN_PAGES,
+  "matchupGrid",
+]);
 
 /** Matches the queries of one deck, of the named calls only when given. */
 function ofDeck(deckId: number, calls?: ReadonlySet<string>) {
@@ -20,22 +32,16 @@ function ofDeck(deckId: number, calls?: ReadonlySet<string>) {
   };
 }
 
-/** Mark every answer about this deck as old; the screens that are open fetch again. */
-export function refreshDeck(queryClient: QueryClient, deckId: number): Promise<void> {
-  return queryClient.invalidateQueries(ofDeck(deckId));
-}
-
 /**
- * Mark everything the matchups tab shows of this deck as old. The screens that are open fetch
- * again; the others do it when they open.
+ * Mark the answers about this deck as old, of the named calls only when given. The screens that
+ * are open fetch again; the others do it when they open.
  */
-export function refreshMatchups(queryClient: QueryClient, deckId: number): Promise<void> {
-  return queryClient.invalidateQueries(ofDeck(deckId, MATCHUP_CALLS));
-}
-
-/** The same after an edit whose answer is the plan's new page. */
-export function refreshAroundPlan(queryClient: QueryClient, deckId: number): Promise<void> {
-  return queryClient.invalidateQueries(ofDeck(deckId, AROUND_PLAN));
+export function invalidateDeck(
+  queryClient: QueryClient,
+  deckId: number,
+  calls?: ReadonlySet<string>,
+): Promise<void> {
+  return queryClient.invalidateQueries(ofDeck(deckId, calls));
 }
 
 /** Drop every answer about a deleted deck, so that going back doesn't open it again. */

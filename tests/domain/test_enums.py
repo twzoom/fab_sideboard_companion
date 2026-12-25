@@ -17,15 +17,6 @@ from fab_sideboard_companion.domain.enums import (
 if TYPE_CHECKING:
     from enum import Enum
 
-STR_ENUMS: list[type[Enum]] = [
-    Format,
-    EquipZone,
-    HandUse,
-    FlagLevel,
-    TurnOrder,
-    PdfSplitMode,
-]
-
 EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     Format: ["CC", "SAGE", "LL"],
     Pitch: [0, 1, 2, 3, 4],

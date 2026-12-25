@@ -288,6 +288,22 @@ def test_save_rule_of_another_deck_raises(
     assert list_rules(session, other) == ()
 
 
+def test_list_matchups_keeps_each_matchups_own_sets(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck = saved_plan(session, card_db)
+    other = Matchup(
+        hero=CardKey("Bravo, Star of the Show"),
+        disabled_rule_ids=frozenset({RULE_B}),
+        import_warnings=("only here",),
+    )
+    empty = Matchup(hero=CardKey("Dorinthea Ironsong"))
+    create_matchup(session, deck, other)
+    create_matchup(session, deck, empty)
+    create_matchup(session, new_deck(session, card_db, "Other"), Matchup(hero=KANO))
+    assert list_matchups(session, deck) == [other, empty, full_matchup()]
+
+
 def test_list_rules_in_priority_order(session: Session, card_db: CardDatabase) -> None:
     deck = new_deck(session, card_db)
     save_rule(session, deck, general_rule(RULE_C, priority=-3))

@@ -61,7 +61,7 @@ Selected tests:
 - a changed `conftest.py`: the test files in its folder and below
 - the `[check] tests` of `workflow.toml` for the changed paths
 
-The tests line names the changed source files (Python, templates, migrations) that selected no test (`no tests for:
+The tests line names the changed source files (Python, templates) that selected no test (`no tests for:
 ...`): pick tests for those by hand. This is not a failure.
 
 The slowest tests are the PDF rendering ones (`tests/pdf/`).

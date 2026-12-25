@@ -31,8 +31,9 @@ the rules, settings, plan and worktree (plans, reviews and mockups are local onl
   only through its generated API client. The API calls the library's actions and reads its data only through
   `services`; library types, constants and errors may be imported directly. The PDF renderer only reads resolved
   matchups.
-- **Storage:** schema changes only via Alembic migrations (`store/migrations/`). Store intent, compute results: rules
-  are the truth, resolved configurations are never persisted, nothing stored points at a deck version.
+- **Storage:** the models are the schema, there are no migrations, and existing library files must keep working (see
+  `docs/README.md` "Database" before changing a model). Store intent, compute results: rules are the truth, resolved
+  configurations are never persisted, nothing stored points at a deck version.
 - **Spelling:** American; quotes of card data and Fabrary text keep theirs (add the word to `_typos.toml`).
 - **Tests:** test modules never import each other (shared code: `*_helpers.py`). An autouse fixture keeps the user's
   database untouched. Crouching Tiger is Ephemeral: use Goldfin Harpoon as the pitchless deck card. CI has no card

@@ -327,7 +327,11 @@ test("two quick tag removals are sent one after the other", async () => {
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "Remove tag defense from Red card" })).toBeDisabled(),
   );
-  await waitFor(() => expect(roles.seen).toHaveLength(1));
+  expect(roles.seen).toHaveLength(1);
+  const second = screen.getByRole("button", { name: "Remove tag defense from Red card" });
+  await waitFor(() => expect(second).toBeEnabled());
+  await userEvent.click(second);
+  await waitFor(() => expect(roles.seen).toHaveLength(2));
 });
 
 test("the counts are shown once and follow a move", async () => {

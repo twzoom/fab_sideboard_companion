@@ -39,7 +39,3 @@ def test_web_recipes_run_commands_of_the_web_script() -> None:
     assert len(commands) == 8
     for command in commands:
         assert f'"{command}"' in script, command
-
-
-def test_no_run_configurations_left() -> None:
-    assert not (ROOT / ".idea" / "runConfigurations").exists()

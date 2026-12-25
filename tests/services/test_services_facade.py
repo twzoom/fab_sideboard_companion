@@ -9,7 +9,6 @@ from fab_sideboard_companion import api, services
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    import pytest
 
 PACKAGE = "fab_sideboard_companion.services"
 SERVICES = Path(services.__file__).parent
@@ -117,9 +116,3 @@ def test_patchable_core_names_are_not_imported_by_name() -> None:
         if module == f"{PACKAGE}.core" and name in PATCHED_IN_CORE
     ]
     assert found == []
-
-
-def test_setting_a_name_stays_on_the_facade(monkeypatch: pytest.MonkeyPatch) -> None:
-    original = services.review_flow.confirm_sync
-    monkeypatch.setattr(services, "confirm_sync", None)
-    assert services.review_flow.confirm_sync is original

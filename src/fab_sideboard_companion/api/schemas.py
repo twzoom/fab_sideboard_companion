@@ -1,9 +1,8 @@
 """What the API sends: the service views as pydantic models.
 
 Built with ``Model.model_validate(view)`` (``from_attributes``). No field has
-a default, so a generated client sees every field as present. A dict keyed by
-card is sent as a list of ``CardCountOut`` (``card_counts``): JSON keys are
-strings only. Field types are imported at runtime; the views themselves are
+a default, so a generated client sees every field as present. Copies of cards
+are sent as a list of ``CardCountOut``: JSON keys are strings only. Field types are imported at runtime; the views themselves are
 dataclasses annotated under ``TYPE_CHECKING``, so never put one in a schema.
 """
 
@@ -23,9 +22,6 @@ from fab_sideboard_companion.services.startup import ProblemCode
 from fab_sideboard_companion.services.views.models import LoadoutPick, MatchupState
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
-    from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.services.import_box import BoxState
     from fab_sideboard_companion.services.views.models import EditView
     from fab_sideboard_companion.services.views.tag_views import TagsView
@@ -47,14 +43,6 @@ class CardCountOut(_Out):
 
     card: CardOut
     count: int
-
-
-def card_counts(counts: Mapping[CardKey, int]) -> list[CardCountOut]:
-    """Return the counts as a list sorted by card (name, then pitch)."""
-    return [
-        CardCountOut(card=CardOut.model_validate(key), count=count)
-        for key, count in sorted(counts.items())
-    ]
 
 
 class DeckSummaryOut(_Out):

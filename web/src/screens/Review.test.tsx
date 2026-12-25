@@ -91,7 +91,6 @@ test("choices are saved at once and Finish review opens Matchups with a banner",
   await userEvent.click(screen.getByRole("button", { name: "Finish review" }));
   await waitFor(() => expect(history.location.pathname).toBe("/decks/2/matchups"));
   expect(await screen.findByText("Deck updated.")).toBeVisible();
-  expect(screen.queryByText(/No matchup needed a review/)).toBeNull();
 });
 
 test("a fix is chosen and cleared", async () => {

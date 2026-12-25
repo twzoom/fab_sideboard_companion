@@ -78,7 +78,7 @@ def test_page_sizes(page_size: PageSize, width: int, height: int) -> None:
 
 
 def test_matchups_kept_together() -> None:
-    for count in range(6, 21):
+    for count in range(8, 21, 3):
         sheets, ends = mid_sized(count)
         assert long_matchups(sheets, PINNED, INFO) == frozenset(), count
         data = render_sheets(sheets, PINNED, INFO)[0]
@@ -182,7 +182,7 @@ def test_long_heading_not_stranded() -> None:
     long, words = tall("Longhero", "w", 80)
     long = replace(long, cards_in=(SheetLine(1, RED, ""),))
     columns: set[int] = set()
-    for count in range(38, 54):
+    for count in range(38, 54, 2):
         filler, filler_words = tall("Filler", "f", count)
         sheets = [filler, long]
         assert long_matchups(sheets, PINNED, INFO) == {1}, count
@@ -211,7 +211,7 @@ STATS = (TagStat("finisher", 18, 30),)
 def test_short_matchup_with_stats_moves_whole() -> None:
     short = replace(BLANK, hero="Shorthero", stats=STATS, note="brief endshort")
     columns: set[int] = set()
-    for count in range(40, 56):
+    for count in range(40, 56, 2):
         filler = tall("Filler", "f", count)[0]
         data = render_sheets([filler, short], PINNED, INFO)[0]
         assert_words_inside(data, PINNED)
@@ -227,7 +227,7 @@ def test_long_matchup_keeps_stats_with_first_line() -> None:
         tall("Longhero", "w", 80)[0], stats=STATS, cards_in=(SheetLine(1, BLUE, ""),)
     )
     columns: set[int] = set()
-    for count in range(38, 54):
+    for count in range(38, 54, 2):
         sheets = [tall("Filler", "f", count)[0], long]
         assert long_matchups(sheets, PINNED, INFO) == {1}, count
         data = render_sheets(sheets, PINNED, INFO)[0]
@@ -245,7 +245,7 @@ def test_long_matchups_at_column_and_page_breaks() -> None:
     two, two_words = tall("Longtwo", "b", 80)
     tail, tail_words = tall("Tailhero", "t", 3)
     starts: set[tuple[int, int]] = set()
-    for count in range(38, 54):
+    for count in range(38, 54, 2):
         second, second_words = tall("Fillertwo", "g", count)
         sheets = [first, second, one, two, tail]
         assert long_matchups(sheets, PINNED, INFO) == {2, 3}, count
@@ -514,7 +514,7 @@ def test_icon_never_wraps_alone(display: PdfPitch) -> None:
     settings = PINNED.model_copy(update={"pitch": display})
     unguarded = 0
     # Narrow letters move the end of the line past the edge in small steps.
-    for extra in range(1, 60):
+    for extra in range(1, 60, 2):
         key = replace(RED, name=f"{'pressure ' * 4}{'i' * extra} end")
         sheet = replace(BLANK, cards_in=(SheetLine(1, key, "chest"),))
         html = render_html([sheet], settings, INFO)

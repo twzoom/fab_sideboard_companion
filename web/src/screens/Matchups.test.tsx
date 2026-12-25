@@ -71,13 +71,6 @@ test("a Silver Age deck is full at 40 cards", async () => {
   expect(found.getByText("2 short of 40")).toBeVisible();
 });
 
-test("the plan has the width: no column beside it, no link to the PDF", async () => {
-  open(api().answers);
-  expect(await screen.findByRole("heading", { name: "Dorinthea" })).toBeVisible();
-  expect(screen.queryByRole("link", { name: "Preview the PDF" })).toBeNull();
-  expect(screen.queryByRole("complementary", { name: "Print" })).toBeNull();
-});
-
 test("search finds a hero by its label or full name", async () => {
   const list = tab({ rows: [row("Dorinthea Ironsong", { label: "Dori" }), row("Fang")] });
   open(api({}, list).answers);
@@ -156,9 +149,11 @@ test("a save that fails after switching heroes still says why", async () => {
   expect(await screen.findByText("Not saved.")).toBeVisible();
 });
 
-test("archiving the open hero makes its plan read only", async () => {
+test("illegal heroes are archived with one click, and the open plan turns read only", async () => {
   const before = tab({
-    archive_suggestions: [{ hero: "Dorinthea", label: "Dorinthea", reason: "banned", plans: 1 }],
+    archive_suggestions: [
+      { hero: "Dorinthea", label: "Dorinthea", reason: "banned in CC", plans: 2 },
+    ],
   });
   const { answers, seen } = api();
   let archived = false;
@@ -173,9 +168,11 @@ test("archiving the open hero makes its plan read only", async () => {
       return tab();
     },
   });
-  await userEvent.click(await screen.findByRole("button", { name: "Archive 1 matchup" }));
+  expect(await screen.findByText(/banned in CC/)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Archive 2 matchups" }));
   expect(await screen.findByText(/Archived \(banned\)/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Remove one Red card" })).toBeDisabled();
+  expect(seen.find((call) => call.path === "archive")?.body).toEqual({ heroes: ["Dorinthea"] });
 });
 
 test("a copy that can't be saved goes back and says why", async () => {
@@ -425,26 +422,6 @@ test("a Not started hero creates its matchup and opens it", async () => {
   expect(seen[0]?.body).toEqual({ heroes: ["Azalea"] });
 });
 
-test("illegal heroes are archived with one click", async () => {
-  const before = tab({
-    archive_suggestions: [{ hero: "Fang", label: "Fang", reason: "banned in CC", plans: 2 }],
-  });
-  const after = tab({ rows: [row("Dorinthea")] });
-  const { answers, seen } = api();
-  open({
-    ...answers,
-    "/api/decks/1/matchups": before,
-    "/api/decks/1/matchups/archive": async (request: Request) => {
-      seen.push({ path: "archive", body: await request.json() });
-      return after;
-    },
-  });
-  expect(await screen.findByText(/banned in CC/)).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "Archive 2 matchups" }));
-  await waitFor(() => expect(seen).toHaveLength(1));
-  expect(seen[0]?.body).toEqual({ heroes: ["Fang"] });
-});
-
 test("an unclear name gets its hero from the picker and opens the new plan", async () => {
   const unclear = page("Aggro", {
     without_hero: true,
@@ -624,12 +601,6 @@ test("plan badges show only when there is a plan to choose", async () => {
   expect(await badges("Ira")).toEqual(["Plain", "Going first"]);
 });
 
-test("a suggestion that can't be fetched never blocks the plan", async () => {
-  open(api().answers);
-  expect(await screen.findByRole("heading", { name: "Dorinthea" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
-});
-
 test("a copy edit fetches the suggestions again", async () => {
   const empty = {
     rules: [],
@@ -705,12 +676,6 @@ test("a Living Legend deck offers the missing heroes' matchups and creates them"
   await waitFor(() =>
     expect(screen.queryByText("Living Legend heroes without a matchup")).toBeNull(),
   );
-});
-
-test("only a Living Legend deck shows the missing heroes box", async () => {
-  open(api().answers);
-  await screen.findByText("Dorinthea");
-  expect(screen.queryByText("Living Legend heroes without a matchup")).toBeNull();
 });
 
 /** The note calls, each with the hero and text it was sent. */

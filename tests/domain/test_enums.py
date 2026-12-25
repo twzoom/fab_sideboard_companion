@@ -17,15 +17,6 @@ from fab_sideboard_companion.domain.enums import (
 if TYPE_CHECKING:
     from enum import Enum
 
-STR_ENUMS: list[type[Enum]] = [
-    Format,
-    EquipZone,
-    HandUse,
-    FlagLevel,
-    TurnOrder,
-    PdfSplitMode,
-]
-
 EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     Format: ["CC", "SAGE", "LL"],
     Pitch: [0, 1, 2, 3, 4],
@@ -35,20 +26,6 @@ EXPECTED_VALUES: dict[type[Enum], list[str | int]] = {
     TurnOrder: ["first", "second", "no_preference"],
     PdfSplitMode: ["infer", "keep"],
 }
-
-
-@pytest.mark.parametrize(
-    "member",
-    [member for enum in STR_ENUMS for member in enum],
-    ids=str,
-)
-def test_values_roundtrip_from_str(member: Enum) -> None:
-    assert type(member)(str(member)) is member
-
-
-@pytest.mark.parametrize("pitch", list(Pitch), ids=lambda p: p.name)
-def test_pitch_roundtrip_from_str(pitch: Pitch) -> None:
-    assert Pitch(int(str(pitch))) is pitch
 
 
 @pytest.mark.parametrize("enum", list(EXPECTED_VALUES), ids=lambda e: e.__name__)

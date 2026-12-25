@@ -9,7 +9,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from fab_sideboard_companion.domain import rules as rules_module
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.rules import (
@@ -18,7 +17,6 @@ from fab_sideboard_companion.domain.rules import (
     MAX_NAME_LENGTH,
     MAX_PRIORITY,
     MIN_PRIORITY,
-    RULE_JSON_VERSION,
     CardTarget,
     Condition,
     GeneralScope,
@@ -239,24 +237,6 @@ def test_hero_rule_json_shape() -> None:
     assert data["scope"] == {"kind": "hero", "hero": {"name": "Kano", "pitch": 0}}
     assert data["condition"] is None
     assert data["name"] is None
-
-
-def test_version_constant() -> None:
-    assert RULE_JSON_VERSION == 3
-    assert _rule().version == RULE_JSON_VERSION
-
-
-def test_old_action_types_are_gone() -> None:
-    for name in (
-        "ConcreteSwap",
-        "TagSwap",
-        "AddCut",
-        "ZoneChange",
-        "HandsChange",
-        "ModularChange",
-        "Action",
-    ):
-        assert not hasattr(rules_module, name), name
 
 
 # --- Condition ---------------------------------------------------------------

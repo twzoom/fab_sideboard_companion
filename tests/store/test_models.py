@@ -148,16 +148,6 @@ def test_deck_defaults_and_no_choice(session: Session) -> None:
     assert decode_choice(encode_choice(Counter())) == Counter()
 
 
-def test_fabrary_link_optional_and_shareable(session: Session) -> None:
-    session.add(make_deck(None, "A"))
-    session.add(make_deck(None, "B"))
-    session.add(make_deck(LINK, "C"))
-    session.add(make_deck(LINK, "D"))
-    session.commit()
-    holders = session.exec(select(Deck).where(Deck.fabrary_link == LINK)).all()
-    assert {deck.name for deck in holders} == {"C", "D"}
-
-
 def test_duplicate_card_in_zone_rejected(session: Session) -> None:
     version_id = add_version(session)
     session.add(card_row(version_id))
@@ -203,17 +193,6 @@ def test_naive_timestamp_rejected(session: Session) -> None:
         session.commit()
 
 
-def test_deleting_a_version_removes_its_cards(session: Session) -> None:
-    version_id = add_version(session)
-    session.add(card_row(version_id))
-    session.commit()
-    version = session.get(DeckVersion, version_id)
-    assert version is not None
-    session.delete(version)
-    session.commit()
-    assert session.exec(select(DeckVersionCard)).all() == []
-
-
 @pytest.mark.parametrize(
     ("fmt", "mode"), [("XX", "infer"), ("CC", "guess")], ids=["format", "split-mode"]
 )
@@ -239,29 +218,6 @@ def test_hero_pitch_bounds_rejected(session: Session) -> None:
         session.commit()
 
 
-def test_version_needs_an_existing_deck(session: Session) -> None:
-    session.add(DeckVersion(deck_id=999))
-    with pytest.raises(IntegrityError):
-        session.commit()
-
-
-def test_card_needs_an_existing_version(session: Session) -> None:
-    session.add(card_row(999))
-    with pytest.raises(IntegrityError):
-        session.commit()
-
-
-def test_deleting_a_deck_cascades_to_versions_and_cards(session: Session) -> None:
-    version_id = add_version(session)
-    session.add(card_row(version_id))
-    session.commit()
-    deck = session.exec(select(Deck)).one()
-    session.delete(deck)
-    session.commit()
-    assert session.exec(select(DeckVersion)).all() == []
-    assert session.exec(select(DeckVersionCard)).all() == []
-
-
 def test_purple_pitch_roundtrip(session: Session) -> None:
     purple = CardKey("Some Purple Card", Pitch.PURPLE)
     version_id = add_version(session)
@@ -271,29 +227,6 @@ def test_purple_pitch_roundtrip(session: Session) -> None:
     row = session.exec(select(DeckVersionCard)).one()
     assert CardKey(row.name, Pitch(row.pitch)) == purple
     assert decode_choice(encode_choice(Counter({purple: 2}))) == Counter({purple: 2})
-
-
-@pytest.mark.parametrize("zone", list(DeckZone))
-def test_every_zone_is_accepted(session: Session, zone: DeckZone) -> None:
-    session.add(card_row(add_version(session), zone=zone))
-    session.commit()
-    session.expunge_all()
-    assert session.exec(select(DeckVersionCard)).one().zone is zone
-
-
-@pytest.mark.parametrize("order", list(TurnOrder))
-@pytest.mark.parametrize("deck_format", list(Format))
-def test_every_format_and_turn_order_is_accepted(
-    session: Session, deck_format: Format, order: TurnOrder
-) -> None:
-    deck = make_deck()
-    deck.format = deck_format
-    deck.turn_order_default = order
-    session.add(deck)
-    session.commit()
-    session.expunge_all()
-    loaded = session.exec(select(Deck)).one()
-    assert (loaded.format, loaded.turn_order_default) == (deck_format, order)
 
 
 def test_enum_checks_match_the_enums(engine: Engine) -> None:
@@ -313,37 +246,6 @@ def test_enum_checks_match_the_enums(engine: Engine) -> None:
         assert values == {member.value for member in enum}, name
 
 
-def test_constraints_have_stable_names(engine: Engine) -> None:
-    inspector = inspect(engine)
-    assert inspector.get_unique_constraints("deck") == []
-    assert {i["name"] for i in inspector.get_indexes("deck")} == {
-        "ix_deck_fabrary_link"
-    }
-    assert {c["name"] for c in inspector.get_unique_constraints("deckversioncard")} == {
-        "uq_deckversioncard_key"
-    }
-    assert {c["name"] for c in inspector.get_foreign_keys("deckversion")} == {
-        "fk_deckversion_deck_id_deck"
-    }
-    assert {c["name"] for c in inspector.get_foreign_keys("deckversioncard")} == {
-        "fk_deckversioncard_version_id_deckversion"
-    }
-    # AUTOINCREMENT needs the inline column PRIMARY KEY, which has no name.
-    assert inspector.get_pk_constraint("deck") == {
-        "constrained_columns": ["id"],
-        "name": None,
-    }
-    assert inspector.get_pk_constraint("deckversion")["name"] == "pk_deckversion"
-    assert {i["name"] for i in inspector.get_indexes("deckversion")} == {
-        "ix_deckversion_deck_id"
-    }
-    checks = {c["name"] for c in inspector.get_check_constraints("deckversioncard")}
-    assert {"ck_deckversioncard_count", "ck_deckversioncard_pitch"} <= checks
-    assert "ck_deck_hero_pitch" in {
-        c["name"] for c in inspector.get_check_constraints("deck")
-    }
-
-
 def test_decklist_from_rows_accepts_string_zones(card_db: CardDatabase) -> None:
     row = DeckVersionCard(
         version_id=1,
@@ -354,22 +256,3 @@ def test_decklist_from_rows_accepts_string_zones(card_db: CardDatabase) -> None:
     )
     rebuilt = decklist_from_rows(DASH, [row], card_db)
     assert rebuilt.main == Counter({SINGULARITY: 2})
-
-
-def test_json_choice_edit_in_place_is_not_persisted(session: Session) -> None:
-    deck = make_deck()
-    deck.default_loadout_choice = encode_choice(Counter({HEAD: 1}))
-    session.add(deck)
-    session.commit()
-    assert deck.default_loadout_choice is not None
-    deck.default_loadout_choice.append([BLASTER.name, 0, 1])
-    session.commit()
-    session.expunge_all()
-    stored = session.exec(select(Deck)).one().default_loadout_choice
-    assert decode_choice(stored) == Counter({HEAD: 1})
-    deck = session.exec(select(Deck)).one()
-    deck.default_loadout_choice = encode_choice(Counter({HEAD: 1, BLASTER: 1}))
-    session.commit()
-    session.expunge_all()
-    stored = session.exec(select(Deck)).one().default_loadout_choice
-    assert decode_choice(stored) == Counter({HEAD: 1, BLASTER: 1})

@@ -238,8 +238,8 @@ per pair of rules touching the same card or tag (fingerprint: the two rule ids; 
 `engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today, pitch_warning))`
 adds step 5's flags (`matchup.*` codes: match-deck size, over the decklist, an enabled color's count changed by its
 threshold; plus the deck-level copy, legality, unreleased and loadout checks), replacing the start configuration's
-empty-slot warnings; `resolve` does not call it. `hero_legality_reason(card, fmt)` says why an opponent hero is not
-legal or banned (else None); `hero_legality_flag` makes it a `matchup.hero_not_legal` Error.
+empty-slot warnings; `resolve` does not call it. `formats.validate.legality_reason(card, fmt)` says why a card is
+not legal or banned (else None); `hero_legality_flag` makes it, for the opponent hero, a `matchup.hero_not_legal` Error.
 `engine.matchup`: `resolve_matchup(start, inputs, fmt=, today=, pitch_warning=)` runs steps 1 to 5 (resolve, validate,
 stacking and hero legality flags) and returns a `ResolvedMatchup`. `open_flags(resolved, matchup, pair_acks)`
 applies acknowledgments (fingerprints; the fat-deck marker for the over-60 warning; the deck's `RulePair` set for
@@ -294,72 +294,20 @@ The web app's HTTP API (`src/fab_sideboard_companion/api/`: FastAPI routes and s
 `127.0.0.1` or `localhost`. Its OpenAPI document is `/api/openapi.json`; `/api/status` names the database and
 reports a startup problem (database, card data) instead of stopping. Imports and edits in progress are
 kept in memory by id for 24 hours since their last use: a restart loses them.
-`POST /api/imports/check` says what the web app's drop box holds after its entries (one per kind, told apart by
-content); `POST /api/imports` makes a new deck from them at once (files are base64 in the JSON, at most 2 MB each) and
-asks the format with a 409 `format_needed` only when the hero's format is open; `DELETE /api/decks/{id}` deletes a
-deck and `GET /api/decks/{id}/pdf` returns its PDF with the saved settings.
 
-The Settings panel's routes: `GET`/`PUT /api/settings` (unreleased heroes, automatic archiving, pitch warning),
-`GET`/`POST`/`DELETE /api/aliases` (a delete's `hero` and `alias` are queries) and `PUT /api/aliases/selected`
-(`alias` null unselects), `GET /api/card-data` (version and
-pending update summary), `POST /api/card-data/update` (one at a time: a second is a 409 `update_running`),
-`/dismiss` and `/quiet`, and `GET /api/about` (the Legend Story Studios notice and the icon credit). The card data
-routes need no ready library: with a startup problem `GET /api/card-data` answers no version and no summary, the update
-runs and `/api/about` answers; dismiss and quiet, like the settings and alias routes, are refused with a 503.
+The routes, with what each takes and answers, are in `web/openapi.json` (the text comes from the route functions in
+`api/*_routes.py`). What holds for all of them:
 
-The Print screen's routes: `GET`/`PUT`/`DELETE /api/pdf-settings` read, save and reset the print settings;
-`GET /api/decks/{id}/print` gives the counts (printing, needs attention, archived), why nothing can print and the PDF
-library problem with its fix; `POST /api/decks/{id}/pdf-preview` returns the real PDF made with the settings in the
-body (nothing saved); `GET`/`POST`/`DELETE /api/decks/{id}/pdf-stats` and `PUT .../pdf-stats/order` edit the
-statistics list.
-
-The Deck screen's routes: `GET /api/decks/{id}/edit` returns the saved split and equipment, or an open draft
-(`?draft=`); `POST .../edit/moves`, `.../reset`, `.../items` and `.../leave-empty` each change the draft, make it on the
-first change and drop it when it is back to the saved deck, and answer with the whole edit; `POST .../edit/save` saves
-it like a sync (a matchup that would change leaves the deck's review pending) and `DELETE /api/edits?draft=` drops it.
-A draft that expired or belongs to another deck is a 404. Drafts live in memory (`services/deck_editing.py`,
-`DraftStore.update` keeps quick clicks apart). Tags (`GET .../tags`, `PUT .../tags/roles|core|order`) and the deck's name,
-turn order and split mode (`PUT .../name|turn-order|split-mode`, one field each) save at once.
-
-The Matchups screen's routes (`api/matchup_routes.py`): `GET .../matchups` is the list (plans, Not started, the archive
-offer) and `GET .../matchup?hero=&kind=&name=` one plan with its editor, flags and result. Every edit answers with the
-fresh plan: `PUT .../matchup/copies|equipment|note|turn-order`, `POST .../matchup/acknowledge|withdraw|acknowledge-pair|
-withdraw-pair|hero`. `POST .../matchups` creates matchups for heroes (keeping the new-hero suggestion) and
-`POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale) and `POST
-.../matchups/acknowledge` acknowledges one kind of warning in every matchup that isn't archived. A missing plan is a
-404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`. A writing call
-whose `Origin` is not `127.0.0.1` or `localhost` (a page of another site) gets a 403 `foreign_origin`.
-Plans: `GET .../matchup/variant-options?hero=` says which kinds and hero rules a new plan can have; `POST
-.../matchup/variant` creates it and `PUT .../matchup/variant-name` renames a custom one (both answer with the plan's
-page); `GET .../matchup/delete-dialog` words what a delete takes along (title, text, button) and `DELETE .../matchup`
-deletes the plan and answers with the fresh list. `GET .../matchups/targets` lists the classes, talents and tags that
-can get a matchup and `POST .../matchups/target` creates the plain one.
-
-The grid's routes: `GET .../matchups/grid` lists the hero plans (not archived, no class or tag matchups) against the
-deck's cards, with the shared swaps and the classes, talents and tags of those heroes as groups.
-`POST .../shared-swaps` uses one card's swap in chosen plans, or (`again`) shares a shared swap again with a new count in
-the plans it is on in; both answer with the fresh grid, and a swap that can't be shared is a 422 with its reason.
-The editor's lines carry `shared`, the id of the shared swap the plan reads for the card.
-
-The shared rules routes (`api/rule_routes.py`): `GET .../shared-rules` is the page (the general rules in order, each
-with the matchups it reaches and its on/off there, the rule suggestions (each with the `offers` to accept it: a pattern
-`key` and the `dismiss_key` the browser stores), the opponent groups and the
-choice lists). Every edit answers with the fresh page: `PUT .../shared-rules/{rule_id}` (whom it applies to and the
-lines' counts; a 422 with the reasons), `POST .../{rule_id}/move`, `DELETE .../{rule_id}`, `PUT .../{rule_id}/plans`
-(on or off in one plan), `POST .../groups`, `PUT .../groups/heroes|name` (the group's name is in the body). `POST .../shared-rules/reach` says how
-many heroes a condition not saved yet reaches. `POST .../suggestions/preview` (a `key`, and a `tag_name` for a
-missing-tag one) keeps the previewed suggestion in the drafts store and `POST .../suggestions/apply` takes its `draft`
-and the plans to keep as they are (a 409 when the rules changed since). A gone suggestion is a 409 `not_suggested`.
-
-The update routes (`api/update_routes.py`): `POST /api/decks/{id}/update` reads the box's entries and stages them as a sync
-into that deck (the `draft` in the drafts store, nothing saved; `replace` drops an earlier draft; another hero is a 422
-`import_failed`, a deck with a pending review a 422 `review_pending`) and answers the review's view; `POST .../update/split`
-stages the same exports with the other PDF split mode; `POST .../update/confirm` saves it (`pending`: a matchup changes
-and the review waits) and `DELETE /api/updates?draft=` drops a draft. The pending review is stored with the deck:
-`GET .../review` (404 `no_review`, or `state: needs_pick` for a sync waiting for a default loadout pick), `PUT
-.../review/choice|choice-all|fix|core` (each answers the fresh review; `core` sets a suggested card's lock), `POST .../review/apply` (409 `review_incomplete` while
-an Ignore has an error) and `DELETE .../review`. The new sideboard cards: `GET .../new-cards` and `GET .../matchup/new-cards`
-(one plan), `POST .../new-cards/dismiss` and `.../dismiss-matchup`.
+- **Answers:** an edit answers with the fresh page, list or grid it changed.
+- **Drafts:** a deck edit, an update from Fabrary and a suggestion preview live in the drafts store
+  (`services/drafts.py`) and are named by their `draft` id; nothing is saved before their `save`, `confirm` or `apply`.
+  A deck edit's draft goes when it is back to the saved deck. A draft that expired or belongs to another deck is a 404.
+- **Reviews:** an edit or update that would change a matchup leaves the deck's review pending (stored with the deck).
+- **Errors** (`api/errors.py`, one shape): something missing is a 404, a refused edit a 422 with its reason, a deck whose
+  list can't be read (`deck_unreadable`) or a call that no longer fits the stored data a 409, a startup problem a 503.
+  A deck edit or update of a deck that changed since is a 422 (`deck_changed`). The card data update and the About
+  dialog work without a ready library.
+- **Other sites:** a writing call whose `Origin` is not `127.0.0.1` or `localhost` gets a 403 `foreign_origin`.
 
 ## Credits
 

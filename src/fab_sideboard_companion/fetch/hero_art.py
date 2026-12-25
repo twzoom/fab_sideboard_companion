@@ -26,21 +26,14 @@ from urllib.parse import urlsplit
 import httpx
 from PIL import Image
 
-from fab_sideboard_companion.cards.database import (
-    CARD_FILE,
-    CardDatabase,
-    CardDataError,
-)
-from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.cards.mapping import face_key
-from fab_sideboard_companion.cards.schema import load_raw_cards
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from fab_sideboard_companion.cards.overrides import LegalityOverrides
-    from fab_sideboard_companion.cards.schema import RawPrinting
+    from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.cards.schema import RawCard, RawPrinting
 
 ART_DIR = "hero_art"
 """The folder in ``data/cards/`` that holds the art, one webp per hero."""
@@ -201,29 +194,24 @@ def crop_art(data: bytes) -> bytes:
 
 def fetch_hero_art(
     cards_dir: Path,
-    version: str,
-    overrides: LegalityOverrides | None = None,
+    database: CardDatabase,
+    raws: Iterable[RawCard],
     get: Callable[[str], bytes] | None = None,
 ) -> ArtReport:
-    """Save the art of every hero of ``version`` that has none yet.
+    """Save the art of every hero of ``database`` that has none yet.
+
+    ``raws`` are the cards ``database`` was made of: they hold the image links.
 
     ``get`` returns an image's bytes (default: ``download_image`` with one client
-    for the run). A failure of one hero, or of reading the card data, never
-    raises: the heroes come back in the report. ``MAX_UNANSWERED`` downloads in
-    a row without an answer (``NoAnswerError``) end the run.
+    for the run). A failure of one hero never raises: it comes back in the
+    report. ``MAX_UNANSWERED`` downloads in a row without an answer
+    (``NoAnswerError``) end the run.
     """
     if get is None:
         with image_client() as client:
             download = functools.partial(download_image, client=client)
-            return fetch_hero_art(cards_dir, version, overrides, download)
-    try:
-        database = CardDatabase.load(version, cards_dir, overrides=overrides)
-        raws = {
-            face_key(raw.front): raw
-            for raw in load_raw_cards(cards_dir / version / CARD_FILE)
-        }
-    except (OSError, CardDataError, LegalityError) as error:
-        return ArtReport(0, (("(all heroes)", str(error)),))
+            return fetch_hero_art(cards_dir, database, raws, download)
+    by_key = {face_key(raw.front): raw for raw in raws}
     folder = cards_dir / ART_DIR
     saved = 0
     failed: list[tuple[str, str]] = []
@@ -246,7 +234,7 @@ def fetch_hero_art(
             break
         name = card.key.name
         try:
-            raw = raws.get(card.key)
+            raw = by_key.get(card.key)
             _save(target, None if raw is None else pick_image_url(raw.printings), get)
         except (ArtError, OSError) as error:
             failed.append((name, str(error)))

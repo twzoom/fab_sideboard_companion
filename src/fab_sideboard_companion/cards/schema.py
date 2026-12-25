@@ -247,7 +247,9 @@ def parse_raw_cards(text: str) -> list[RawCard]:
             or a card's English printings disagree on a game field.
 
     """
-    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    # ``newline=None``: a line break in a cell is ``\n`` whether the text was read
+    # from the file or decoded from the download (the mapping reads line starts).
+    reader = csv.reader(io.StringIO(text, newline=None), strict=True)
     try:
         header = tuple(next(reader, ()))
         if header != COLUMNS:

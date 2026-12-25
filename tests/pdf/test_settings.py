@@ -16,12 +16,8 @@ from fab_sideboard_companion.pdf.settings import (
 
 
 def settings(**changes: object) -> PdfSettings:
-    fields: dict[str, object] = {
-        "font_pt": 10,
-        "columns": 2,
-        "margin_mm": 10,
-    }
-    return PdfSettings.model_validate(fields | changes)
+    fields = PdfSettings.defaults().model_dump()
+    return PdfSettings.model_validate(fields | {"font_pt": 10, "columns": 2} | changes)
 
 
 @pytest.mark.parametrize(
@@ -132,6 +128,14 @@ INVALID_LAYOUTS = {
 def test_from_layout_json_rejects_invalid(text: str) -> None:
     with pytest.raises(ValidationError):
         PdfSettings.from_layout_json(text)
+
+
+@pytest.mark.parametrize("key", ["font_pt", "columns", "page_size", "fields", "footer"])
+def test_a_layout_missing_a_setting_is_refused(key: str) -> None:
+    saved = json.loads(PdfSettings.defaults().layout_json())
+    del saved[key]
+    with pytest.raises(ValidationError):
+        PdfSettings.from_layout_json(json.dumps(saved))
 
 
 def test_legacy_layout_loads() -> None:

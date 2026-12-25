@@ -85,25 +85,26 @@ def edit_shared_rule(
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    rule = _general(deck_id, rule_id)
-    editable = shared_rule_views.editable_lines(rule)
-    if not set(counts) <= editable:
-        return (
-            "A count can only change on a line of the rule that is not part of an equipment swap.",
+
+    def change(rule: Rule) -> rule_views.RuleDraft | tuple[str, ...]:
+        if not set(counts) <= shared_rule_views.editable_lines(rule):
+            return (
+                "A count can only change on a line of the rule that is not part of an equipment swap.",
+            )
+        draft = rule_views.draft_from_rule(rule)
+        lines = tuple(
+            replace(line, count=counts.get(index, line.count))
+            for index, line in enumerate(draft.lines)
         )
-    draft = rule_views.draft_from_rule(rule)
-    lines = tuple(
-        replace(line, count=counts.get(index, line.count))
-        for index, line in enumerate(draft.lines)
-    )
-    draft = replace(
-        draft,
-        heroes=frozenset(CardKey(name) for name in who.heroes),
-        opponent_tags=tuple(sorted(who.opponent_tags)),
-        classes_talents=tuple(sorted(who.classes_talents)),
-        lines=lines,
-    )
-    return rule_service.save_rule(deck_id, draft, rule_id)
+        return replace(
+            draft,
+            heroes=frozenset(CardKey(name) for name in who.heroes),
+            opponent_tags=tuple(sorted(who.opponent_tags)),
+            classes_talents=tuple(sorted(who.classes_talents)),
+            lines=lines,
+        )
+
+    return rule_service.change_general_rule(deck_id, rule_id, change)
 
 
 def reach_of(deck_id: int, who: Who) -> tuple[str, ...]:

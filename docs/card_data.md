@@ -141,8 +141,8 @@ and its artists' (owner decision: it is used the way fan sites routinely use her
 Legend Story Studios and its artists" in the About dialog; LSS publishes no fan content or image policy). It is
 downloaded to the user's own machine and never committed or redistributed.
 
-- **Fetch.** After the card data and the decks' update, `fetch/hero_art.py` downloads one image per hero (the plain printing's, else the
-  first's) it does not have yet, cuts the art box out (left 62, top 114, 422 x 314 of 546, scaled by the width) and
+- **Fetch.** After the card data and the decks' update, `fetch/hero_art.py` downloads one image per hero
+  (the plain printing's, else the first's) it does not have yet, cuts the art box out (left 62, top 114, 422 x 314 of 546, scaled by the width) and
   saves it as `data/cards/hero_art/<slug>-<hash>.webp`, shared by all card data versions. Delete a file to fetch it
   again. The client follows no redirects, takes only the vault's image host, caps the size and refuses an image that
   is not a card's size. A hero that fails (no link, offline, wrong image) is listed after the fetch; the art is

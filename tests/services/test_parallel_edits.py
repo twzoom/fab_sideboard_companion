@@ -11,16 +11,18 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion import services
-from fab_sideboard_companion.domain.rules import new_rule_id
+from fab_sideboard_companion.domain.rules import GENERAL, Condition, Rule, new_rule_id
 from fab_sideboard_companion.services.matchups import set_rule_enabled
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import dispose_engines, get_engine, get_session
 from fab_sideboard_companion.store.models import Deck
+from tests.factories import cut_tag, put_tag
 from tests.services.services_helpers import (
     BRAVO_NAME,
     _hero_rule,
     _store,
     create_matchup,
+    general_rules,
     import_new,
     pk,
 )
@@ -117,6 +119,30 @@ def test_matchup_switches_and_fields(filed: services.core.Library, deck: int) ->
     assert found.disabled_rule_ids == set(ids)
     assert found.acknowledged_fingerprints == set(prints)
     assert found.note == "typed"
+
+
+def test_counts_of_a_shared_rule(filed: services.core.Library, deck: int) -> None:
+    lines = [(put_tag if n % 2 else cut_tag)(f"tag{n}") for n in range(AT_ONCE)]
+    condition = Condition(opponent_tags=frozenset({"aggro"}))
+    rule = Rule(
+        id=new_rule_id(),
+        scope=GENERAL,
+        condition=condition,
+        lines=tuple(lines),
+        priority=0,
+    )
+    _store(filed, deck, rule)
+    who = services.Who(opponent_tags=frozenset({"aggro"}))
+
+    _at_once(
+        [
+            lambda n=n: services.edit_shared_rule(deck, rule.id, who, {n: 2})
+            for n in range(AT_ONCE)
+        ]
+    )
+
+    (stored,) = general_rules(deck)
+    assert [line.count for line in stored.lines] == [2] * AT_ONCE
 
 
 def test_hero_aliases(filed: services.core.Library) -> None:

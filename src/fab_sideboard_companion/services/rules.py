@@ -9,6 +9,8 @@ from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlmodel import Session
 
     from fab_sideboard_companion.domain.matchup import PlanKey
@@ -99,6 +101,40 @@ def save_rule(
             if isinstance(built, tuple):
                 return built
             plans.save_rule(session, deck, built)
+        session.commit()
+    return ()
+
+
+def change_general_rule(
+    deck_id: int,
+    rule_id: str,
+    change: Callable[[Rule], rule_views.RuleDraft | tuple[str, ...]],
+) -> tuple[str, ...]:
+    """Save what ``change`` makes of a general rule, read and written in one go.
+
+    ``change`` returns the new draft, or the messages that stop the edit. Returns
+    those, or the ones of the draft (empty on success); nothing is written then.
+
+    Raises:
+        RuleNotFoundError: the deck has no general rule with that id.
+        DeckNotFoundError: no deck has ``deck_id``.
+
+    """
+    with _write_session() as session:
+        deck = repo.get_deck(session, deck_id)
+        old = _deck_rule(session, deck, rule_id)
+        if old.hero is not None:
+            msg = f"The deck has no shared rule {rule_id!r}"
+            raise plans.RuleNotFoundError(msg)
+        draft = change(old)
+        if isinstance(draft, tuple):
+            return draft
+        built = rule_views.build_rule(
+            draft, rule_id=old.id, priority=old.priority, cards=_cards(), hero=None
+        )
+        if isinstance(built, tuple):
+            return built
+        plans.save_rule(session, deck, built)
         session.commit()
     return ()
 

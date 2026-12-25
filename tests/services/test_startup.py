@@ -47,7 +47,7 @@ def test_no_problem(library: services.core.Library) -> None:
     assert status.database == startup.LIBRARY
     assert status.path == store_db.resolve_db_path()
     assert status.card_data == "sample-1"
-    assert (status.note, status.backup) == (None, None)
+    assert status.note is None
 
 
 def _too_new(path: Path) -> None:
@@ -63,7 +63,6 @@ def test_database_too_new(library: services.core.Library) -> None:
     assert problem is not None
     assert problem.code is ProblemCode.DATABASE
     assert "newer version" in problem.message
-    assert problem.backup is None
     assert "start the app again" in problem.hint.lower()
     assert startup.app_status().card_data is None
 
@@ -106,9 +105,6 @@ def test_failed_upgrade_is_tried_once(
     assert len(list(tmp_path.glob("*.bak"))) == 1
     assert problems[0] == problems[2]
     assert problems[0] is not None
-    assert problems[0].backup == tmp_path / "library.db.0.bak"
-    assert "Keep the backup file." in problems[0].hint
-    assert startup.app_status().backup == problems[0].backup
 
 
 def test_missing_card_data_then_fetched(

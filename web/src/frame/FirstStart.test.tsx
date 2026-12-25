@@ -8,7 +8,6 @@ const MISSING = {
   title: "The card data can't be loaded.",
   message: "No card data.",
   hint: "Run the fetch.",
-  backup: null,
   missing: true,
 };
 

@@ -10,7 +10,6 @@ const PROBLEM = {
   title: "The card data can't be loaded.",
   message: "It is missing.",
   hint: "Run the command.",
-  backup: null,
   missing: false,
 };
 

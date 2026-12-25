@@ -67,8 +67,6 @@ class StartupProblem:
     title: str
     message: str
     hint: str
-    backup: Path | None = None
-    """The file an upgrade, done or failed, kept."""
     missing: bool = False
     """The card data has never been downloaded (the first start fetches it)."""
 
@@ -83,41 +81,31 @@ class AppStatus:
     """``None``: the test database can't be made."""
     note: str | None
     """Why a review app has an empty test database (``review_db.Choice.note``)."""
-    backup: Path | None
-    """The file this process's upgrade kept."""
     card_data: str | None
     """The card data version; ``None``: not loaded."""
     problem: StartupProblem | None
 
 
-@dataclass(frozen=True)
-class _Opened:
-    backup: Path | None = None
-    problem: StartupProblem | None = None
-
-
 def _database_problem(error: Exception) -> StartupProblem:
-    backup = getattr(error, "backup", None)
-    keep = " Keep the backup file." if backup is not None else ""
     return StartupProblem(
         code=ProblemCode.DATABASE,
         title="The deck library can't be opened.",
         message=str(error),
         hint=(
-            f"Nothing can write to the library until it opens.{keep} Start the "
-            "app again after the problem is fixed."
+            "Nothing can write to the library until it opens. Start the app again "
+            "after the problem is fixed."
         ),
-        backup=backup,
     )
 
 
 @_process_cache()
-def _opened(path: str) -> _Opened:
+def _opened(path: str) -> StartupProblem | None:
     """Upgrade the database at ``path`` once; keep a failure too (module trap)."""
     try:
-        return _Opened(backup=_upgraded(path))
+        _upgraded(path)
     except _DATABASE_ERRORS as error:
-        return _Opened(problem=_database_problem(error))
+        return _database_problem(error)
+    return None
 
 
 def _test_database_problem(error: OSError) -> StartupProblem:
@@ -132,7 +120,7 @@ def _test_database_problem(error: OSError) -> StartupProblem:
     )
 
 
-def _card_data_problem(error: Exception, backup: Path | None) -> StartupProblem:
+def _card_data_problem(error: Exception) -> StartupProblem:
     fix = (
         "Fix or remove the override file named above"
         if isinstance(error, OverrideError)
@@ -143,12 +131,11 @@ def _card_data_problem(error: Exception, backup: Path | None) -> StartupProblem:
         title="The card data can't be loaded.",
         message=str(error),
         hint=f"Decks can't be read or imported without it. {fix}, then reload this page.",
-        backup=backup,
         missing=isinstance(error, CardDataMissingError),
     )
 
 
-def _card_update_problem(error: Exception, backup: Path | None) -> StartupProblem:
+def _card_update_problem(error: Exception) -> StartupProblem:
     return StartupProblem(
         code=ProblemCode.CARD_UPDATE,
         title="Your decks can't be updated to the new card data.",
@@ -157,11 +144,10 @@ def _card_update_problem(error: Exception, backup: Path | None) -> StartupProble
             "Your decks keep their last card data. Fix the problem, then reload "
             "this page."
         ),
-        backup=backup,
     )
 
 
-def _update_decks(backup: Path | None) -> StartupProblem | None:
+def _update_decks() -> StartupProblem | None:
     """Move every deck to the card data and release waiting matchups, one call at a time."""
     try:
         with _APPLY_LOCK:
@@ -170,7 +156,7 @@ def _update_decks(backup: Path | None) -> StartupProblem | None:
     except Exception as error:
         # Whatever fails, the decks keep their data and the app has to say so.
         _LOGGER.exception("Applying the card data failed")
-        return _card_update_problem(error, backup)
+        return _card_update_problem(error)
     return None
 
 
@@ -184,13 +170,13 @@ def startup_problem() -> StartupProblem | None:
     except OSError as error:
         return _test_database_problem(error)
     opened = _opened(str(core.db_path()))
-    if opened.problem is not None:
-        return opened.problem
+    if opened is not None:
+        return opened
     try:
         core.load_card_data()
     except core.CARD_DATA_ERRORS as error:
-        return _card_data_problem(error, opened.backup)
-    return _update_decks(opened.backup)
+        return _card_data_problem(error)
+    return _update_decks()
 
 
 def app_status() -> AppStatus:
@@ -198,10 +184,9 @@ def app_status() -> AppStatus:
     problem = startup_problem()
     if problem is not None and problem.code is ProblemCode.TEST_DATABASE:
         kind = review_db.COPY if core.app_options().review_db else review_db.TEST
-        return AppStatus(kind, None, None, None, None, problem)
+        return AppStatus(kind, None, None, None, problem)
     choice = core.test_db_choice()
     path = core.db_path()
-    opened = _opened(str(path))
     card_data: str | None = None
     if problem is None or problem.code is ProblemCode.CARD_UPDATE:
         card_data = core.card_data_version()
@@ -209,7 +194,6 @@ def app_status() -> AppStatus:
         database=LIBRARY if choice is None else choice.kind,
         path=path,
         note=None if choice is None else choice.note,
-        backup=opened.backup if opened.problem is None else opened.problem.backup,
         card_data=card_data,
         problem=problem,
     )

@@ -3,8 +3,7 @@
 ``services`` reads the library and calls these. A ``RuleDraft`` holds plain UI
 values (a card picked or not, counts, booleans), converts to and from a
 ``Rule`` (``draft_from_rule``, ``build_rule``) and says what is wrong in
-readable lines, never raw pydantic text. Every line has a ``uid`` that never
-changes when lines are removed (a UI can key its widgets by it).
+readable lines, never raw pydantic text.
 """
 
 from dataclasses import dataclass, replace
@@ -71,7 +70,6 @@ class LineDraft:
     takes the place of.
     """
 
-    uid: int
     side: Side = Side.REMOVE
     tag_line: bool = False
     key: CardKey | None = None
@@ -91,15 +89,12 @@ class RuleDraft:
     heroes: frozenset[CardKey] = frozenset()
     """Listed opponents: kept through an edit; the editor has no field for them."""
     lines: tuple[LineDraft, ...] = ()
-    next_uid: int = 1
-    """The next unused uid (lines are keyed by it, never by position)."""
 
 
-def _line_draft(uid: int, line: Line) -> LineDraft:
+def _line_draft(line: Line) -> LineDraft:
     target = line.target
     if isinstance(target, TagTarget):
         return LineDraft(
-            uid,
             line.side,
             tag_line=True,
             tag=target.tag,
@@ -107,17 +102,14 @@ def _line_draft(uid: int, line: Line) -> LineDraft:
             concentrate=target.concentrate,
         )
     return LineDraft(
-        uid, line.side, key=target.key, count=line.count, replaces=line.replaces
+        line.side, key=target.key, count=line.count, replaces=line.replaces
     )
 
 
 def draft_from_lines(lines: Iterable[Line], base: RuleDraft | None = None) -> RuleDraft:
     """Return ``base`` (else an empty draft) with ``lines`` as its lines."""
     draft = base or RuleDraft()
-    made = tuple(
-        _line_draft(draft.next_uid + number, line) for number, line in enumerate(lines)
-    )
-    return replace(draft, lines=made, next_uid=draft.next_uid + len(made))
+    return replace(draft, lines=tuple(_line_draft(line) for line in lines))
 
 
 def draft_from_rule(rule: Rule) -> RuleDraft:
@@ -276,6 +268,3 @@ def matched_heroes(
             )
         )
     )
-
-
-# --- Choice lists ---------------------------------------------------------------------

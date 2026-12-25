@@ -128,8 +128,7 @@ def tag_rule_draft(name: str = "", tag: str = "aggro") -> rule_views.RuleDraft:
     return rule_views.RuleDraft(
         name=name,
         opponent_tags=(tag,),
-        lines=(rule_views.LineDraft(1, Side.REMOVE, key=SINK),),
-        next_uid=2,
+        lines=(rule_views.LineDraft(Side.REMOVE, key=SINK),),
     )
 
 
@@ -233,8 +232,7 @@ def _hero_draft(name: str = "") -> rule_views.RuleDraft:
     """Return a hero draft: no condition, one cut line."""
     return rule_views.RuleDraft(
         name=name,
-        lines=(rule_views.LineDraft(1, Side.REMOVE, key=SINK),),
-        next_uid=2,
+        lines=(rule_views.LineDraft(Side.REMOVE, key=SINK),),
     )
 
 
@@ -366,8 +364,7 @@ def filler_tag_draft(name: str, tag: str = "aggro") -> rule_views.RuleDraft:
     return rule_views.RuleDraft(
         name=name,
         opponent_tags=(tag,),
-        lines=(rule_views.LineDraft(1, Side.REMOVE, key=FILLERS[0]),),
-        next_uid=2,
+        lines=(rule_views.LineDraft(Side.REMOVE, key=FILLERS[0]),),
     )
 
 

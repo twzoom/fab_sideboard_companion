@@ -483,20 +483,7 @@ class CoveredLine:
 class TargetPage:
     """What the page of a class, talent or tag matchup shows about its target."""
 
-    marker: str
     heroes: tuple[CoveredLine, ...] = ()
-
-    @property
-    def heading(self) -> str:
-        """The expander's title."""
-        return f"Covers {deck_views.plural(len(self.heroes), 'hero', 'heroes')}"
-
-    @property
-    def empty_text(self) -> str:
-        """What the expander says without a hero."""
-        if self.marker == TargetKind.TAG.value:
-            return "Covers no hero yet. Tag heroes on the Tags tab."
-        return "Covers no hero."
 
 
 @dataclass(frozen=True)

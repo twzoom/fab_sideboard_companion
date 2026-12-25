@@ -272,9 +272,6 @@ class Confirmed:
     """Main deck cards no Fabrary matchup mentions, as the confirmed split left them."""
 
 
-# --- Matchup import -------------------------------------------------------------
-
-
 # --- Import of a new deck ------------------------------
 
 

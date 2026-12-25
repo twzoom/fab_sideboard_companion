@@ -100,10 +100,9 @@ def test_new_tag_rule_then_resolve_all_does_not_raise(
         draft = rule_views.RuleDraft(
             opponent_tags=("aggro",),
             lines=(
-                rule_views.LineDraft(1, Side.REMOVE, tag_line=True, tag=cut_tag),
-                rule_views.LineDraft(2, Side.ADD, tag_line=True, tag="pitch:2"),
+                rule_views.LineDraft(Side.REMOVE, tag_line=True, tag=cut_tag),
+                rule_views.LineDraft(Side.ADD, tag_line=True, tag="pitch:2"),
             ),
-            next_uid=3,
         )
         save_rule(deck_id, draft)
         with get_session(library.engine) as session:
@@ -139,10 +138,9 @@ def test_hero_rule_changes_resolved_matchup(
     out_key, in_key = FILLERS[0], SIDE_FILLERS[0]
     draft = rule_views.RuleDraft(
         lines=(
-            rule_views.LineDraft(90, Side.REMOVE, key=out_key),
-            rule_views.LineDraft(91, Side.ADD, key=in_key),
+            rule_views.LineDraft(Side.REMOVE, key=out_key),
+            rule_views.LineDraft(Side.ADD, key=in_key),
         ),
-        next_uid=92,
     )
     save_rule(clean_deck, draft, plan=pk(BRAVO_NAME))
     page = services.matchup_page(clean_deck, pk(BRAVO_NAME))

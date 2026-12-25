@@ -125,8 +125,9 @@ not legal, banned or gone from the card data prints with its Error.
 Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key for listing equipment and weapons.
 `pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font size, fields, pitch
 style, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (every field);
-`PdfSettings.from_layout_json(text)` reads it back (without pitch and marker with their defaults), and `pdf.settings.load_layout` gives the defaults for `None` or
-invalid text. `pitch` is a `PdfPitch` (words, dots or number).
+`PdfSettings.from_layout_json(text)` reads it back (without pitch and marker with their defaults), and
+`pdf.settings.load_layout` gives the defaults for `None` or invalid text. `pitch` is a `PdfPitch` (words, dots or
+number).
 `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
 `SheetPdf` (`pdf`, `page_count`) at `settings.font_pt`, laid out once, twice when a matchup is longer than a column.
 Below it: `long_matchups` (the matchups longer than a column, which may split) and `render_html(..., long=)`. Everything
@@ -149,9 +150,10 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 a file that holds nothing at all counts as new. Any other file opens when it has every table and column of the models
 (extra ones are ignored), else it is refused with `LibraryFileError` and left unchanged.
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
-Imports and syncs go through `changes`: the caller names a `sync_target.SyncTarget` (a saved deck or `NEW_DECK`), then `sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
-`changes.deck_edit` stages a deck page edit as a plain `StagedChange`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
-deck with everything stored for it; deck ids are never reused.
+Imports and syncs go through `changes`: the caller names a `sync_target.SyncTarget` (a saved deck or `NEW_DECK`), then
+`sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
+`changes.deck_edit` stages a deck page edit as a plain `StagedChange`), then `sync_confirm.confirm_sync` (caller's
+transaction). `store.repo.delete_deck` deletes a deck with everything stored for it; deck ids are never reused.
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the web app's `Review` screen shows a pending review).
 An import with an inferred split carries an `UnsidedReport` (`ExportFacts.unsided`, `Confirmed.unsided`): main deck
 cards no Fabrary matchup mentions. `changes.unsided.current_report` reads it against the deck as it is now.

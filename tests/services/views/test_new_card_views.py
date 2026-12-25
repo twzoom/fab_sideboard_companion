@@ -66,7 +66,6 @@ def test_draft_from_lines(card_db: CardDatabase) -> None:
 
     (line,) = draft.lines
     assert (line.key, line.count, line.side) == (NEW, 2, Side.ADD)
-    assert draft.next_uid > line.uid
     built = rule_views.build_rule(
         draft,
         rule_id="00000000-0000-4000-8000-000000000002",

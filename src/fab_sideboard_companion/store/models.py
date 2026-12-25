@@ -117,8 +117,7 @@ class Deck(SQLModel, table=True):
     ``fabrary_name`` the name Fabrary gave the deck (None when no import had
     one). ``modified_at`` is the last saved change to the deck: the deck writers
     of ``repo`` and the writers of ``plans`` stamp it (``repo.touch_deck``),
-    except ``set_card_db_version``, ``plans.set_archived`` and the notice
-    writers.
+    except ``set_card_db_version``, ``plans.set_archived``.
 
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
     ``hero_key``). ``default_loadout_choice`` is the ``LoadoutChoice`` as

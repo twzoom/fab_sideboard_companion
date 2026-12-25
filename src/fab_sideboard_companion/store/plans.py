@@ -18,7 +18,7 @@ unit of work inserts before it deletes, so a delete and re-add of the same
 unique row in one flush would fail.
 
 Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``), except
-``set_archived`` and the notice writers.
+``set_archived``.
 """
 
 from typing import TYPE_CHECKING

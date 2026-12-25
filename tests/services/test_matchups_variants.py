@@ -10,11 +10,15 @@ from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.services.matchups import matchup_delete_impact
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
+from tests.factories import SOON_HERO
 from tests.services.services_helpers import (
+    BEFORE_RELEASES,
     BRAVO_NAME,
     DORI_NAME,
+    _clean_deck_in,
     _hero_draft,
     _hero_ids,
+    _on,
     _tab,
     create_matchup,
     hero_rules,
@@ -129,7 +133,6 @@ def test_target_matchup_tab_dialog_and_page(
     assert page.title.endswith("vs. Wall")
     assert page.full_name is None
     assert page.target is not None
-    assert (page.target.marker, page.target.heading) == ("tag", "Covers 1 hero")
     assert len(page.target.heroes) == 1
 
     # Without a hero the tag stays, because the matchup uses it.
@@ -137,7 +140,7 @@ def test_target_matchup_tab_dialog_and_page(
     page = services.matchup_page(clean_deck, PlanKey(CardKey("@tag:Wall")))
     assert page is not None
     assert page.target is not None
-    assert page.target.empty_text == "Covers no hero yet. Tag heroes on the Tags tab."
+    assert page.target.heroes == ()
 
 
 def test_target_variant(clean_library: services.core.Library, clean_deck: int) -> None:
@@ -166,3 +169,17 @@ def test_covered_is_empty_without_a_covering_target(
     assert view.all_started_text.endswith("or is covered by one.")
     # Targets sort among the heroes by their name, not after them.
     assert next(row.label for row in view.rows) == "Aaa"
+
+
+def test_unreleased_covered_hero_stays_listed(
+    monkeypatch: pytest.MonkeyPatch, unreleased_library: services.core.Library
+) -> None:
+    _on(monkeypatch, BEFORE_RELEASES)
+    deck_id = _clean_deck_in(unreleased_library)
+    services.add_opponent_tag(deck_id, "Wall", [SOON_HERO.name])
+    services.create_target(deck_id, "@tag:Wall")
+    for show in (True, False):
+        services.set_show_unreleased(on=show)
+        view = _tab(deck_id)
+        assert [row.hero for row in view.covered] == [SOON_HERO.name]
+        assert SOON_HERO.name not in {row.hero for row in view.unreleased}

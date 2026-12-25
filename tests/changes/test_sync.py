@@ -326,9 +326,7 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     ]
 
 
-def test_pdf_without_matchups_has_its_own_label(
-    session: Session, db: CardDatabase
-) -> None:
+def test_pdf_without_matchups(session: Session, db: CardDatabase) -> None:
     """INFER with a PDF without matchups keeps the saved split (existing deck)."""
     deck_id = make_deck(session, db, "My deck")
     sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))

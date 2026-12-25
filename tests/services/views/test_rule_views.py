@@ -73,7 +73,7 @@ def test_build_rule_messages(db: CardDatabase) -> None:
     draft = rv.RuleDraft(
         opponent_tags=("aggro",),
         name="x" * 61,
-        lines=(rv.LineDraft(1, Side.REMOVE), rv.LineDraft(2, Side.ADD, tag_line=True)),
+        lines=(rv.LineDraft(Side.REMOVE), rv.LineDraft(Side.ADD, tag_line=True)),
     )
     result = rv.build_rule(draft, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(result, tuple)
@@ -84,7 +84,7 @@ def test_build_rule_messages(db: CardDatabase) -> None:
 
     core = rv.RuleDraft(
         opponent_tags=("a",),
-        lines=(rv.LineDraft(1, Side.REMOVE, tag_line=True, tag="Core"),),
+        lines=(rv.LineDraft(Side.REMOVE, tag_line=True, tag="Core"),),
     )
     core_problem = rv.build_rule(core, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(core_problem, tuple)
@@ -94,7 +94,7 @@ def test_build_rule_messages(db: CardDatabase) -> None:
     blank = rv.RuleDraft(
         name="   ",
         opponent_tags=("a",),
-        lines=(rv.LineDraft(1, Side.REMOVE, key=SINK, count=2),),
+        lines=(rv.LineDraft(Side.REMOVE, key=SINK, count=2),),
     )
     built = rv.build_rule(blank, rule_id=ID_A, priority=7, cards=db)
     assert isinstance(built, Rule)
@@ -105,7 +105,7 @@ def test_build_rule_messages(db: CardDatabase) -> None:
 def test_equipment_must_pair(db: CardDatabase) -> None:
     """A lone weapon line, or a swap across kinds, gets a readable message."""
     lone = rv.RuleDraft(
-        opponent_tags=("a",), lines=(rv.LineDraft(1, Side.ADD, key=PARRY),)
+        opponent_tags=("a",), lines=(rv.LineDraft(Side.ADD, key=PARRY),)
     )
     problem = rv.build_rule(lone, rule_id=ID_A, priority=0, cards=db)
     assert isinstance(problem, tuple)
@@ -114,8 +114,8 @@ def test_equipment_must_pair(db: CardDatabase) -> None:
     paired = rv.RuleDraft(
         opponent_tags=("a",),
         lines=(
-            rv.LineDraft(1, Side.REMOVE, key=TALISHAR),
-            rv.LineDraft(2, Side.ADD, key=PARRY, replaces=TALISHAR),
+            rv.LineDraft(Side.REMOVE, key=TALISHAR),
+            rv.LineDraft(Side.ADD, key=PARRY, replaces=TALISHAR),
         ),
     )
     rule = rv.build_rule(paired, rule_id=ID_A, priority=0, cards=db)
@@ -124,8 +124,8 @@ def test_equipment_must_pair(db: CardDatabase) -> None:
     crossed = rv.RuleDraft(
         opponent_tags=("a",),
         lines=(
-            rv.LineDraft(1, Side.REMOVE, key=TALISHAR),
-            rv.LineDraft(2, Side.ADD, key=CHEST, replaces=TALISHAR),
+            rv.LineDraft(Side.REMOVE, key=TALISHAR),
+            rv.LineDraft(Side.ADD, key=CHEST, replaces=TALISHAR),
         ),
     )
     assert isinstance(rv.build_rule(crossed, rule_id=ID_A, priority=0, cards=db), tuple)
@@ -149,8 +149,8 @@ def test_pydantic_errors_become_readable_lines(db: CardDatabase) -> None:
     draft = rv.RuleDraft(
         opponent_tags=("a",),
         lines=(
-            rv.LineDraft(1, Side.REMOVE, tag_line=True, tag="slow", count=100),
-            rv.LineDraft(2, Side.ADD, key=SINK, count=0),
+            rv.LineDraft(Side.REMOVE, tag_line=True, tag="slow", count=100),
+            rv.LineDraft(Side.ADD, key=SINK, count=0),
         ),
     )
     result = rv.build_rule(draft, rule_id=ID_A, priority=0, cards=db)

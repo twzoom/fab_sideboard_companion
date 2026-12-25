@@ -308,9 +308,7 @@ WIZARD = CardKey("@class:wizard")
 AGGRO = CardKey("@tag:aggro")
 
 
-def test_covered_heroes_leave_not_started_and_the_banner(
-    session: Session, v1: CardDatabase
-) -> None:
+def test_covered_heroes_leave_not_started(session: Session, v1: CardDatabase) -> None:
     mage = hero(NEW_A, classes=frozenset({"wizard"}))
     iced = hero(NEW_B, essence=frozenset({"wizard"}))
     v2 = versioned(v1, "v2", add=(mage, iced))

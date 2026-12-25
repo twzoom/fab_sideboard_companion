@@ -9,11 +9,10 @@ the split editor's rows and edits.
 
 from collections import Counter
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
-from fab_sideboard_companion.domain.enums import EquipZone, Format, HandUse, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, HandUse, Pitch
 from fab_sideboard_companion.domain.icons import HANDS, icon_for
 from fab_sideboard_companion.domain.loadout import (
     HANDS_SUBJECT,
@@ -30,9 +29,7 @@ from fab_sideboard_companion.domain.loadout import (
     sorted_zones,
     validate,
 )
-from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.formats.validate import card_pool_flags
-from fab_sideboard_companion.importers.fabrary.deck import hero_formats
 from fab_sideboard_companion.services.views.models import (
     PAIRS,
     ConflictView,
@@ -41,9 +38,7 @@ from fab_sideboard_companion.services.views.models import (
     LoadoutAnswer,
     LoadoutLine,
     LoadoutPick,
-    MatchupLine,
     Metric,
-    ParsedSummary,
     SlotRow,
     SplitRow,
     WornState,
@@ -52,17 +47,12 @@ from fab_sideboard_companion.services.views.models import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from datetime import datetime, tzinfo
+    from collections.abc import Mapping
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.changes.diff import DecklistDiff
-    from fab_sideboard_companion.changes.matchup_inbox import AutoImportResult
-    from fab_sideboard_companion.changes.sync_target import TargetOption
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
-    from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
     from fab_sideboard_companion.services.views.models import Counts
 
 DECKLIST = "Decklist"
@@ -153,7 +143,6 @@ def option_caption(changes: DecklistDiff) -> str:
         ("cut", len(changes.cut)),
         ("moved", len(changes.moves)),
         ("count changes", len(changes.count_changed)),
-        ("other zone changes", len(changes.rezoned)),
     )
     parts = [f"{size} {name}" for name, size in groups if size]
     if not parts:
@@ -251,16 +240,6 @@ def loadout_pick(
     if isinstance(derived, NeedsChoice):
         return LoadoutPick.OPEN if choice is None else LoadoutPick.STALE
     return None
-
-
-def pick_reason(pick: LoadoutPick | None) -> str:
-    """Return the deck editor's words for why a default loadout pick is needed.
-
-    ``None`` (an unsaved edit opened the pick) reads like ``OPEN``.
-    """
-    if pick is LoadoutPick.STALE:
-        return "and the saved choice no longer applies"
-    return "and no default was picked"
 
 
 # --- Split editor -------------------------------------------------------------
@@ -667,8 +646,6 @@ def equipment_view(
     loadout = _worn_loadout(state.worn, cards, state.zones)
     items = _Items(totals, worn, loadout, cards, decklist.hero)
     waiting = unanswered(state)
-    # "modular" comes last: a zone or hands group of the same item wins.
-    waits = {key: g.subject for g in reversed(waiting) for key in g.copies}
     modular = [g for g in waiting if g.subject == MODULAR_SUBJECT]
     rows: list[SlotRow] = []
     for title in (_HANDS_GROUP, *(zone.value.capitalize() for zone in EquipZone)):
@@ -676,7 +653,6 @@ def equipment_view(
         chips = (
             items.hands() if title == _HANDS_GROUP else items.zone(EquipZone(subject))
         )
-        chips = tuple(replace(c, waits=waits.get(c.key, "")) for c in chips)
         own = any(g.subject == subject for g in waiting)
         listed = any(chip.key in g.copies for g in modular for chip in chips)
         rows.append(
@@ -690,130 +666,3 @@ def equipment_view(
             )
         )
     return EquipmentView(tuple(rows), waiting)
-
-
-# --- Import -------------------------------------------------------------------
-
-
-def parsed_summary(parsed: ParsedExports, cards: CardDatabase) -> ParsedSummary:
-    """Return what the exports say: sources, name, hero, format, link.
-
-    A decklist registration pdf alone states no format: it is the one inferred
-    from the hero, else open (``format`` is ``None``).
-    """
-    text = parsed.text
-    if text is not None and parsed.pdf is not None:
-        sources = "card list txt and decklist registration pdf"
-    else:
-        sources = (
-            "card list txt" if text is not None else "decklist registration pdf only"
-        )
-    return ParsedSummary(
-        sources=sources,
-        has_text=text is not None,
-        name=None if text is None else text.name,
-        hero=parsed.hero,
-        format=parsed.format,
-        stated_format=parsed.stated_format,
-        deck_link=parsed.deck_link,
-        format_options=parsed.format_options,
-        legal_formats=hero_formats(cards.get(parsed.hero_key)),
-    )
-
-
-_MONTHS = (
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-)
-
-
-def format_modified(
-    moment: datetime, *, now: datetime, zone: tzinfo | None = None
-) -> str:
-    """Return ``moment`` in ``zone`` (default: local time) as the UI shows it.
-
-    "today, 14:05", "yesterday, 22:30", else "18 Nov 2026, 09:12" (day without
-    a leading zero). ``now`` decides what today is, in the same zone. Tests
-    pass both: the machine's zone changes the text.
-    """
-    local = moment.astimezone(zone)
-    today = now.astimezone(zone).date()
-    clock = f"{local:%H:%M}"
-    if local.date() == today:
-        return f"today, {clock}"
-    if local.date() == today - timedelta(days=1):
-        return f"yesterday, {clock}"
-    return f"{local.day} {_MONTHS[local.month - 1]} {local.year}, {clock}"
-
-
-def option_label(
-    option: TargetOption, *, now: datetime, zone: tzinfo | None = None
-) -> str:
-    """Return a saved-deck option as the choice list shows it.
-
-    "Name (Format) · same link · modified <time>" (``same link`` only for a deck
-    holding the export's link).
-    """
-    parts = [option.label]
-    if option.link_match:
-        parts.append("same link")
-    if option.modified_at is not None:
-        parts.append(
-            f"modified {format_modified(option.modified_at, now=now, zone=zone)}"
-        )
-    return " · ".join(parts)
-
-
-# --- Matchup import -------------------------------------------------------------
-
-
-def _cards_text(deck_size: int, *, fat: bool) -> str:
-    return f"{deck_size}{' (fat deck)' if fat else ''}"
-
-
-def matchup_line(matchup: FabraryMatchup, fmt: Format) -> MatchupLine:
-    """Return a Fabrary matchup's summary line for the hero picker."""
-    rules = rules_for(fmt)
-    fat = rules.allows_fat_deck and matchup.deck_size > rules.min_match_deck
-    return MatchupLine(
-        turn_order=matchup.turn_order.value,
-        cards=f"{_cards_text(matchup.deck_size, fat=fat)} cards",
-        changes=tuple((change.delta, change.key) for change in matchup.changes),
-        note=matchup.note,
-    )
-
-
-_LISTED = 5
-
-
-def _listed(names: Sequence[str]) -> str:
-    """Return up to ``_LISTED`` names, then "… (n)" for the rest."""
-    shown = " · ".join(names[:_LISTED])
-    return shown + (f" · … ({len(names)})" if len(names) > _LISTED else "")
-
-
-def matchups_message(result: AutoImportResult) -> str:
-    """Return what the automatic Fabrary matchup import did, as one plain paragraph."""
-    if not (result.created or result.skipped):
-        return "Fabrary matchups: nothing new to import."
-    text = (
-        f"Fabrary matchups: {len(result.created)} imported, "
-        f"{len(result.skipped)} skipped"
-    )
-    text += "."
-    if result.created:
-        text += f" Imported: {_listed([str(plan) for plan in result.created])}."
-    if result.skipped:
-        skipped = [f"{item.name} ({item.why})" for item in result.skipped]
-        text += f" Skipped: {_listed(skipped)}."
-    return text

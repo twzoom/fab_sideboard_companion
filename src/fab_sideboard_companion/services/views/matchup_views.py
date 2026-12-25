@@ -82,7 +82,6 @@ KIND_INFO = "info"
 
 CHOICE_MESSAGE = "Pick the default loadout on the Deck tab first."
 
-CHOICE_DEFAULT = "default"
 NOTE_PREVIEW_LENGTH = 80
 """The most characters of a note the Matchups tab shows."""
 
@@ -90,26 +89,9 @@ NOTE_PREVIEW_LENGTH = 80
 # --- Turn order ---------------------------------------------------------------
 
 
-def turn_choice(order: TurnOrder | None) -> str:
-    """Return the radio option of a stored turn order, or "default" when unset."""
-    return CHOICE_DEFAULT if order is None else order.value
-
-
-def turn_order_from_choice(choice: str) -> TurnOrder | None:
-    """Return the stored turn order of a radio option (``None`` for default)."""
-    return None if choice == CHOICE_DEFAULT else TurnOrder(choice)
-
-
 def order_words(order: TurnOrder) -> str:
     """Return "first", "second" or "no preference"."""
     return order.value.replace("_", " ")
-
-
-def _go(order: TurnOrder) -> str:
-    """Return "Go first", "Go second" or "No preference"."""
-    if order is TurnOrder.NO_PREFERENCE:
-        return order_words(order).capitalize()
-    return f"Go {order_words(order)}"
 
 
 def turn_text(
@@ -128,13 +110,6 @@ def turn_text(
     if deck_default is None:
         return "Deck default"
     return f"{order_words(deck_default).capitalize()} (default)"
-
-
-def automatic_label(deck_default: TurnOrder, tag_order: TurnOrder | None) -> str:
-    """Return the radio label of the unset choice, naming what applies."""
-    if tag_order is not None:
-        return f"Automatic: {_go(tag_order)} (opponent tag)"
-    return f"Automatic: {_go(deck_default)} (deck default)"
 
 
 _BUILT_IN_TURNS = {
@@ -243,19 +218,6 @@ class HeroEntry:
     hero: str
     label: str
     traits: tuple[str, ...] = ()
-
-
-def filter_heroes(entries: Iterable[HeroEntry], text: str) -> tuple[HeroEntry, ...]:
-    """Return the entries whose label or full name contains ``text``.
-
-    The text is trimmed and the case ignored.
-    """
-    needle = text.strip().casefold()
-    return tuple(
-        entry
-        for entry in entries
-        if needle in entry.label.casefold() or needle in entry.hero.casefold()
-    )
 
 
 @dataclass(frozen=True)
@@ -418,10 +380,6 @@ class MatchupRowView:
     changes: str
     note: str
     """The note's preview (``note_preview``)."""
-    preferred: str = ""
-    """A built-in variant's preferred turn order, below ``turn_order``."""
-    marker: str = ""
-    """"class", "talent" or "tag" for a matchup target, "" for a hero."""
     covers: str = ""
     """A target's "covers N heroes", "" for a hero."""
     without_hero: bool = False
@@ -453,7 +411,7 @@ def list_row(
     )
     parts = [part for part in (deck_part, zones) if part]
     matchup = result.matchup
-    turn, preferred = turn_columns(result, deck_default)
+    turn, _ = turn_columns(result, deck_default)
     return MatchupRowView(
         plan=matchup.key,
         label=matchup.key.display(hero_label),
@@ -463,8 +421,6 @@ def list_row(
         deck_size=result.resolved.config.match_deck_count,
         changes=" · ".join(parts) or "-",
         note=note_preview(matchup.note),
-        preferred=preferred,
-        marker=marker_of(matchup.hero),
         without_hero=without_hero(matchup.hero),
         flags=()
         if result.status is MatchupStatus.ARCHIVED
@@ -473,12 +429,6 @@ def list_row(
             for f in result.open_flags
         ),
     )
-
-
-def marker_of(hero: CardKey) -> str:
-    """Return a matchup target's marker, "" for a hero."""
-    target = parse_target(hero.name)
-    return "" if target is None else target.marker
 
 
 def without_hero(hero: CardKey) -> bool:
@@ -524,30 +474,16 @@ class TargetOption:
 
 @dataclass(frozen=True)
 class CoveredLine:
-    """A hero a target page lists: ``own`` when it has its own matchup."""
+    """A hero a target page lists."""
 
     label: str
-    own: bool
 
 
 @dataclass(frozen=True)
 class TargetPage:
     """What the page of a class, talent or tag matchup shows about its target."""
 
-    marker: str
     heroes: tuple[CoveredLine, ...] = ()
-
-    @property
-    def heading(self) -> str:
-        """The expander's title."""
-        return f"Covers {deck_views.plural(len(self.heroes), 'hero', 'heroes')}"
-
-    @property
-    def empty_text(self) -> str:
-        """What the expander says without a hero."""
-        if self.marker == TargetKind.TAG.value:
-            return "Covers no hero yet. Tag heroes on the Tags tab."
-        return "Covers no hero."
 
 
 @dataclass(frozen=True)
@@ -573,20 +509,13 @@ class ArchiveSuggestionRow:
 
 @dataclass(frozen=True)
 class MatchupsTabView:
-    """Everything the Matchups tab shows; ``message`` replaces the list.
-
-    ``suggested`` are the new heroes offered; ``archive_notices`` and
-    ``restore_notices`` are display lines until dismissed.
-    """
+    """Everything the Matchups tab shows; ``message`` replaces the list."""
 
     rows: tuple[MatchupRowView, ...] = ()
     not_started: tuple[HeroEntry, ...] = ()
     unreleased: tuple[UnreleasedHero, ...] = ()
     message: str | None = None
-    suggested: tuple[HeroEntry, ...] = ()
     archived: tuple[ArchivedRow, ...] = ()
-    archive_notices: tuple[str, ...] = ()
-    restore_notices: tuple[str, ...] = ()
     covered: tuple[CoveredHero, ...] = ()
     """The heroes without a matchup that a class or tag matchup covers."""
     archive_suggestions: tuple[ArchiveSuggestionRow, ...] = ()
@@ -761,13 +690,7 @@ class MatchupPageView:
     """Why the matchup is archived (live), ``None`` when it is not."""
     reasons: tuple[str, ...] = ()
     turn_order: TurnOrder | None = None
-    deck_turn_default: TurnOrder = TurnOrder.FIRST
-    tag_turn_order: TurnOrder | None = None
-    """What the opponent's built-in turn-order tag sets (``None``: no tag)."""
     note: str = ""
-    fat_deck: bool = False
-    fat_deck_option: bool = False
-    """Whether the format has fat-deck matchups (CC only)."""
     fabrary_name: str | None = None
     result: ResultView | None = None
     flags: FlagsView | None = None

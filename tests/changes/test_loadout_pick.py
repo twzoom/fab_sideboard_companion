@@ -14,7 +14,6 @@ from fab_sideboard_companion.changes.review import (
     LoadoutPickNeededError,
     Pending,
     PendingUnreadableError,
-    answer_pick,
     open_review,
     pending_pick,
     submit_sync,
@@ -23,13 +22,12 @@ from fab_sideboard_companion.changes.review_apply import apply_review
 from fab_sideboard_companion.changes.sync_stage import (
     StagedSync,
     StaleSyncError,
-    SyncError,
     stage_sync,
 )
 from fab_sideboard_companion.changes.sync_target import SyncTarget
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import EquipZone, HandUse, PdfSplitMode
+from fab_sideboard_companion.domain.enums import HandUse
 from fab_sideboard_companion.domain.loadout import NeedsChoice, choice_conflicts
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.importers.fabrary.pdf import (
@@ -39,18 +37,11 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     PdfTurnOrder,
 )
 from fab_sideboard_companion.store import pending, plans, repo
-from fab_sideboard_companion.store.models import (
-    decode_choice,
-    decode_modular_zones,
-)
 from tests.changes.sync_helpers import (
-    BLOOD,
     DORINTHEA,
     GRAVY,
-    HALA,
     PARRY,
     SINK,
-    STEELBLADE,
     TALISHAR,
     TWO_WEAPONS,
     VERSION,
@@ -62,7 +53,6 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
 TODAY = date(2026, 12, 1)
-LANTERN = CardKey("Arcane Lantern")
 
 
 @pytest.fixture(scope="module")
@@ -112,58 +102,6 @@ def test_open_pick_is_held_back_even_without_matchups(
 def test_no_pending_review_means_no_pick(session: Session, db: CardDatabase) -> None:
     deck_id = saved_deck(session, db)
     assert pending_pick(session, db, deck_id) is None
-    with pytest.raises(SyncError, match="No default loadout pick"):
-        answer_pick(
-            session, db, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY
-        )
-
-
-def test_answering_applies_at_once_without_a_changed_matchup(
-    session: Session, db: CardDatabase
-) -> None:
-    deck_id = saved_deck(session, db)
-    submit_open(session, db, deck_id)
-    outcome = answer_pick(
-        session, db, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY
-    )
-    assert isinstance(outcome, Applied)
-    deck = repo.get_deck(session, deck_id)
-    assert pending.load_pending(session, deck) is None
-    assert decode_choice(deck.default_loadout_choice) == Counter({PARRY: 1})
-
-
-def test_answering_leaves_a_normal_review_when_a_matchup_changes(
-    session: Session, db: CardDatabase
-) -> None:
-    deck_id = saved_deck(session, db, matchup=True)
-    submit_open(session, db, deck_id)
-    outcome = answer_pick(
-        session, db, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY
-    )
-    assert isinstance(outcome, Pending)
-    session.commit()
-    assert pending_pick(session, db, deck_id) is None
-    review = open_review(session, db, deck_id, today=TODAY)
-    assert review.loadout_choice == {PARRY: 1}
-    apply_review(session, db, deck_id, today=TODAY)
-    deck = repo.get_deck(session, deck_id)
-    assert decode_choice(deck.default_loadout_choice) == Counter({PARRY: 1})
-
-
-def test_an_illegal_answer_keeps_the_pending_review(
-    session: Session, db: CardDatabase
-) -> None:
-    deck_id = saved_deck(session, db)
-    submit_open(session, db, deck_id)
-    with pytest.raises(SyncError, match="loadout choice"):
-        answer_pick(
-            session,
-            db,
-            deck_id,
-            Answers(loadout_choice={TALISHAR: 1, PARRY: 1}),
-            today=TODAY,
-        )
-    assert pending_pick(session, db, deck_id) is not None
 
 
 def test_a_stored_deck_needing_a_choice_applies_at_once(
@@ -172,8 +110,7 @@ def test_a_stored_deck_needing_a_choice_applies_at_once(
     """Nothing to compare: the open slot stays open on the saved deck."""
     deck_id = saved_deck(session, db, matchup=True)
     first = two_weapons(session, db, deck_id)
-    submit_sync(session, db, first, today=TODAY)
-    answer_pick(session, db, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY)
+    submit_sync(session, db, first, Answers(loadout_choice={PARRY: 1}), today=TODAY)
     apply_review(session, db, deck_id, today=TODAY)
     repo.set_loadout_choice(session, repo.get_deck(session, deck_id), None)
     session.commit()
@@ -209,17 +146,6 @@ def test_new_card_data_restages_the_pick(session: Session, db: CardDatabase) -> 
     staged = pending_pick(session, newer, deck_id)
     assert staged is not None
     assert staged.card_db_version == "newer"
-    outcome = answer_pick(
-        session, newer, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY
-    )
-    assert isinstance(outcome, Applied)
-
-
-def test_a_pick_keeps_the_stage_split_mode(session: Session, db: CardDatabase) -> None:
-    deck_id = saved_deck(session, db)
-    submit_open(session, db, deck_id)
-    answer_pick(session, db, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY)
-    assert repo.get_deck(session, deck_id).pdf_split_mode is PdfSplitMode.INFER
 
 
 def with_hands(db: CardDatabase, key: CardKey, use: HandUse) -> CardDatabase:
@@ -227,32 +153,6 @@ def with_hands(db: CardDatabase, key: CardKey, use: HandUse) -> CardDatabase:
     cards = {card.key: card for card in db}
     cards[key] = cards[key].model_copy(update={"hand_use": use})
     return CardDatabase(cards, version="newer")
-
-
-def test_a_pick_while_the_stored_deck_needs_one_too(
-    session: Session, db: CardDatabase
-) -> None:
-    """Only reachable after a card data update: the pick applies at once."""
-    fits = DeckList(
-        DORINTHEA,
-        db,
-        main={SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1},
-        default_loadout={PARRY: 1, LANTERN: 1},
-    )
-    deck_id = make_deck(session, db, "Deck", decklist=fits)
-    repo.update_deck(session, repo.get_deck(session, deck_id), card_db_version=VERSION)
-    plans.create_matchup(
-        session, repo.get_deck(session, deck_id), Matchup(hero=CardKey(GRAVY.name))
-    )
-    submit_open(session, db, deck_id)
-    newer = with_hands(db, PARRY, HandUse.TWO_HANDED)
-    repo.set_card_db_version(session, repo.get_deck(session, deck_id), "newer")
-    session.commit()
-    assert pending_pick(session, newer, deck_id) is not None
-    outcome = answer_pick(
-        session, newer, deck_id, Answers(loadout_choice={PARRY: 1}), today=TODAY
-    )
-    assert isinstance(outcome, Applied)
 
 
 def test_new_card_data_can_remove_the_need_for_a_pick(
@@ -266,41 +166,6 @@ def test_new_card_data_can_remove_the_need_for_a_pick(
     assert pending_pick(session, newer, deck_id) is None
     review = open_review(session, newer, deck_id, today=TODAY)
     assert review.loadout_choice is None
-
-
-def test_answer_pick_with_edits(session: Session, db: CardDatabase) -> None:
-    """The pick, a moved card and modular slots are saved together."""
-    deck_id = saved_deck(session, db)
-    submit_open(session, db, deck_id)
-    staged = pending_pick(session, db, deck_id)
-    assert staged is not None
-    base = staged.decklist
-    card = min(base.main)
-    final = DeckList(
-        base.hero,
-        db,
-        main=base.main - Counter({card: 1}),
-        side_cards=base.side_cards + Counter({card: 1}),
-        default_loadout=base.default_loadout,
-        side_equipment=base.side_equipment,
-        demi_heroes=base.demi_heroes,
-    )
-    zones = ((EquipZone.LEGS, CardKey("Adaptive Plating")),)
-    answers = Answers(decklist=final, loadout_choice={PARRY: 1}, modular_zones=zones)
-    outcome = answer_pick(session, db, deck_id, answers, today=TODAY)
-    assert isinstance(outcome, Applied)
-    deck = repo.get_deck(session, deck_id)
-    assert repo.latest_version(session, deck, db) == final
-    assert deck.pdf_split_mode is PdfSplitMode.KEEP
-    assert decode_modular_zones(deck.default_modular_zones) == zones
-
-
-def test_answer_pick_needs_a_choice(session: Session, db: CardDatabase) -> None:
-    deck_id = saved_deck(session, db)
-    submit_open(session, db, deck_id)
-    with pytest.raises(SyncError, match="needs a choice"):
-        answer_pick(session, db, deck_id, Answers(), today=TODAY)
-    assert pending_pick(session, db, deck_id) is not None
 
 
 # --- The pick an import makes (pick_default) ---------------------------------

@@ -120,7 +120,7 @@ def test_set_plan_equipment_refusal_and_missing_plan(
 # --- Archiving -----------------------------------------------------------------
 
 
-def test_archive_suggested_archives_every_plan_and_leaves_no_notice(
+def test_archive_suggested_archives_every_plan(
     monkeypatch: pytest.MonkeyPatch,
     clean_library: services.core.Library,
     clean_deck: int,
@@ -135,7 +135,6 @@ def test_archive_suggested_archives_every_plan_and_leaves_no_notice(
     tab = _tab(clean_deck)
     assert [row.plan for row in tab.rows] == [pk(BRAVO_NAME)]
     assert tab.archive_suggestions == ()
-    assert tab.archive_notices == ()
 
 
 def test_archive_suggested_refuses_a_hero_not_suggested(

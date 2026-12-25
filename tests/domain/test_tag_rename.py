@@ -4,15 +4,13 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
     Condition,
-    HeroScope,
     Line,
     Rule,
 )
 from fab_sideboard_companion.domain.tag_rename import (
     rename_opponent_tag_in_rule,
-    rename_role_tag_in_rule,
 )
-from tests.factories import put, tag_swap
+from tests.factories import put
 
 RULE_ID = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 CARD = CardKey("Alpha")
@@ -26,41 +24,6 @@ def general(lines: tuple[Line, ...], tags: set[str]) -> Rule:
         lines=lines,
         priority=0,
     )
-
-
-def test_role_rename_in_tag_swaps() -> None:
-    swap = tag_swap("slow", "slow", 2, concentrate=True)
-    other = tag_swap("kw:ward", "fast", 1)
-    rule = general((*swap, *other, put(CARD)), {"aggro"})
-    renamed = rename_role_tag_in_rule(rule, "slow", "sluggish")
-    assert (
-        renamed.lines
-        == Rule(
-            id=RULE_ID,
-            scope=GENERAL,
-            condition=rule.condition,
-            lines=(
-                *tag_swap("sluggish", "sluggish", 2, concentrate=True),
-                *other,
-                put(CARD),
-            ),
-            priority=0,
-        ).lines
-    )
-    assert renamed.id == rule.id
-    assert renamed.condition == rule.condition
-
-
-def test_role_rename_leaves_other_rules() -> None:
-    rule = general(tag_swap("kw:ward", "fast", 1), {"slow"})
-    assert rename_role_tag_in_rule(rule, "slow", "x") is rule
-    hero = Rule(
-        id=RULE_ID,
-        scope=HeroScope(hero=CardKey("Kano")),
-        lines=(put(CARD),),
-        priority=0,
-    )
-    assert rename_role_tag_in_rule(hero, "slow", "x") is hero
 
 
 def test_opponent_rename_in_condition() -> None:

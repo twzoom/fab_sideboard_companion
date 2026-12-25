@@ -7,7 +7,7 @@ import pytest
 from sqlmodel import Session, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import Choice, NoticeKind, PlanKind, TurnOrder
+from fab_sideboard_companion.domain.enums import Choice, PlanKind, TurnOrder
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     GENERAL,
@@ -44,21 +44,17 @@ from fab_sideboard_companion.store.plans import (
     RuleNotFoundError,
     acknowledge_pair,
     add_hero_rule,
-    add_notices,
     add_rule_last,
     create_matchup,
     delete_matchup,
-    delete_notices,
     delete_rule,
     get_matchup,
     list_matchups,
-    list_notices,
     list_rules,
     load_pair_acks,
     load_stat_tags,
     load_tags,
     rename_opponent_tag,
-    rename_role_tag,
     rename_variant,
     reorder_rules,
     rules_deleted_with,
@@ -547,26 +543,6 @@ def swap_rule(rule_id: str, cut: str, add: str, tag: str, priority: int = 0) -> 
     )
 
 
-def test_rename_role_tag_updates_tags_rankings_and_rules(
-    session: Session, card_db: CardDatabase
-) -> None:
-    deck = new_deck(session, card_db)
-    tags = full_tags().add_role_tag(BALL_LIGHTNING, "finisher")
-    tags = tags.sync_rankings({k: frozenset() for k in (SINGULARITY, BALL_LIGHTNING)})
-    save_tags(session, deck, tags.lock(BATTERY_PACK))
-    save_rule(session, deck, swap_rule(RULE_A, "finisher", "anti-aggro", "aggro"))
-    save_rule(session, deck, hero_rule())
-    rename_role_tag(session, deck, "finisher", "closer")
-    loaded = load_tags(session, deck)
-    assert loaded.role_tags(SINGULARITY) == {"closer"}
-    assert loaded.role_tags(BALL_LIGHTNING) == {"closer", "anti-aggro"}
-    assert loaded.ranking("closer").order == tags.ranking("finisher").order
-    assert loaded.ranking("finisher").order == ()
-    renamed, hero = list_rules(session, deck)
-    assert renamed.lines == (*tag_swap("closer", "anti-aggro", 1),)
-    assert hero == hero_rule()
-
-
 def test_rename_opponent_tag_updates_heroes_and_conditions(
     session: Session, card_db: CardDatabase
 ) -> None:
@@ -586,10 +562,6 @@ def test_rename_refused_writes_nothing(session: Session, card_db: CardDatabase) 
     save_tags(session, deck, full_tags())
     save_rule(session, deck, swap_rule(RULE_A, "finisher", "x", "aggro"))
     before = (load_tags(session, deck), list_rules(session, deck))
-    with pytest.raises(ValueError, match="already in use"):
-        rename_role_tag(session, deck, "finisher", "anti-aggro")
-    with pytest.raises(ValueError, match="not a role tag"):
-        rename_role_tag(session, deck, "nope", "x")
     with pytest.raises(ValueError, match="already in use"):
         rename_opponent_tag(session, deck, "aggro", "arcane")
     assert (load_tags(session, deck), list_rules(session, deck)) == before
@@ -692,7 +664,6 @@ def test_rename_and_reorder_stamp_modified_at(
     save_rule(session, deck, general_rule(RULE_A, priority=5))
     save_rule(session, deck, general_rule(RULE_B, priority=5))
     steps = (
-        lambda: rename_role_tag(session, deck, "finisher", "closer"),
         lambda: rename_opponent_tag(session, deck, "x", "y"),
         lambda: reorder_rules(session, deck, [RULE_B, RULE_A]),
     )
@@ -791,53 +762,17 @@ def test_vanished_inferred_stat_entry_stays(
     assert load_stat_tags(session, deck) == ("pitch:1", "core", "cost:3")
 
 
-def test_rename_role_tag_renames_stat_entry(
-    session: Session, card_db: CardDatabase
-) -> None:
-    deck = stat_deck(session, card_db)
-    stats = ("core", "finisher", "pitch:1")
-    save_stat_tags(session, deck, stats)
-    with pytest.raises(ValueError, match="already in use"):
-        rename_role_tag(session, deck, "finisher", "anti-aggro")
-    assert load_stat_tags(session, deck) == stats
-    rename_role_tag(session, deck, " finisher ", " closer ")
-    session.commit()
-    assert load_stat_tags(session, deck) == ("core", "closer", "pitch:1")
-
-
-def test_archive_and_notices_keep_modified_at(
-    session: Session, card_db: CardDatabase
-) -> None:
+def test_archive_keeps_modified_at(session: Session, card_db: CardDatabase) -> None:
     deck = new_deck(session, card_db, "Dash")
     create_matchup(session, deck, Matchup(hero=KANO))
     stamp = deck.modified_at
     set_archived(session, deck, KANO, archived=True)
-    add_notices(session, deck, NoticeKind.ARCHIVED, [KANO])
-    add_notices(session, deck, NoticeKind.ARCHIVED, [KANO])  # idempotent
-    add_notices(session, deck, NoticeKind.SUGGESTED, [BRAVO])
     assert deck.modified_at == stamp
     matchup = get_matchup(session, deck, PlanKey(KANO))
     assert matchup is not None
     assert matchup.archived
-    assert list_notices(session, deck, NoticeKind.ARCHIVED) == [KANO]
-    assert list_notices(session, deck) == sorted([KANO, BRAVO])
-    delete_notices(session, deck, [NoticeKind.SUGGESTED])
-    assert list_notices(session, deck) == [KANO]
     with pytest.raises(MatchupNotFoundError):
         set_archived(session, deck, BRAVO, archived=True)
-
-
-def test_matchup_writers_drop_their_heroes_notices(
-    session: Session, card_db: CardDatabase
-) -> None:
-    deck = new_deck(session, card_db, "Dash")
-    add_notices(session, deck, NoticeKind.SUGGESTED, [KANO, BRAVO])
-    create_matchup(session, deck, Matchup(hero=KANO))
-    assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]
-    add_notices(session, deck, NoticeKind.RESTORED, [KANO])
-    delete_matchup(session, deck, PlanKey(KANO))
-    assert list_notices(session, deck, NoticeKind.RESTORED) == []
-    assert list_notices(session, deck, NoticeKind.SUGGESTED) == [BRAVO]
 
 
 FIRST_KANO = PlanKey(KANO, PlanKind.FIRST)

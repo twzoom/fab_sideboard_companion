@@ -3,7 +3,7 @@
 ``submit_sync`` is the one way a sync (or a deck page edit) is saved. A new deck
 and a sync that changes no matchup's result are applied at once
 (``Applied``); any other existing-deck sync, and one that leaves a default
-loadout pick open (``answer_pick``), is stored as a pending review (``Pending``): the
+loadout pick open (``pending_pick``), is stored as a pending review (``Pending``): the
 staged change as JSON (``PendingStage``) plus the user's choices in their own
 rows (``store/pending.py``). Until ``review_apply.apply_review`` approves it,
 nothing of the deck changes: matchups and the PDF keep using the last approved
@@ -40,7 +40,6 @@ from fab_sideboard_companion.changes import new_cards
 from fab_sideboard_companion.changes.breaks import Fix, find_breaks
 from fab_sideboard_companion.changes.causes import analyze
 from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion, suggest
-from fab_sideboard_companion.changes.deck_edit import edited
 from fab_sideboard_companion.changes.preserve import PreserveInputs, preserve
 from fab_sideboard_companion.changes.sync_confirm import (
     confirm_sync,
@@ -110,7 +109,7 @@ class NoPendingReviewError(SyncError):
 
 
 class LoadoutPickNeededError(SyncError):
-    """The pending stage's default loadout needs a pick (``answer_pick``)."""
+    """The pending stage's default loadout needs a pick (``pending_pick``)."""
 
 
 class _Stored(BaseModel):
@@ -384,46 +383,6 @@ def pending_pick(
         return None
     stage, staged = _load_stage(session, database, deck)
     return staged if _pick_open(stage, staged) else None
-
-
-def answer_pick(
-    session: Session,
-    database: CardDatabase,
-    deck_id: int,
-    answers: Answers,
-    *,
-    today: dt.date,
-) -> Applied | Pending:
-    """Answer the pending stage's open loadout pick and submit the sync again.
-
-    ``answers`` holds the pick (``loadout_choice``, required) and any other
-    edit made with it: cards moved between main and sideboard (which saves the
-    split mode ``KEEP``) and modular slots. Then the sync is applied at once or
-    stays a pending review (``submit_sync``).
-
-    Raises:
-        SyncError: no pick is open, or the choice is illegal (nothing is written).
-        PendingUnreadableError, StaleSyncError: see ``open_review``.
-
-    """
-    staged = pending_pick(session, database, deck_id)
-    if staged is None:
-        msg = "No default loadout pick is open"
-        raise SyncError(msg)
-    if answers.loadout_choice is None:
-        msg = "The open default loadout pick needs a choice"
-        raise SyncError(msg)
-    validate_sync(
-        session,
-        database,
-        staged,
-        decklist=answers.decklist,
-        loadout_choice=answers.loadout_choice,
-    )
-    if answers.decklist is not None:
-        staged = edited(staged, answers.decklist)
-    pending.delete_pending(session, load_deck(session, deck_id, "deck"))
-    return submit_sync(session, database, staged, answers, today=today)
 
 
 def cause_ref(cause: Cause) -> str:

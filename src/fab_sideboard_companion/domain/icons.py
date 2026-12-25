@@ -94,17 +94,6 @@ WEAPON_ICONS: dict[str, str] = _load(
 ICONS = EQUIPMENT_ICONS | WEAPON_ICONS
 
 
-def svg(name: str, *, size: int = 24) -> str:
-    """Return the icon as an inline SVG (the fallback for an unknown name)."""
-    path = ICONS.get(name, ICONS[UNKNOWN])
-    return (
-        f'<svg width="{size}" height="{size}" viewBox="{VIEW_BOX}" '
-        'fill="currentColor" style="vertical-align:-6px;margin-right:6px" '
-        f'role="img" aria-label="{name}"><title>{name}</title>'
-        f'<path d="{path}"/></svg>'
-    )
-
-
 UNKNOWN = "unknown"
 HANDS = "hands"
 

@@ -276,36 +276,6 @@ def test_stacking_fingerprint_ack_stays_open() -> None:
     assert views.acknowledged == ()
 
 
-def test_turn_choice_round_trip() -> None:
-    for order in (None, *TurnOrder):
-        assert mv.turn_order_from_choice(mv.turn_choice(order)) is order
-    assert [mv.turn_choice(o) for o in (None, TurnOrder.FIRST)] == ["default", "first"]
-
-
-def test_filter_heroes_case_insensitive() -> None:
-    entries = [
-        mv.HeroEntry(name, name)
-        for name in (
-            "Bravo, Star of the Show",
-            "Kayo, Armed and Dangerous",
-            "Bolfar",
-        )
-    ]
-    assert mv.filter_heroes(entries, "BRAVO") == (entries[0],)
-    assert mv.filter_heroes(entries, " bo ") == (entries[2],)
-    assert mv.filter_heroes(entries, "") == tuple(entries)
-    assert mv.filter_heroes(entries, "zzz") == ()
-
-
-def test_filter_finds_full_name_and_label() -> None:
-    mario = mv.HeroEntry("Arakni, Marionette", "Mario Bros")
-    kano = mv.HeroEntry("Kano", "Kano")
-    entries = (mario, kano)
-    assert mv.filter_heroes(entries, " BROS ") == (mario,)
-    assert mv.filter_heroes(entries, "marionette") == (mario,)
-    assert mv.filter_heroes(entries, "arakni, m") == (mario,)
-
-
 def _hero(name: str, release_date: dt.date | None) -> Card:
     return make_card(
         name, Pitch.WHITE, types=frozenset({"hero"}), release_date=release_date
@@ -386,8 +356,6 @@ def test_no_preference_wording() -> None:
     assert mv.turn_text(none, first) == "No preference"
     assert mv.turn_text(None, none) == "No preference (default)"
     assert mv.turn_text(None, first) == "First (default)"
-    assert mv.automatic_label(none, None) == "Automatic: No preference (deck default)"
-    assert mv.automatic_label(none, first) == "Automatic: Go first (opponent tag)"
 
 
 def _facts(**changes: int | bool) -> mv.DeleteFacts:

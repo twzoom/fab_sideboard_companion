@@ -27,7 +27,6 @@ from fab_sideboard_companion.changes.sync_stage import (
 from fab_sideboard_companion.changes.sync_target import deck_id_of
 from fab_sideboard_companion.domain.enums import PdfSplitMode
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
-from fab_sideboard_companion.store.plan_copy import copy_plan
 from fab_sideboard_companion.store.repo import (
     add_version,
     create_deck,
@@ -103,13 +102,6 @@ def _check_current(
                 "confirmed already?); stage it again"
             )
             raise StaleSyncError(msg)
-        _check_copy_source(session, new)
-
-
-def _check_copy_source(session: Session, staged: StagedSync) -> None:
-    """Raise ``StaleSyncError`` when the deck a new deck copies from is gone."""
-    if staged.copy_from is not None:
-        load_deck(session, staged.copy_from, "deck to copy from")
 
 
 def _pair_totals(deck: DeckList) -> dict[str, Counter[CardKey]]:
@@ -232,7 +224,6 @@ def confirm_sync(
             link, loadout choice, PDF split mode or card data version;
             for a new deck, a newer deck was saved
             (e.g. this stage was confirmed already).
-            for a new deck that copies a plan, the source deck is gone.
         SyncError: the correction changes more than the split; the loadout
             choice is empty, not part of the main equipment or does not fit.
         TypeError: ``staged`` has no ``before`` but is not a ``StagedSync``.
@@ -252,9 +243,6 @@ def confirm_sync(
         )
         if staged.fabrary_name is not None:
             set_fabrary_name(session, deck, staged.fabrary_name)
-        copy_from = _as_new_deck(staged).copy_from
-        if copy_from is not None:
-            copy_plan(session, get_deck(session, copy_from), deck)
         set_pdf_split_mode(session, deck, PdfSplitMode.KEEP)
     else:
         deck = get_deck(session, staged.before.deck_id)

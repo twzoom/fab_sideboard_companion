@@ -21,7 +21,6 @@ export const STATUS: StatusOut = {
   database: "library",
   path: "library.db",
   note: null,
-  card_data: "vault-test",
   problem: null,
 };
 
@@ -37,7 +36,6 @@ export const FANG: DeckSummaryOut = {
   name: "Fang aggro",
   hero: "Fang, Dracai of Blades",
   format: "CC",
-  modified: "today",
   review_pending: false,
   pitch_counts: [0, 3, 2, 1, 0, 0],
 };
@@ -57,7 +55,6 @@ export function deckPage(summary: DeckSummaryOut): DeckOut {
     link: null,
     fabrary_name: null,
     turn_order: "",
-    card_db_version: "vault-test",
     split_mode: "detected" as DeckOut["split_mode"],
     metrics: [],
     flags: [],
@@ -102,7 +99,6 @@ export function editPage(deckId = 1): EditOut {
               note: "",
               reason: "",
               left: 0,
-              waits: "",
             },
           ],
           pending: false,
@@ -130,7 +126,6 @@ export const TAGS: TagsOut = {
       side: 0,
       core: false,
       roles: ["ally"],
-      inferred: ["type:attack"],
     },
     {
       key: { name: "Pitchless card", pitch: 0 },
@@ -138,17 +133,15 @@ export const TAGS: TagsOut = {
       side: 1,
       core: true,
       roles: [],
-      inferred: [],
     },
   ],
-  role_options: ["ally"],
   options: [{ tag: "ally", kind: "role", cards: 1, label: "ally · role · 1 card" }],
   rankings: [
     {
       tag: "ally",
       rows: [
-        { position: 1, key: { name: "Red card", pitch: 1 }, main: 3, side: 0, locked: false },
-        { position: 2, key: { name: "Other", pitch: 2 }, main: 1, side: 0, locked: false },
+        { key: { name: "Red card", pitch: 1 }, main: 3, side: 0, locked: false },
+        { key: { name: "Other", pitch: 2 }, main: 1, side: 0, locked: false },
       ],
     },
   ],
@@ -182,7 +175,6 @@ export const PRINT_SETTINGS: PdfSettingsModel = {
 };
 
 export const PRINT_VIEW: PrintViewOut = {
-  deck_name: "Fang aggro",
   matchups: 3,
   needs_attention: 1,
   archived: 2,
@@ -196,9 +188,7 @@ export const PRINT_STATS: StatsOut = {
     {
       tag: "type:attack",
       label: "attack",
-      chip: "type:attack",
       total: false,
-      vanished: false,
       captions: [],
     },
   ],

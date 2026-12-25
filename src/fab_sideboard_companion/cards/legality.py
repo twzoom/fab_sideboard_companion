@@ -68,12 +68,6 @@ if TYPE_CHECKING:
 LEGALITY_FILE = "legality.json"
 """The legality lists in ``data/cards/<version>/`` (``LegalityData`` as JSON)."""
 
-_LL_FIELDS = frozenset({("policy", "ll_banned"), ("policy", "ll_restricted")})
-_PREDATES_LL = (
-    "the legality lists were made before Living Legend support; run "
-    "`fab-sideboard fetch-cards` to download the card data again"
-)
-
 Status = Literal["legal", "banned", "not legal"]
 """A card's status in one format; ``banned`` cards are legal but banned."""
 
@@ -186,11 +180,6 @@ def parse_legality_data(content: bytes) -> LegalityData:
     try:
         return LegalityData.model_validate_json(content)
     except ValidationError as error:
-        if all(
-            found["type"] == "missing" and found["loc"] in _LL_FIELDS
-            for found in error.errors()
-        ):
-            raise LegalityError(_PREDATES_LL) from error
         msg = f"the legality lists are not in the expected format: {error}"
         raise LegalityError(msg) from error
 

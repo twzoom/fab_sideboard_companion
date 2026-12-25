@@ -417,38 +417,6 @@ def test_sync_property(
     assert deck.sync_rankings(inferred) == deck
 
 
-def test_rename_role_tag_moves_cards_and_ranking() -> None:
-    deck = (
-        DeckTags()
-        .add_role_tag(A, "slow")
-        .add_role_tag(B, "slow")
-        .add_role_tag(B, "fast")
-        .sync_rankings({A: INFERRED, B: INFERRED})
-        .move("slow", B, 0)
-    )
-    renamed = deck.rename_role_tag("slow", " sluggish ")
-    assert renamed.role_tags(A) == {"sluggish"}
-    assert renamed.role_tags(B) == {"sluggish", "fast"}
-    assert renamed.ranking("sluggish").order == (B, A)
-    assert renamed.ranking("slow").order == ()
-    assert renamed.ranking("fast") == deck.ranking("fast")
-    assert deck.rename_role_tag("slow", "slow ") is deck
-
-
-def test_rename_role_tag_refuses_taken_unknown_and_invalid() -> None:
-    deck = DeckTags().add_role_tag(A, "slow").add_role_tag(B, "fast")
-    for old, new, why in (
-        ("slow", "fast", "already in use"),
-        ("nope", "x", "not a role tag"),
-        ("slow", "core", "core lock"),
-        ("slow", "kw:x", "inferred"),
-        ("slow", "  ", "blank"),
-        ("core", "x", "core lock"),
-    ):
-        with pytest.raises(ValueError, match=why):
-            deck.rename_role_tag(old, new)
-
-
 def test_rename_opponent_tag() -> None:
     deck = (
         DeckTags()

@@ -1,19 +1,16 @@
-"""Matchup lifecycle: archive and restore, new-hero suggestions, creation.
+"""Matchup lifecycle: archive and restore, creation.
 
 ``archive_suggestions`` lists the deck's live matchups whose hero is no longer
 legal (or is banned) in the deck's format; ``archive_illegal`` archives the ones
 the user accepts. ``sync_archive`` restores archived matchups whose hero is
 legal again and, only with the ``auto_archive`` app setting, archives the
-suggested ones itself, leaving a notice for each. Nothing is ever deleted. ``suggest_new_heroes``
-leaves a ``suggested`` notice per released new hero; ``create_matchups`` creates
-the chosen ones. Same conventions as ``store/repo.py``: the ``Session`` comes
-first, writes flush and never commit, ``modified_at`` is not stamped.
+suggested ones itself. Nothing is ever deleted. ``create_matchups`` creates the
+chosen heroes' matchups. Same conventions as ``store/repo.py``: the ``Session``
+comes first, writes flush and never commit, ``modified_at`` is not stamped.
 A hero missing from the card data is neither archived nor restored.
 
-A card update runs this per deck, after resolving its old state and before
-moving it: ``sync_archive`` (needs only card data), then
-``suggest_new_heroes`` (released new heroes; none when the old data won't
-load), then the new state is resolved.
+A card update runs ``sync_archive`` per deck (it needs only card data), after
+resolving its old state and before moving it.
 """
 
 from dataclasses import dataclass
@@ -21,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.cards.database import UnknownCardError
 from fab_sideboard_companion.domain.cards import type_targets
-from fab_sideboard_companion.domain.enums import Format, NoticeKind
+from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
 from fab_sideboard_companion.domain.targets import (
@@ -35,7 +32,6 @@ from fab_sideboard_companion.formats.validate import legality_reason
 from fab_sideboard_companion.store import plans
 
 if TYPE_CHECKING:
-    import datetime as dt
     from collections.abc import Collection, Iterable
 
     from sqlmodel import Session
@@ -102,7 +98,7 @@ def archive_illegal(
         msg = f"No archive suggestion for: {', '.join(missing)}"
         raise NotSuggestedError(msg)
     for hero in wanted:
-        _move(session, deck, hero, archived=True)
+        plans.set_archived(session, deck, hero, archived=True)
     return tuple(wanted)
 
 
@@ -129,21 +125,9 @@ def sync_archive(
         illegal = legality_reason(card, deck.format) is not None
         if found == {illegal} or (illegal and not auto_archive):
             continue
-        _move(session, deck, hero, archived=illegal)
+        plans.set_archived(session, deck, hero, archived=illegal)
         (archived if illegal else restored).append(hero)
     return Lifecycle(tuple(archived), tuple(restored))
-
-
-def _move(session: Session, deck: Deck, hero: CardKey, *, archived: bool) -> None:
-    """Archive or restore every plan of ``hero`` and swap its notice; flush."""
-    plans.set_archived(session, deck, hero, archived=archived)
-    now, gone = (
-        (NoticeKind.ARCHIVED, NoticeKind.RESTORED)
-        if archived
-        else (NoticeKind.RESTORED, NoticeKind.ARCHIVED)
-    )
-    plans.delete_notices(session, deck, (gone,), hero)
-    plans.add_notices(session, deck, now, [hero])
 
 
 def archive_reason(cards: CardDatabase, hero: CardKey, deck: Deck) -> str | None:
@@ -152,33 +136,6 @@ def archive_reason(cards: CardDatabase, hero: CardKey, deck: Deck) -> str | None
         return legality_reason(cards.get(hero), deck.format)
     except UnknownCardError:
         return None
-
-
-def suggest_new_heroes(
-    session: Session,
-    deck: Deck,
-    new_heroes: Iterable[CardKey],
-    cards: CardDatabase,
-    today: dt.date,
-) -> tuple[CardKey, ...]:
-    """Add a ``suggested`` notice for each released new hero the deck can get.
-
-    A hero qualifies when it is legal in the deck's format, released by
-    ``today``, has no matchup yet and no class or tag matchup covers it.
-    Returns the heroes noticed.
-    """
-    open_heroes = _open_heroes(session, deck, cards)
-    matchups = plans.list_matchups(session, deck)
-    tags = plans.load_tags(session, deck)
-    found = sorted(
-        key
-        for key in set(new_heroes)
-        if key in open_heroes
-        and open_heroes[key].released_by(today)
-        and not covering_targets(matchups, tags, open_heroes[key])
-    )
-    plans.add_notices(session, deck, NoticeKind.SUGGESTED, found)
-    return tuple(found)
 
 
 def missing_living_legends(
@@ -209,9 +166,6 @@ def create_matchups(
     session: Session, deck: Deck, heroes: Iterable[CardKey], cards: CardDatabase
 ) -> tuple[CardKey, ...]:
     """Create an empty matchup per hero; flush.
-
-    Each created hero's own suggestion goes with it; the rest of the deck's
-    suggestion stays until ``skip_suggestion``.
 
     Unreleased heroes are allowed (the Unreleased list creates them too). A
     hero that got a matchup since is skipped.
@@ -314,11 +268,6 @@ def create_target(
         msg = f"{key} already has a matchup"
         raise plans.DuplicateMatchupError(msg)
     plans.create_matchup(session, deck, Matchup(hero=key))
-
-
-def skip_suggestion(session: Session, deck: Deck) -> None:
-    """Forget the deck's new-hero suggestion; the heroes stay Not started."""
-    plans.delete_notices(session, deck, (NoticeKind.SUGGESTED,))
 
 
 def _open_heroes(

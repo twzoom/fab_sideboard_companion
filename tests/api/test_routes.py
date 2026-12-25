@@ -36,7 +36,6 @@ def test_decks_lists_the_saved_decks(
         "name",
         "hero",
         "format",
-        "modified",
         "review_pending",
         "pitch_counts",
     }
@@ -66,13 +65,10 @@ def test_deck_shows_the_view(
         "Test deck",
         None,
     )
-    assert deck["card_db_version"] == "sample-1"
     assert deck["metrics"]
     assert all(set(m) == {"label", "value", "caption"} for m in deck["metrics"])
     assert deck["flags"]
-    assert {"level", "code", "message", "subject", "fingerprint"} == set(
-        deck["flags"][0]
-    )
+    assert {"level", "code", "message", "fingerprint"} == set(deck["flags"][0])
     lines = [line for zone in deck["zones"] for line in zone["lines"]]
     keys = {(line["key"]["name"], line["key"]["pitch"]) for line in lines}
     assert ("Talishar, the Lost Prince", 0) in keys  # pitch 0 is sent, not dropped
@@ -111,7 +107,6 @@ def test_status_names_the_test_database(
     assert status["database"] == review_db.TEST
     assert status["path"] == str(db_path())
     assert (status["note"], status["problem"]) == (None, None)
-    assert status["card_data"] == "sample-1"
 
 
 def test_status_names_the_copy_and_its_note(

@@ -27,7 +27,7 @@ def test_a_fetch_reports_its_progress_and_leaves_none_behind(
 
     monkeypatch.setattr(cards_fetch, "run", run)
     done = fetch_runner.run_fetch(["--db", "x"])
-    assert seen == [JobProgress("card_data", "Reading", 2, 9)]
+    assert seen == [JobProgress("Reading", 2, 9)]
     assert fetch_runner.current_progress() is None
     assert (done.returncode, done.stdout, done.stderr) == (
         0,
@@ -62,7 +62,7 @@ def test_the_pango_install_reports_progress_and_clears_it(
     monkeypatch.setattr(pango, "setup", setup)
     monkeypatch.setattr(fetch_runner, "data_dir", lambda: tmp_path)
     fetch_runner.run_pango_setup()
-    assert seen == [JobProgress("pdf_support", "Unpacking")]
+    assert seen == [JobProgress("Unpacking")]
     assert fetch_runner.current_progress() is None
 
 

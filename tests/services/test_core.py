@@ -32,8 +32,14 @@ from fab_sideboard_companion.domain.hero_names import (
 )
 from fab_sideboard_companion.services.core import db_path
 from fab_sideboard_companion.services.options import AppOptions
-from fab_sideboard_companion.store import db as store_db, throwaway_db
-from tests.services.services_helpers import BRAVO_NAME, DORI_NAME, SINK
+from fab_sideboard_companion.store import db as store_db, repo, throwaway_db
+from fab_sideboard_companion.store.db import get_session
+from tests.services.services_helpers import (
+    BRAVO_NAME,
+    DORI_NAME,
+    SINK,
+    parse_text,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -46,7 +52,7 @@ if TYPE_CHECKING:
 
 
 def test_card_data_version(library: services.core.Library) -> None:
-    assert services.card_data_version() == "sample-1"
+    assert services.core.card_data_version() == "sample-1"
 
 
 # --- Startup -----------------------------------------------------------------------
@@ -165,7 +171,7 @@ def test_remove_prefilled_alias_stays_removed(
 
 def _import_deck(export: str) -> int:
     services.core._opened(str(db_path()))
-    parsed = services.importing.parse_inputs(export, None)
+    parsed = parse_text(export)
     return services.confirm_sync(services.stage_sync(parsed, NEW_DECK)).deck_id
 
 
@@ -173,12 +179,10 @@ def test_apply_card_data_moves_decks(
     card_versions: Callable[..., CardDatabase], text_export: Callable[..., str]
 ) -> None:
     deck_id = _import_deck(text_export())
-    assert not services.decks_need_card_data()
     card_versions("sample-2", banned=(SINK,))
-    assert services.decks_need_card_data()
-    services.apply_card_data()
-    assert services.deck_view(deck_id).card_db_version == "sample-2"
-    assert not services.decks_need_card_data()
+    services.core.apply_card_data()
+    with get_session(services.core.library().engine) as session:
+        assert repo.get_deck(session, deck_id).card_db_version == "sample-2"
     view = services.pending_card_update()
     assert view is not None
     assert [deck.deck_id for deck in view.flagged] == [deck_id]
@@ -192,7 +196,7 @@ def test_quiet_card_update_is_taken_once(
     _import_deck(text_export())
     assert services.take_quiet_card_update() is None
     card_versions("sample-2")
-    services.apply_card_data()
+    services.core.apply_card_data()
     assert services.take_quiet_card_update() == (
         "Card data updated",
         "now sample-2",
@@ -207,7 +211,7 @@ def test_flagged_card_update_is_kept(
 ) -> None:
     _import_deck(text_export())
     card_versions("sample-2", banned=(SINK,))
-    services.apply_card_data()
+    services.core.apply_card_data()
     assert services.take_quiet_card_update() is None
     assert services.pending_card_update() is not None
 
@@ -217,7 +221,7 @@ def test_deleted_flagged_deck_lets_it_fade(
 ) -> None:
     deck_id = _import_deck(text_export())
     card_versions("sample-2", banned=(SINK,))
-    services.apply_card_data()
+    services.core.apply_card_data()
     services.delete_deck(deck_id)
     message = services.take_quiet_card_update()
     assert message is not None
@@ -231,8 +235,9 @@ def test_apply_card_data_after_versions_a_b_a(
     deck_id = _import_deck(text_export())
     for version in ("sample-2", "sample-1", "sample-2"):
         card_versions(version)
-        services.apply_card_data()
-        assert services.deck_view(deck_id).card_db_version == version
+        services.core.apply_card_data()
+        with get_session(services.core.library().engine) as session:
+            assert repo.get_deck(session, deck_id).card_db_version == version
 
 
 _FORBIDDEN = """\

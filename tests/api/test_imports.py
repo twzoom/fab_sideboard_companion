@@ -68,7 +68,6 @@ def test_import_text_creates_a_deck(
     )
     assert found.status_code == 200
     body = found.json()
-    assert body["deck_name"] == "Fresh"
     assert body["matchups"] == "none_in_export"
     assert body["matchups_created"] == 0
     decks = client.get("/api/decks").json()

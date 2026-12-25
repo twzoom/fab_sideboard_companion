@@ -18,7 +18,7 @@ unit of work inserts before it deletes, so a delete and re-add of the same
 unique row in one flush would fail.
 
 Every writer stamps the deck's ``modified_at`` (``repo.touch_deck``), except
-``set_archived`` and the notice writers.
+``set_archived``.
 """
 
 from typing import TYPE_CHECKING
@@ -27,7 +27,7 @@ from sqlalchemy import and_, delete
 from sqlmodel import col, select
 
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import NoticeKind, Pitch, PlanKind
+from fab_sideboard_companion.domain.enums import Pitch, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
 from fab_sideboard_companion.domain.rules import (
     MAX_PRIORITY,
@@ -37,19 +37,16 @@ from fab_sideboard_companion.domain.rules import (
 )
 from fab_sideboard_companion.domain.tag_rename import (
     rename_opponent_tag_in_rule,
-    rename_role_tag_in_rule,
 )
 from fab_sideboard_companion.domain.tag_stats import (
     check_stat_tags,
     is_role_stat,
     prune_stats,
-    rename_stat,
 )
 from fab_sideboard_companion.domain.tags import (
     DeckTags,
     TagRanking,
     opponent_tag_name,
-    role_tag_name,
 )
 from fab_sideboard_companion.domain.targets import Target, TargetKind, targeted_tags
 from fab_sideboard_companion.store import new_cards, pending
@@ -63,7 +60,6 @@ from fab_sideboard_companion.store.models import (
     CoreCardRow,
     DisabledRuleRow,
     ImportWarningRow,
-    MatchupNoticeRow,
     MatchupRow,
     OpponentTagRow,
     PairAckRow,
@@ -192,29 +188,6 @@ def _rewrite_rules(
         changed = change(rule)
         if changed is not rule:
             save_rule(session, deck, changed)
-
-
-def rename_role_tag(session: Session, deck: Deck, old: str, new: str) -> None:
-    """Rename role tag ``old`` to ``new`` in the deck's tags, rankings and rules; flush.
-
-    Cards' role tags, the ranking, the statistic entry (same position) and the
-    tag swaps of every rule (any scope) change together. Nothing is written when the rename is refused.
-
-    Raises:
-        ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
-            ``DeckTags.rename_role_tag`` refuses the names (unknown ``old``,
-            ``new`` in use, invalid name).
-
-    """
-    tags = load_tags(session, deck)
-    renamed = tags.rename_role_tag(old, new)
-    if renamed == tags:
-        return
-    old, new = role_tag_name(old), role_tag_name(new)
-    stats = load_stat_tags(session, deck)  # save_tags prunes the old name
-    save_tags(session, deck, renamed)
-    save_stat_tags(session, deck, rename_stat(stats, old, new))
-    _rewrite_rules(session, deck, lambda r: rename_role_tag_in_rule(r, old, new))
 
 
 def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> None:
@@ -540,7 +513,7 @@ def _write_matchup(
 
 
 def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
-    """Add ``matchup`` to the deck; flush. The hero's suggestion notice goes.
+    """Add ``matchup`` to the deck; flush.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -559,7 +532,6 @@ def create_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
     )
     touch_deck(deck)
     _write_matchup(session, row, matchup, replace_sets=False)
-    delete_notices(session, deck, (NoticeKind.SUGGESTED,), matchup.hero)
 
 
 def save_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
@@ -756,8 +728,7 @@ def rules_deleted_with(session: Session, deck: Deck, key: PlanKey) -> list[Rule]
 def delete_matchup(session: Session, deck: Deck, key: PlanKey) -> None:
     """Delete the deck's matchup ``key`` with its sets and rules; flush.
 
-    The hero rules of ``rules_deleted_with`` go too, and with the hero's last
-    plan its notices.
+    The hero rules of ``rules_deleted_with`` go too.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or
@@ -774,8 +745,6 @@ def delete_matchup(session: Session, deck: Deck, key: PlanKey) -> None:
     session.flush()
     for rule in doomed:
         delete_rule(session, deck, rule.id)
-    if not _hero_rows(session, deck_id, key.hero):
-        delete_notices(session, deck, tuple(NoticeKind), key.hero)
     new_cards.delete_dismissals(session, deck, key)
     pending.delete_choices(session, deck, key)
 
@@ -801,56 +770,6 @@ def set_archived(
     for row in rows:
         row.archived = archived
         session.add(row)
-    session.flush()
-
-
-# --- Matchup notices ----------------------------------------------------------
-
-
-def add_notices(
-    session: Session, deck: Deck, kind: NoticeKind, heroes: Iterable[CardKey]
-) -> None:
-    """Add a notice per hero (one already there is kept); flush, no ``modified_at``.
-
-    Raises:
-        ValueError: ``deck`` is not loaded in ``session`` or not saved yet.
-
-    """
-    deck_id = _deck_id(session, deck)
-    have = {n.name for n in list_notices(session, deck, kind)}
-    session.add_all(
-        MatchupNoticeRow(deck_id=deck_id, kind=kind, hero_name=name)
-        for name in sorted({hero.name for hero in heroes} - have)
-    )
-    session.flush()
-
-
-def list_notices(
-    session: Session, deck: Deck, kind: NoticeKind | None = None
-) -> list[CardKey]:
-    """Return the heroes of the deck's notices (of ``kind``, else all), sorted."""
-    query = select(MatchupNoticeRow.hero_name).where(
-        MatchupNoticeRow.deck_id == _deck_id(session, deck)
-    )
-    if kind is not None:
-        query = query.where(MatchupNoticeRow.kind == kind)
-    return sorted({CardKey(name) for name in session.exec(query).all()})
-
-
-def delete_notices(
-    session: Session,
-    deck: Deck,
-    kinds: Iterable[NoticeKind],
-    hero: CardKey | None = None,
-) -> None:
-    """Delete the deck's notices of ``kinds`` (of ``hero`` only, if given); flush."""
-    query = delete(MatchupNoticeRow).where(
-        col(MatchupNoticeRow.deck_id) == _deck_id(session, deck),
-        col(MatchupNoticeRow.kind).in_(list(kinds)),
-    )
-    if hero is not None:
-        query = query.where(col(MatchupNoticeRow.hero_name) == hero.name)
-    session.exec(query)
     session.flush()
 
 

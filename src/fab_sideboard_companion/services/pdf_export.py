@@ -101,13 +101,11 @@ def export_view(deck_id: int) -> export_views.ExportView | None:
     cards = _cards()
     with _session() as session:
         deck = repo.get_deck(session, deck_id)
-        name = deck.name
         found = _printed(session, deck, cards)
     if found is None:
         return None
     attention = sum(sheet.needs_attention for sheet in found.sheets)
     return export_views.ExportView(
-        name,
         len(found.sheets),
         attention,
         found.message,

@@ -183,10 +183,6 @@ def _card_database(version: str) -> CardDatabase:
     return CardDatabase.load(version, overrides=load_default_overrides())
 
 
-def _now() -> dt.datetime:
-    return dt.datetime.now(dt.UTC)
-
-
 def library() -> Library:
     """Return the engine of the deck library and the card database.
 
@@ -233,13 +229,6 @@ def card_data_version() -> str:
 def load_old_card_data(version: str) -> CardDatabase:
     """Load an earlier card data version, to compare with (not cached)."""
     return CardDatabase.load(version, overrides=load_default_overrides())
-
-
-def decks_need_card_data() -> bool:
-    """Return whether a saved deck is not on the installed card data."""
-    version = card_data_version()
-    with _session() as session:
-        return any(d.card_db_version != version for d in repo.list_decks(session))
 
 
 def apply_card_data() -> None:

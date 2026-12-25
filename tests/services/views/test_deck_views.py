@@ -2,37 +2,16 @@
 
 import dataclasses
 from collections import Counter
-from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
 from typing import TYPE_CHECKING, Unpack
 
 import pytest
 
 from fab_sideboard_companion.cards.database import CardDatabase
-from fab_sideboard_companion.cards.overrides import (
-    LegalityOverride,
-    LegalityOverrides,
-)
 from fab_sideboard_companion.changes.diff import diff
-from fab_sideboard_companion.changes.matchup_inbox import (
-    AutoImportResult,
-    SkippedName,
-)
-from fab_sideboard_companion.changes.sync_target import (
-    NEW_DECK,
-    OptionKind,
-    SyncTarget,
-    TargetOption,
-)
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
-from fab_sideboard_companion.domain.enums import EquipZone, Format, Pitch
+from fab_sideboard_companion.domain.enums import EquipZone, Pitch
 from fab_sideboard_companion.domain.loadout import Loadout
-from fab_sideboard_companion.domain.matchup import PlanKey
-from fab_sideboard_companion.importers import parse_exports
-from fab_sideboard_companion.importers.fabrary.pdf import (
-    FabraryPdfExport,
-)
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (
     EquipmentView,
@@ -44,14 +23,10 @@ from fab_sideboard_companion.services.views.models import (
     SplitRow,
     WornState,
 )
-from tests.factories import SAMPLE_CARDS_CSV, make_card
+from tests.factories import make_card
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from fab_sideboard_companion.domain.decklist import ZoneCounts
-    from fab_sideboard_companion.importers import ParsedExports
-    from fab_sideboard_companion.importers.fabrary.pdf import FabraryMatchup
 
 HERO = CardKey("Dorinthea Ironsong")
 SINK = CardKey("Sink Below", Pitch.RED)
@@ -208,17 +183,6 @@ def test_overflow_needs_a_choice(db: CardDatabase) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("pick", "reason"),
-    [
-        (LoadoutPick.OPEN, "and no default was picked"),
-        (LoadoutPick.STALE, "and the saved choice no longer applies"),
-    ],
-)
-def test_pick_reason(pick: LoadoutPick, reason: str) -> None:
-    assert deck_views.pick_reason(pick) == reason
-
-
 def overflowing(db: CardDatabase) -> DeckList:
     return deck(
         db,
@@ -328,98 +292,6 @@ def test_with_side_edits_moves_deck_cards_only(db: CardDatabase) -> None:
 
 
 # --- Import ---------------------------------------------------------------------
-
-SAMPLE_LEGALITY = Path(__file__).parents[2] / "fixtures" / "legality_sample.json"
-TEXT = """Name: Test <deck>
-Hero: Dorinthea Ironsong
-Format: Classic Constructed
-
-Arena cards
-1x Talishar, the Lost Prince
-
-Deck cards
-3x Sink Below (red)
-"""
-
-
-def test_parsed_summary_of_a_card_list_txt(db: CardDatabase) -> None:
-    summary = deck_views.parsed_summary(parse_exports(db, text=TEXT), db)
-    assert summary.sources == "card list txt"
-    assert summary.has_text
-    assert summary.name == "Test <deck>"
-    assert summary.hero == "Dorinthea Ironsong"
-    assert summary.format is Format.CC
-    assert summary.stated_format is Format.CC
-    assert summary.deck_link is None
-
-
-def pdf_alone(
-    db: CardDatabase, fmt: Format | None, options: tuple[Format, ...]
-) -> ParsedExports:
-    """Return the parsed exports of a decklist registration pdf alone."""
-    text = parse_exports(db, text=TEXT)
-    return dataclasses.replace(
-        text,
-        text=None,
-        pdf=FabraryPdfExport(hero=text.hero, lines=(), matchups=()),
-        format=fmt,
-        format_options=options,
-    )
-
-
-def with_hero_legality(db: CardDatabase, *formats: Format) -> CardDatabase:
-    """Return ``db`` with Dorinthea legal in ``formats`` only."""
-    cards = {card.key: card for card in db}
-    hero = cards[CardKey("Dorinthea Ironsong")]
-    legality = {fmt: fmt in formats for fmt in Format}
-    cards[hero.key] = hero.model_copy(update={"legality": legality})
-    return CardDatabase(cards, version=db.version)
-
-
-def test_parsed_summary_of_an_inferred_format(db: CardDatabase) -> None:
-    summary = deck_views.parsed_summary(
-        pdf_alone(db, Format.LL, ()), with_hero_legality(db, Format.LL)
-    )
-    assert (summary.format, summary.stated_format) == (Format.LL, None)
-    assert (summary.format_options, summary.legal_formats) == ((), (Format.LL,))
-
-
-@pytest.mark.parametrize(
-    ("legal", "options", "titles"),
-    [
-        (
-            (Format.CC, Format.LL),
-            (Format.CC, Format.LL),
-            "Classic Constructed and Living Legend",
-        ),
-        ((), tuple(Format), ""),  # a hero legal in no format
-    ],
-)
-def test_parsed_summary_of_an_open_format(
-    db: CardDatabase,
-    legal: tuple[Format, ...],
-    options: tuple[Format, ...],
-    titles: str,
-) -> None:
-    summary = deck_views.parsed_summary(
-        pdf_alone(db, None, options), with_hero_legality(db, *legal)
-    )
-    assert (summary.format, summary.stated_format) == (None, None)
-    assert (summary.format_options, summary.legal_formats) == (options, legal)
-    assert summary.legal_titles == titles
-
-
-def test_parsed_summary_of_a_hero_legal_everywhere() -> None:
-    entry = LegalityOverride(
-        name="Dorinthea Ironsong", cc="legal", sage="legal", ll="legal"
-    )
-    db = CardDatabase.from_path(
-        SAMPLE_CARDS_CSV, SAMPLE_LEGALITY, overrides=LegalityOverrides("test", (entry,))
-    )
-    summary = deck_views.parsed_summary(pdf_alone(db, None, tuple(Format)), db)
-    assert summary.format_options == tuple(Format)
-    assert summary.legal_formats == tuple(Format)
-    assert summary.legal_titles == ("Classic Constructed, Silver Age and Living Legend")
 
 
 def test_plural() -> None:
@@ -761,89 +633,11 @@ def test_equipment_view_pending_group_row(db: CardDatabase) -> None:
 
 # --- Modified times ------------------------------------------------------------
 
-ZONE = timezone(timedelta(hours=2))
-NOW = datetime(2026, 11, 21, 15, 0, tzinfo=ZONE)
-
-
-def test_format_modified_today_yesterday_and_dated() -> None:
-    def shown(moment: datetime) -> str:
-        return deck_views.format_modified(moment, now=NOW, zone=ZONE)
-
-    assert shown(datetime(2026, 11, 21, 14, 5, tzinfo=ZONE)) == "today, 14:05"
-    assert shown(datetime(2026, 11, 20, 22, 30, tzinfo=ZONE)) == "yesterday, 22:30"
-    assert shown(datetime(2026, 11, 18, 9, 12, tzinfo=ZONE)) == "18 Nov 2026, 09:12"
-    assert shown(datetime(2026, 1, 2, 20, 41, tzinfo=ZONE)) == "2 Jan 2026, 20:41"
-    # Stored UTC, shown in the zone: 23:30 UTC on the 20th is 01:30 on the 21st.
-    assert shown(datetime(2026, 11, 20, 23, 30, tzinfo=UTC)) == "today, 01:30"
-    # "Today" is decided in the zone too.
-    late = datetime(2026, 11, 21, 23, 30, tzinfo=UTC)  # already the 22nd at +02:00
-    assert deck_views.format_modified(late, now=late, zone=ZONE) == "today, 01:30"
-
-
-def test_option_label_marks_link_matches_and_shows_time() -> None:
-    plain = TargetOption(
-        OptionKind.SAVED,
-        SyncTarget(1),
-        "Kano Blitz test",
-        Format.CC,
-        modified_at=datetime(2026, 10, 30, 18, 2, tzinfo=ZONE),
-    )
-    linked = TargetOption(
-        OptionKind.SAVED,
-        SyncTarget(2),
-        "Kano Aggro",
-        Format.CC,
-        link_match=True,
-        modified_at=datetime(2026, 11, 21, 14, 5, tzinfo=ZONE),
-    )
-    assert deck_views.option_label(plain, now=NOW, zone=ZONE) == (
-        "Kano Blitz test (Classic Constructed) · modified 30 Oct 2026, 18:02"
-    )
-    assert deck_views.option_label(linked, now=NOW, zone=ZONE) == (
-        "Kano Aggro (Classic Constructed) · same link · modified today, 14:05"
-    )
-    assert deck_views.option_label(TargetOption(OptionKind.NEW, NEW_DECK), now=NOW) == (
-        "New deck"
-    )
-
-
 # --- Matchup import -------------------------------------------------------------
-
-SWAP = ((+1, SINK), (-1, BLOOD))
-
-
-def test_matchup_line_marks_fat_decks_in_cc(
-    matchup_block: Callable[..., FabraryMatchup],
-) -> None:
-    block = matchup_block("Bravo", *SWAP, note="Hit first.", size=64)
-    line = deck_views.matchup_line(block, Format.CC)
-    assert line.cards == "64 (fat deck) cards"
-    assert line.changes == ((1, SINK), (-1, BLOOD))
-    assert line.note == "Hit first."
-    assert deck_views.matchup_line(block, Format.SAGE).cards == "64 cards"
-    sixty = matchup_block("X", size=60)
-    assert deck_views.matchup_line(sixty, Format.CC).cards == "60 cards"
-    assert deck_views.matchup_line(block, Format.LL).cards == "64 (fat deck) cards"
-    assert deck_views.matchup_line(sixty, Format.LL).cards == "60 cards"
-
-
-def test_matchups_message_tells_imported_and_skipped() -> None:
-    result = AutoImportResult(
-        created=(PlanKey(CardKey("Bravo, Star of the Show")),),
-        skipped=(SkippedName("Oldhim", (), "skipped by you before"),),
-    )
-    assert deck_views.matchups_message(result) == (
-        "Fabrary matchups: 1 imported, 1 skipped."
-        " Imported: Bravo, Star of the Show."
-        " Skipped: Oldhim (skipped by you before)."
-    )
-    assert deck_views.matchups_message(AutoImportResult()) == (
-        "Fabrary matchups: nothing new to import."
-    )
 
 
 def test_equipment_view_pending_modular_and_zone_groups(db: CardDatabase) -> None:
-    """An item of a zone group waits for its row; "modular" has none."""
+    """A row with a waiting item is pending; "modular" has no row of its own."""
     dissolver = CardKey("Adaptive Dissolver")
     decklist = DeckList(
         DASH,
@@ -855,9 +649,7 @@ def test_equipment_view_pending_modular_and_zone_groups(db: CardDatabase) -> Non
     view = deck_views.equipment_view(decklist, db, state)
     subjects = {g.subject for g in view.open_groups}
     assert {"chest", "modular"} <= subjects
-    chest = {c.key: c.waits for c in row(view, "Chest").chips}
-    assert chest[CHEST] == chest[CHEST_2] == "chest"
-    assert chest[dissolver] == "modular"
+    assert row(view, "Chest").pending
     legs = row(view, "Legs")
     assert legs.pending
     assert legs.leave_empty == ""

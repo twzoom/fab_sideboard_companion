@@ -109,7 +109,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 
 | Entity                 | What it holds                                                                                                                                                                                                                                                                             | Scope and notes                                                                                                                                                                                                                                                                                                                                                |
 |------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change; moving to new card data is not one), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (which split a sync from a PDF preselects: Fabrary's, inferred, or your saved one; a new deck keeps yours), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck); a sync can find the deck by it. The hero never changes on a sync. A new deck can copy state from an existing deck (for forks and copies), the statistic tags included. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
+| Deck                   | Its own id (its identity), name, one format, your hero, optional Fabrary link, Fabrary name (separate from your own name), last-modified time (any saved change; moving to new card data is not one), turn-order default, default-loadout choice (when the main deck holds more equipment than the slots allow), PDF split mode (which split a sync from a PDF preselects: Fabrary's, inferred, or your saved one; a new deck keeps yours), current card-database version, match-deck statistic tags in your order | The Fabrary link is metadata: stored whenever a card list txt carries it, never asked for, not unique (several decks may share one, e.g. versions of one Fabrary deck). The hero never changes on a sync. Deleting a deck (always confirmed) removes everything stored for it; its id is never given to another deck |
 | Deck version           | The decklist by zone (main-deck cards, default loadout, sideboard cards, sideboard equipment and weapons, Demi-Heroes) with counts                                                                                                                                                        | One per approved sync                                                                                                                                                                                                                                                                                                                                          |
 | Card                   | Identified by name and pitch, or by name alone for cards without pitch; cost, power, defense, types, keywords, class/talent, Legendary, equipment zone or hand use, legality per format                                                                                                   | From the pinned card database, never edited by hand                                                                                                                                                                                                                                                                                                            |
 | Card tag               | Inferred tags and your role tags, including the `core` lock. Every tag keeps a ranked list of its cards                                                                                                                                                                                   | Per deck. New cards join the bottom of a ranking (several at once in alphabetical order)                                                                                                                                                                                                                                                                       |
@@ -120,7 +120,7 @@ decklist every time. Nothing stored points at a specific deck version, so nothin
 
 ## Matchup lifecycle
 
-A matchup exists only once it is created: by the Fabrary import, by hand, or by accepting a new-hero suggestion. Legal
+A matchup exists only once it is created: by the Fabrary import or by hand. Legal
 released heroes without a matchup appear in a **Not started** list in the UI. Unreleased heroes without a matchup
 (release date in the future or unknown) are in a separate, collapsed **Unreleased** list with their release dates, from
 which matchups can be created too; a hero moves to Not started on its release date. The app setting "Show unreleased
@@ -142,24 +142,20 @@ section, and a search or filter without a match says "No matches".
 |-----------------|-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
 | Ready           | No errors, no unacknowledged warnings                                                                     | Printed                                                                                 |
 | Needs attention | Errors (a card or the hero gone from the card data is one) or unacknowledged warnings                     | Printed with a NEEDS ATTENTION marker (an option, on by default)                        |
-| Archived        | Archived by you (suggested when the hero is not legal in the deck's format)                               | Never printed. Restored automatically, with a notice, when the hero becomes legal again |
+| Archived        | Archived by you (suggested when the hero is not legal in the deck's format)                               | Never printed. Restored automatically when the hero becomes legal again               |
 
-* **New-hero suggestion:** when a card-database update makes new heroes legal, the tool offers to create their matchups
-  in one click. Heroes you skip stay in Not started, or in Unreleased until their release date.
 * **Archiving is a suggestion (owner decision).** A matchup whose hero is not legal or is banned in the deck's format
   is Needs attention with that error and still prints; the app suggests archiving it, however it became illegal (card
   data update, import, deck format change). Archived matchups are in an Archived (n) list (Open; delete from the
   matchup page); their rules stay and a sync review leaves them alone. A card data update restores archived matchups
-  whose hero is legal again (#33); the deck's Matchups tab shows a dismissible notice and the update summary lists
+  whose hero is legal again (#33); the update summary lists
   them. The app setting "Archive illegal heroes automatically" (off by default) makes a card data update archive them
-  itself, with the same notice and summary, as before.
+  itself, with the same summary.
 * **Matchups without a hero.** The Fabrary import creates a matchup it can't map to one plan under its Fabrary name,
   with no hero (see Deck import & sync). No general rule applies to it; it holds only its own rules and prints under
   that name, with no marker. It never covers a hero, gets no suggestions and is never archived. Picking its hero (one
   or several), class or tag later keeps its notes, turn order, swaps and acknowledgments; with several heroes the
   others get copies. Rules the picked hero already has stay off in it, and its own stay off in the hero's other plans.
-* The new-hero suggestion is per deck: a banner on the Matchups tab lists the released new heroes legal in the deck's
-  format (all ticked) with "Create selected" and "Skip"; it stays until used or skipped.
 * A deck card missing from the card data (or no longer fitting its zone) is left out of the decklist and is an Error on
   the deck and on every matchup of the deck; it returns by itself if the card data has it again. A matchup whose
   opponent hero is missing from the card data has that Error, is Needs attention and still prints: its own rules and
@@ -204,7 +200,7 @@ opponent you only know that much about. "Go first" and "Go second" can't be targ
   deck default.
 * It is created on the Matchups tab ("New class/tag matchup…", only the plain plan, one per target) or by the Fabrary
   import. It is never archived and never deleted automatically.
-* Covered heroes without a matchup leave Not started, Unreleased and the new-hero suggestion for a collapsed
+* Covered heroes without a matchup leave Not started and Unreleased for a collapsed
   **Covered** list (shown when not empty, unreleased heroes included) that names the covering targets and can still
   create the hero's own matchup.
 * Lists and the PDF sort targets by name among the heroes and mark them "class", "talent" or "tag".
@@ -323,7 +319,7 @@ a default loadout pick can only be discarded there: the web app doesn't offer th
    decklist then becomes a new deck version. A sync that leaves a default-loadout slot open is not held up: it is
    stored as "Review pending" and can only be discarded in the web app (see above). The PDF's matchups import after the sync when the PDF
    split mode it saves is *Infer* (the review's pick, else the stored one): only missing ones are added, existing
-   matchups are never changed or deleted, and names you skipped stay skipped. While the sync is a pending review they
+   matchups are never changed or deleted. While the sync is a pending review they
    wait and import when you apply it; a discarded review imports nothing. A sync in *Keep* mode imports no matchups.
 3. **Editing a saved deck.** The Deck tab's default loadout and "Main and sideboard" are always editable. "Save" and
    "Cancel" stay at the bottom of the view, below the split editor, and work after the first change; undoing it
@@ -378,7 +374,7 @@ matchup that changes is reviewed first, the PDF split mode becomes *keep*), and 
   imported as far as possible: those lines are left out or reduced, and the matchup carries a Warning for each, to
   review and acknowledge.
 * Each imported matchup remembers the Fabrary name it came from, also after its hero is picked. A later import skips
-  every Fabrary matchup whose name a stored matchup came from, every name skipped in older versions (for good) and
+  every Fabrary matchup whose name a stored matchup came from, and
   every name that maps to a plan the deck already has; it never overwrites or duplicates a matchup.
   A matchup you deleted after its import returns with the next sync whose PDF has its name.
 * **Core lock at import (owner decision).** When a deck had no stored matchup (an archived one counts) and the
@@ -401,9 +397,7 @@ decks keep theirs: several decks may share a link. A sync updates the deck's Fab
 from the PDF's file name) and never changes its own name. A new deck's own name starts as the PDF's file name, else
 the card list txt's name, else the hero's.
 
-A new deck starts empty. The library can also copy the plan of another saved deck with the same hero into a new deck
-(tags, general and hero rules with their order, matchups, acknowledged rule pairs and the turn-order default; not the
-decklist, names, link, loadout choice, import warnings or warning acknowledgments); the web app doesn't offer it.
+A new deck starts empty.
 
 **Deck page (owner decisions).** The deck page shows three display counts under the Fabrary link, each with its
 breakdown as a caption: **Decklist** (the total, no "of at most N"); **Main Cards** = main-deck cards plus main-deck
@@ -417,13 +411,6 @@ nothing to say. The default loadout sits under the header and Deck settings, lis
 two-handed weapon), and each equipment card and weapon, there and in the decklist, gets a small one-color icon
 (game-icons.net, credited in About) taken from its card data: one per equipment type (head, chest, arms, legs,
 off-hand, quiver, perched companion, zone-less Modular, empty hands, unknown) and one per weapon subtype.
-
-**Pitch display (app setting; the web app doesn't offer it, owner decision).** Pitch shows as text ("Sink Below (red)", the default) or as colored dots after the
-name, like Fabrary: 1 red, 2 yellow, 3 blue, 4 purple (pitchless cards: none), in #d01007, #fff000, #1887b9 and #be95be
-with a thin dark outline. The setting is app-wide and saved in the deck library file, so it survives restarts. Where no
-dots can be drawn (option lists) the text form is used. Dots appear only in card listings (decklist, review changes,
-loadout lines, split editor); errors, warnings, deck checks, import problems and split notes always keep the pitch words
-("Sink Below (red)"), so a message reads the same whatever the setting (owner decision 2026-11-14).
 
 **Pitch count flag (app setting).** A global switch (default on), and for red, yellow and blue each a switch and a
 threshold in cards (at least 1). By default only blue is on and every threshold is 1. White (pitchless) and purple have
@@ -452,7 +439,7 @@ strategic ones are yours.
   tag rules as soon as you tag it.
 * The `core` lock can also be set by the import (every card no matchup touches) and by a review suggestion you
   accept; it stays a stored tag you can remove.
-* Everything you set is per deck: role tags, the `core` lock and opponent-hero tags. A forked deck can copy them, and
+* Everything you set is per deck: role tags, the `core` lock, opponent-hero tags and
   the statistic tag list.
 * Tag names you type are kept exactly as typed ("Anti Aggro" and "anti-aggro" are two tags); only leading and trailing
   whitespace is trimmed, and a blank name is refused. A role tag can't be named `core` in any letter case (use the lock)
@@ -460,10 +447,9 @@ strategic ones are yours.
   `talent:`, `kw:`, `kw-unconditional:`, `kw-conditional:`, `token-makes:`, `token-uses:`). Opponent tags are a
   separate vocabulary: the same word as an opponent tag and a role tag never mixes. An opponent tag exists while a
   hero has it or a matchup targets it.
-* Opponent tags can be renamed (role tags too in the library; the web app doesn't offer that, owner decision): the new name replaces the old one on cards or heroes, in rankings and in
-  rules (tag swaps, conditions). Refused when the new name is already in use in that vocabulary.
-* Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output); renaming one
-  renames its entry, in the same position.
+* Opponent tags can be renamed: the new name replaces the old one on heroes, in rule conditions and in
+  the matchups that target the tag. Refused when the new name is already in use in that vocabulary.
+* Deleting a role tag (taking it off its last card) drops it from the statistic list (see PDF output).
 * In v2, opponent tags can be suggested from meta data instead of set by hand.
 
 ## Rules engine \& live resolution
@@ -598,8 +584,8 @@ name open its matchup; going back returns to the same place in the grid.
   acknowledges the warnings of the same kind (whatever the card or counts, owner decision) in every matchup that isn't
   archived. It happens once: matchups created later are not acknowledged. Errors can't be acknowledged, and stacking
   warnings are acknowledged per pair of rules.
-* Marking a matchup as fat deck (CC and LL) is how you acknowledge the over-60 warning. The web app doesn't offer it
-  (owner decision).
+* A matchup marked as fat deck (CC and LL; the Fabrary import marks one over 60 cards) has the over-60 warning
+  acknowledged.
 * Deck-level checks (decklist over the maximum is an error; below it is a warning) show on the deck, not on each
   matchup.
 * A stacking warning is acknowledged per pair of rules: once acknowledged, it stays quiet in every matchup where that
@@ -721,9 +707,9 @@ existing rules.
   its place.
 * **Where:** a box on the deck's Matchups tab (card, matchups, why) and an Info flag on those matchup pages. A
   matchup whose deck already holds the card or whose hero rules name it is not suggested.
-* **Add rule** opens the matchup with a new hero rule prefilled (the card as an added line, or an equipment swap);
-  nothing changes until you save it (the box links to the matchup, whose editor takes the card, and the matchup page shows the Info flag). **Dismiss** drops the card (in the box) or hides it for that matchup (on its
-  page). A suggestion also goes when the card leaves the sideboard.
+* The box links to each matchup, whose editor takes the card; nothing changes until you do. **Dismiss** drops the
+  card (in the box) or hides it for that matchup (on its page). A suggestion also goes when the card leaves the
+  sideboard.
 
 ## Rule suggestions from observed patterns
 
@@ -798,10 +784,10 @@ Meta shifts reach the tool through card-database updates, which apply to every d
 
 | Trigger                                            | What the tool does                                                                                                                                                                                                                                                                                   |
 |----------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| New set released                                   | A new-hero suggestion offers to create matchups for the new heroes in one click; skipped heroes stay in Not started, or in Unreleased until their release date. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
+| New set released                                   | New heroes are listed in Not started, or in Unreleased until their release date. Once a matchup exists, class/talent rules apply immediately and tag rules apply as soon as you tag the hero. New sideboard cards can be suggested for matchups via tag matches. |
 | Card banned                                        | Flagged in your decklist and in every rule naming it, with tag-matched replacements suggested. Bans are per format.                                                                                                                                                                                  |
-| CC: hero hits Living Legend, or is banned outright | Archiving suggested (automatic with the app setting), never deleted. Restored automatically, with a notice, if the hero becomes legal again.                                                                                                                                                                                               |
-| SAGE: hero sits out a season                       | Archiving suggested for that season (automatic with the app setting) and restored automatically, with a notice, when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
+| CC: hero hits Living Legend, or is banned outright | Archiving suggested (automatic with the app setting), never deleted. Restored automatically if the hero becomes legal again.                                                                                                                                                                                               |
+| SAGE: hero sits out a season                       | Archiving suggested for that season (automatic with the app setting) and restored automatically when the hero returns. In Silver Age, community votes and a development pick remove some heroes for one season ([StarCityGames](https://articles.starcitygames.com/?p=189903)).                                          |
 
 Legality and bans are built at setup, with the card data, from Legend Story Studios' card legality policy pages
 (Living Legends, ban lists, the Living Legend restricted list, benched heroes, special use promos) and card rarities; release dates come from the
@@ -937,7 +923,6 @@ whose output has to stay correct.
 | prek                     | Git hooks                                           | Runs ruff, pyrefly and typos before each commit                                  |
 | pytest + pytest-cov      | Tests and coverage                                  | Keep coverage high on the engine and validator; the UI matters less              |
 | SQLModel                 | Typed tables                                        | Saved sideboard state is typed, and an existing library file is checked against the models |
-| pytest-recording (vcrpy) | Recorded HTTP responses                             | Only if a live fetch is ever added; the export-based import needs none           |
 
 **Recommended additions**
 
@@ -995,7 +980,7 @@ review arrives in M5.
 | M2 Matchups        | All rule types, tags and rankings, core lock, resolution, flags with acknowledge, turn order, statuses, Fabrary matchup import (decklist registration pdf) as rule lines                                                                             | Plans can be built and checked in the UI                                  |
 | M3 PDF             | Full-notes and compact versions, shrink-to-fit                                                                                                                                                                                                                    | First tournament use                                                      |
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
-| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, new-hero suggestions, archiving suggestions for Living Legend, bans and SAGE season sit-outs, forked decks                                                                                | Deck edits and meta shifts are cheap                                      |
+| M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, archiving suggestions for Living Legend, bans and SAGE season sit-outs                                                                                             | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
 | v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |

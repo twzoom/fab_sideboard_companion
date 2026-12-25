@@ -24,9 +24,8 @@ _FAILED = 1
 
 @dataclass(frozen=True, slots=True)
 class JobProgress:
-    """What the running job reports: its name, the stage and, if known, the step."""
+    """What the running job reports: the stage and, if known, the step."""
 
-    job: str
     stage: str
     step: int | None = None
     total: int | None = None
@@ -45,9 +44,9 @@ def current_progress() -> JobProgress | None:
         return _State.current
 
 
-def begin(job: str) -> None:
-    """Start reporting the progress of ``job``."""
-    set_progress(JobProgress(job, "Starting"))
+def begin() -> None:
+    """Start reporting the progress of a job."""
+    set_progress(JobProgress("Starting"))
 
 
 def set_progress(progress: JobProgress | None) -> None:
@@ -69,7 +68,7 @@ def run_pango_setup() -> None:
     """
     log = data_dir() / PANGO_LOG
     log.parent.mkdir(parents=True, exist_ok=True)
-    begin("pdf_support")
+    begin()
     try:
         pango.setup(
             tools_dir(),
@@ -77,7 +76,7 @@ def run_pango_setup() -> None:
             get=pango.download,
             run=functools.partial(pango.run_command, log=log),
             progress=lambda stage, step, total: set_progress(
-                JobProgress("pdf_support", stage, step, total)
+                JobProgress(stage, step, total)
             ),
         )
     finally:
@@ -96,10 +95,10 @@ def run_fetch(command: list[str]) -> subprocess.CompletedProcess[str]:
         out=out.append,
         err=err.append,
         progress=lambda stage, step, total: set_progress(
-            JobProgress("card_data", stage, step, total)
+            JobProgress(stage, step, total)
         ),
     )
-    begin("card_data")
+    begin()
     try:
         code = cards_fetch.run(command, output)
     except Exception:

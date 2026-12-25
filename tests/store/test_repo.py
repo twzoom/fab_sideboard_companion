@@ -18,7 +18,6 @@ from fab_sideboard_companion.domain.enums import (
     Format,
     PdfSplitMode,
     Pitch,
-    PitchDisplay,
     TurnOrder,
 )
 from fab_sideboard_companion.domain.hero_names import (
@@ -46,7 +45,6 @@ from fab_sideboard_companion.store.models import (
 from fab_sideboard_companion.store.repo import (
     CARD_DOES_NOT_FIT,
     CARD_NOT_IN_DATA,
-    PITCH_DISPLAY_SETTING,
     DeckNotFoundError,
     LeftOutReason,
     NoDeckVersionError,
@@ -55,14 +53,12 @@ from fab_sideboard_companion.store.repo import (
     delete_card_update_summary,
     delete_deck,
     delete_pdf_layout,
-    find_decks_by_link,
     get_auto_archive,
     get_card_data_applied,
     get_card_update_summary,
     get_deck,
     get_hero_aliases,
     get_pdf_layout,
-    get_pitch_display,
     get_pitch_warning,
     get_show_unreleased,
     latest_version,
@@ -82,7 +78,6 @@ from fab_sideboard_companion.store.repo import (
     set_modular_zones,
     set_pdf_layout,
     set_pdf_split_mode,
-    set_pitch_display,
     set_pitch_warning,
     set_show_unreleased,
     set_turn_order_default,
@@ -98,7 +93,6 @@ if TYPE_CHECKING:
     from sqlalchemy.pool import ConnectionPoolEntry
 
 LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-OTHER_LINK = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
 CARD_DB_VERSION = "v8.2.0"
 DASH = CardKey("Dash, Inventor Extraordinaire")
 KAYO = CardKey("Kayo, Armed and Dangerous")
@@ -195,23 +189,10 @@ def test_deck_reloads_last_state(tmp_path: Path, card_db: CardDatabase) -> None:
     with get_session(get_engine(db_file)) as session:
         loaded = get_deck(session, saved_id)
         assert [d.id for d in list_decks(session)] == [saved_id]
-        assert find_decks_by_link(session, LINK) == [loaded]
+        assert loaded.fabrary_link == LINK
         assert loaded.hero_key == DASH
         assert loaded.format is Format.CC
         assert latest_version(session, loaded, card_db) == second_list(card_db)
-
-
-def test_find_decks_by_link(session: Session, card_db: CardDatabase) -> None:
-    linked = new_deck(session, card_db, "Linked")
-    unlinked_id = deck_id(new_deck(session, card_db, "Unlinked"))
-    set_link(session, linked, LINK)
-    linked_id = deck_id(linked)
-    session.commit()
-    session.expunge_all()
-
-    assert [d.id for d in find_decks_by_link(session, LINK)] == [linked_id]
-    assert find_decks_by_link(session, OTHER_LINK) == []
-    assert get_deck(session, unlinked_id).fabrary_link is None
 
 
 def test_get_deck_unknown_id_raises(session: Session, card_db: CardDatabase) -> None:
@@ -346,7 +327,6 @@ def test_delete_deck_cascades(session: Session, card_db: CardDatabase) -> None:
     cards = session.exec(select(DeckVersionCard)).all()
     assert cards
     assert {card.version_id for card in cards} == {version.id for version in versions}
-    assert find_decks_by_link(session, LINK) == []
     assert latest_version(session, get_deck(session, keep_id), card_db) == (
         first_list(card_db)
     )
@@ -536,38 +516,6 @@ def test_link_is_optional(session: Session, card_db: CardDatabase) -> None:
     assert [deck.fabrary_link for deck in list_decks(session)] == [None, None]
 
 
-def test_two_decks_may_share_a_link(session: Session, card_db: CardDatabase) -> None:
-    holder = new_deck(session, card_db, "Holder")
-    other = new_deck(session, card_db, "Other")
-    set_link(session, holder, LINK)
-    session.commit()
-    other.fabrary_link = LINK
-    session.add(other)
-    session.commit()
-    assert len(find_decks_by_link(session, LINK)) == 2
-
-
-def test_find_decks_by_link_orders_by_modified_at(
-    session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    times = iter(datetime(2026, 1, day, tzinfo=UTC) for day in range(1, 30))
-    monkeypatch.setattr(repo, "_now", lambda: next(times))
-    old = new_deck(session, card_db, "Old")
-    new = new_deck(session, card_db, "New")
-    tie_low = new_deck(session, card_db, "Low")
-    tie_high = new_deck(session, card_db, "High")
-    for deck in (old, new, tie_low, tie_high):
-        deck.fabrary_link = LINK
-    old.modified_at = datetime(2026, 2, 1, tzinfo=UTC)
-    new.modified_at = datetime(2026, 3, 1, tzinfo=UTC)
-    tie_low.modified_at = tie_high.modified_at = datetime(2026, 2, 15, tzinfo=UTC)
-    session.flush()
-    found = find_decks_by_link(session, LINK)
-    assert [d.name for d in found] == ["New", "High", "Low", "Old"]
-    assert found[0] is new
-    assert find_decks_by_link(session, OTHER_LINK) == []
-
-
 def test_create_deck_stores_fabrary_name_and_modified_at(
     session: Session, card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -652,7 +600,7 @@ def test_set_link_keeps_other_decks_links(
     assert holder.fabrary_link == LINK
     assert holder.modified_at == stamp
     assert taker.modified_at == later
-    assert find_decks_by_link(session, LINK) == [taker, holder]
+    assert taker.fabrary_link == LINK
 
 
 def test_set_link_own_link_or_none(session: Session, card_db: CardDatabase) -> None:
@@ -662,7 +610,6 @@ def test_set_link_own_link_or_none(session: Session, card_db: CardDatabase) -> N
     assert deck.fabrary_link == LINK
     set_link(session, deck, None)
     session.commit()
-    assert find_decks_by_link(session, LINK) == []
     assert get_deck(session, deck_id(deck)).fabrary_link is None
 
 
@@ -686,14 +633,6 @@ def test_set_link_rejects_a_non_canonical_link(
     with pytest.raises(ValueError, match="not a Fabrary deck id"):
         set_link(session, deck, link)
     assert deck.fabrary_link == LINK
-
-
-@pytest.mark.parametrize("link", NOT_DECK_IDS)
-def test_find_decks_by_link_rejects_a_non_canonical_link(
-    session: Session, link: str
-) -> None:
-    with pytest.raises(ValueError, match="not a Fabrary deck id"):
-        find_decks_by_link(session, link)
 
 
 def test_session_is_usable_after_a_rolled_back_integrity_error(
@@ -768,43 +707,6 @@ def test_deck_from_another_session_is_rejected(
 
 
 # --- App settings ------------------------------------------------------------
-
-
-def test_pitch_display_defaults_to_text_and_round_trips(session: Session) -> None:
-    assert get_pitch_display(session) is PitchDisplay.TEXT
-    set_pitch_display(session, PitchDisplay.DOTS)
-    session.commit()
-    assert get_pitch_display(session) is PitchDisplay.DOTS
-    set_pitch_display(session, PitchDisplay.TEXT)
-    session.commit()
-    assert get_pitch_display(session) is PitchDisplay.TEXT
-    assert len(session.exec(select(AppSetting)).all()) == 1
-
-
-def test_pitch_display_persists_in_the_file(tmp_path: Path) -> None:
-    """Saved app-wide in the database, so a new session (app start) sees it."""
-    target = tmp_path / "settings.db"
-    open_library(target)
-    with get_session(get_engine(target)) as first:
-        set_pitch_display(first, PitchDisplay.DOTS)
-        first.commit()
-    dispose_engines()
-    with get_session(get_engine(target)) as second:
-        assert get_pitch_display(second) is PitchDisplay.DOTS
-
-
-def test_unknown_stored_pitch_display_reads_as_text(
-    session: Session, caplog: pytest.LogCaptureFixture
-) -> None:
-    session.add(AppSetting(name=PITCH_DISPLAY_SETTING, value="sparkles"))
-    session.flush()
-    assert get_pitch_display(session) is PitchDisplay.TEXT
-    assert "sparkles" in caplog.text
-
-
-def test_pitch_display_must_be_the_enum(session: Session) -> None:
-    with pytest.raises(TypeError, match="PitchDisplay"):
-        set_pitch_display(session, cast("PitchDisplay", "dots"))
 
 
 def test_pdf_layout_starts_unset(session: Session) -> None:

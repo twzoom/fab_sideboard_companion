@@ -166,7 +166,6 @@ def test_fading_lines_counts_changes() -> None:
 
 def test_fading_lines_are_plain() -> None:
     assert fading(CardChanges(), version="v_2<*>")[1] == "now v_2<*>"
-    assert card_update_views.updated_message("v_2") == "The card data is now v_2."
 
 
 def test_fading_lines_without_comparison() -> None:

@@ -36,7 +36,6 @@ from fab_sideboard_companion.domain.enums import (
     EquipZone,
     FixKind,
     Format,
-    NoticeKind,
     PdfSplitMode,
     Pitch,
     PlanKind,
@@ -118,8 +117,7 @@ class Deck(SQLModel, table=True):
     ``fabrary_name`` the name Fabrary gave the deck (None when no import had
     one). ``modified_at`` is the last saved change to the deck: the deck writers
     of ``repo`` and the writers of ``plans`` stamp it (``repo.touch_deck``),
-    except ``set_card_db_version``, ``plans.set_archived`` and the notice
-    writers.
+    except ``set_card_db_version``, ``plans.set_archived``.
 
     ``hero_name`` and ``hero_pitch`` are the hero's ``CardKey`` (see
     ``hero_key``). ``default_loadout_choice`` is the ``LoadoutChoice`` as
@@ -213,7 +211,7 @@ class AppSetting(SQLModel, table=True):
     """One app-wide setting: its ``name`` and its ``value`` as a string.
 
     Not per deck (no deck id). Read and write settings through the repo's typed
-    functions (such as ``get_pitch_display`` / ``set_pitch_display``), which
+    functions (such as ``get_auto_archive`` / ``set_auto_archive``), which
     own the names.
     """
 
@@ -560,22 +558,6 @@ class PendingFixRow(SQLModel, table=True):
     replacement_pitch: int | None = None
 
 
-class MatchupNoticeRow(SQLModel, table=True):
-    """A hint on a deck's Matchups tab until acted on or dismissed (``0012``).
-
-    ``suggested``: a new hero the deck could get a matchup against;
-    ``archived`` / ``restored``: what a card data update did to the matchup
-    against ``hero_name``. Hints only: nothing is resolved or approved here.
-    """
-
-    __table_args__ = (sa.UniqueConstraint("deck_id", "kind", "hero_name", name="key"),)
-
-    id: int | None = Field(default=None, primary_key=True)
-    deck_id: int = Field(sa_column=_deck_id_column())
-    kind: NoticeKind = Field(sa_column=_enum_column(NoticeKind, "kind"))
-    hero_name: str
-
-
 class NewCardRow(SQLModel, table=True):
     """A sideboard card a sync added that no matchup held (``0013``).
 
@@ -631,13 +613,3 @@ class FabraryMatchupRow(SQLModel, table=True):
     name: str
     matchup_json: str = Field(sa_column=sa.Column(sa.Text, nullable=False))
     held: bool = False
-
-
-class SkippedFabraryRow(SQLModel, table=True):
-    """A Fabrary matchup name the user skipped; it never comes back (``0018``)."""
-
-    __table_args__ = (sa.UniqueConstraint("deck_id", "name", name="key"),)
-
-    id: int | None = Field(default=None, primary_key=True)
-    deck_id: int = Field(sa_column=_deck_id_column())
-    name: str

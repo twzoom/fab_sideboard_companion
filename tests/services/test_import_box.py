@@ -43,10 +43,6 @@ def test_received_replaces_the_item_of_the_same_kind() -> None:
     assert [i.name for i in update.items] == ["deck.TXT", "b.pdf"]
 
 
-def test_received_without_removes_one_kind() -> None:
-    assert [i.name for i in import_box.without(held(), InputKind.TEXT)] == ["a.pdf"]
-
-
 @pytest.mark.parametrize(
     "payload",
     [None, "text", {"text": "x"}, ["x", 5, {}, {"size": 3}, {"text": "x", "size": -1}]],
@@ -90,23 +86,6 @@ def test_refused_inputs_keep_the_box(entry: object, message: str) -> None:
     assert update.problems[0].startswith(message)
 
 
-def test_labels() -> None:
-    line = "Name: " + "x" * 80
-    update = import_box.received((), [paste(f"\n{line}\n1x A\n"), file("a.pdf", PDF)])
-    text, pdf = update.items
-    assert import_box.title(text) == "Pasted text"
-    assert import_box.detail(text) == "2 lines"
-    assert import_box.preview(text) == f"{line[:60]} …"
-    assert import_box.title(pdf) == "a.pdf"
-    assert import_box.detail(pdf) == "PDF · 1 KB"
-    assert import_box.preview(pdf) is None
-    big = ImportItem(InputKind.TEXT, "b.txt", 3 * 512 * 1024, b"x")
-    assert import_box.detail(big) == "Text · 1.5 MB"
-    one = import_box.received((), [paste("Name: x")]).items[0]
-    assert import_box.detail(one) == "1 line"
-    assert import_box.preview(one) == "Name: x"
-
-
 def test_refused_lone_surrogates_are_replaced() -> None:
     entries = [
         {"text": "Name: x\ud800", "size": 10},
@@ -117,8 +96,8 @@ def test_refused_lone_surrogates_are_replaced() -> None:
     assert pdf.name == "a?.pdf"
 
 
-def test_every_kind_has_a_place_and_a_label() -> None:
-    assert set(import_box._ORDER) == set(InputKind) == set(import_box._KIND_NAMES)
+def test_every_kind_has_a_place() -> None:
+    assert set(import_box._ORDER) == set(InputKind)
 
 
 def test_item_data_is_not_printed() -> None:

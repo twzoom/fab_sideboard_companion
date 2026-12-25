@@ -5,10 +5,9 @@ import pytest
 from fab_sideboard_companion import services
 from fab_sideboard_companion.changes.card_update import CardUpdateSummary, MovedDeck
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.enums import MatchupStatus, NoticeKind, PlanKind
+from fab_sideboard_companion.domain.enums import MatchupStatus, PlanKind
 from fab_sideboard_companion.domain.matchup import PlanKey
 from fab_sideboard_companion.services.matchups import matchup_delete_impact
-from fab_sideboard_companion.services.rules import save_rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from tests.factories import SOON_HERO
@@ -24,6 +23,7 @@ from tests.services.services_helpers import (
     create_matchup,
     hero_rules,
     pk,
+    save_rule,
 )
 
 # --- Archived and variant matchups ---------------------------------------------------
@@ -38,8 +38,6 @@ def test_archived_rows_not_counted(
     with get_session(clean_library.engine) as session:
         deck = repo.get_deck(session, clean_deck)
         plans.set_archived(session, deck, key, archived=True)
-        plans.add_notices(session, deck, NoticeKind.ARCHIVED, [key])
-        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey("Nobody")])
         session.commit()
     view = services.matchups_tab(clean_deck)
     assert view is not None
@@ -47,7 +45,6 @@ def test_archived_rows_not_counted(
     assert sum(view.counts.values()) == 1
     assert [row.plan.hero.name for row in view.archived] == [BRAVO_NAME]
     assert view.archived[0].reason == "archived"  # no live reason: legal here
-    assert view.suggested == ()  # a suggestion for a hero that isn't open drops
 
 
 def test_archived_page_names_why_and_needs_no_attention(
@@ -91,10 +88,10 @@ def test_delete_variant_keeps_shared_rules(
 ) -> None:
     create_matchup(clean_deck, BRAVO_NAME)
     plain, first = pk(BRAVO_NAME), PlanKey(CardKey(BRAVO_NAME), PlanKind.FIRST)
-    assert save_rule(clean_deck, _hero_draft("Shared"), None, plan=plain) == ()
+    save_rule(clean_deck, _hero_draft("Shared"), plan=plain)
     (shared,) = _hero_ids(clean_deck, plain)
     services.create_variant(clean_deck, first, [shared])
-    assert save_rule(clean_deck, _hero_draft("Own"), None, plan=first) == ()
+    save_rule(clean_deck, _hero_draft("Own"), plan=first)
     assert [r.name for r in hero_rules(clean_deck, first)] == ["Shared", "Own"]
     assert len(_hero_ids(clean_deck, plain)) == 2  # Own is off here
     impact = matchup_delete_impact(clean_deck, first)
@@ -124,11 +121,7 @@ def test_target_matchup_tab_dialog_and_page(
 
     view = services.matchups_tab(clean_deck)
     assert view is not None
-    assert [(r.label, r.marker) for r in view.rows] == [
-        (view.rows[0].label, ""),
-        ("Guardian", "class"),
-        ("Wall", "tag"),
-    ]
+    assert [r.label for r in view.rows][1:] == ["Guardian", "Wall"]
     assert view.rows[0].plan.hero.name == DORI_NAME
     assert view.rows[2].covers == "covers 1 hero"
     covered = {row.hero: row.by for row in view.covered}
@@ -140,22 +133,14 @@ def test_target_matchup_tab_dialog_and_page(
     assert page.title.endswith("vs. Wall")
     assert page.full_name is None
     assert page.target is not None
-    assert (page.target.marker, page.target.heading) == ("tag", "Covers 1 hero")
-    (line,) = page.target.heroes
-    assert not line.own
-    tags = services.tags_view(clean_deck)
-    assert tags is not None
+    assert len(page.target.heroes) == 1
 
     # Without a hero the tag stays, because the matchup uses it.
     services.set_opponent_heroes(clean_deck, "Wall", [])
-    tags = services.tags_view(clean_deck)
-    assert tags is not None
-    (wall,) = (t for t in tags.opponent.tags if t.tag == "Wall")
-    assert wall.targeted
     page = services.matchup_page(clean_deck, PlanKey(CardKey("@tag:Wall")))
     assert page is not None
     assert page.target is not None
-    assert page.target.empty_text == "Covers no hero yet. Tag heroes on the Tags tab."
+    assert page.target.heroes == ()
 
 
 def test_target_variant(clean_library: services.core.Library, clean_deck: int) -> None:
@@ -184,18 +169,6 @@ def test_covered_is_empty_without_a_covering_target(
     assert view.all_started_text.endswith("or is covered by one.")
     # Targets sort among the heroes by their name, not after them.
     assert next(row.label for row in view.rows) == "Aaa"
-
-
-def test_new_target_drops_its_heroes_from_the_banner(
-    clean_library: services.core.Library, clean_deck: int
-) -> None:
-    with get_session(clean_library.engine) as session:
-        deck = repo.get_deck(session, clean_deck)
-        plans.add_notices(session, deck, NoticeKind.SUGGESTED, [CardKey(BRAVO_NAME)])
-        session.commit()
-    assert [entry.hero for entry in _tab(clean_deck).suggested] == [BRAVO_NAME]
-    services.create_target(clean_deck, "@class:guardian")
-    assert _tab(clean_deck).suggested == ()
 
 
 def test_unreleased_covered_hero_stays_listed(

@@ -13,7 +13,7 @@ from fab_sideboard_companion.store.db import (
     open_library,
 )
 from fab_sideboard_companion.store.fabrary_inbox import StoredEntry
-from fab_sideboard_companion.store.models import FabraryMatchupRow, SkippedFabraryRow
+from fab_sideboard_companion.store.models import FabraryMatchupRow
 from tests.store.plans_helpers import deck_id, new_deck
 
 if TYPE_CHECKING:
@@ -22,15 +22,8 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
-    from fab_sideboard_companion.store.models import Deck
 
 AGGRO = StoredEntry("Aggro", '{"name": "Aggro"}')
-
-
-def skip_for_good(session: Session, deck: Deck, name: str) -> None:
-    """Store a name skipped in the old inbox (nothing adds one any more)."""
-    session.add(SkippedFabraryRow(deck_id=deck.id or 0, name=name))
-    session.flush()
 
 
 def test_entries_survive_reopen(tmp_path: Path, card_db: CardDatabase) -> None:
@@ -40,14 +33,12 @@ def test_entries_survive_reopen(tmp_path: Path, card_db: CardDatabase) -> None:
         saved_id = deck_id(new_deck(session, card_db))
         deck = repo.get_deck(session, saved_id)
         fabrary_inbox.put(session, deck, StoredEntry(" Aggro ", "{}"))
-        skip_for_good(session, deck, "Fai")
         session.commit()
     dispose_engines()
 
     with get_session(get_engine(db_file)) as session:
         deck = repo.get_deck(session, saved_id)
         assert fabrary_inbox.list_entries(session, deck) == [StoredEntry("Aggro", "{}")]
-        assert fabrary_inbox.skipped_names(session, deck) == {"Fai"}
         assert fabrary_inbox.waiting_deck_ids(session) == (saved_id,)
 
 
@@ -97,12 +88,10 @@ def test_deleting_the_deck_deletes_its_rows(
 ) -> None:
     deck = new_deck(session, card_db)
     fabrary_inbox.put(session, deck, AGGRO)
-    skip_for_good(session, deck, "Fai")
 
     repo.delete_deck(session, deck)
 
     assert session.exec(select(FabraryMatchupRow)).all() == []
-    assert session.exec(select(SkippedFabraryRow)).all() == []
 
 
 def test_old_json_loads() -> None:

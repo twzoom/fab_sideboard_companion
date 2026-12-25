@@ -32,7 +32,6 @@ The diff needs no card data, so this module imports nothing from ``store``.
 """
 
 from dataclasses import dataclass
-from itertools import pairwise
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.decklist import DeckZone
@@ -62,8 +61,6 @@ ZONE_LABELS: dict[DeckZone, str] = {
 the derived default loadout (``derive_default``), hence its label.
 """
 
-_ZONE_ORDER: dict[DeckZone, int] = {zone: index for index, zone in enumerate(DeckZone)}
-
 
 @dataclass(frozen=True, slots=True)
 class ZoneCount:
@@ -72,15 +69,6 @@ class ZoneCount:
     zone: DeckZone
     before: int
     after: int
-
-    def __post_init__(self) -> None:
-        """Reject a zone that is not a ``DeckZone`` and negative counts."""
-        if not isinstance(self.zone, DeckZone):
-            msg = f"ZoneCount zone must be a DeckZone, got {self.zone!r}"
-            raise TypeError(msg)
-        if self.before < 0 or self.after < 0:
-            msg = f"ZoneCount counts must not be negative, got {self!r}"
-            raise ValueError(msg)
 
     @property
     def delta(self) -> int:
@@ -97,56 +85,17 @@ class Move:
     target: DeckZone
     count: int
 
-    def __post_init__(self) -> None:
-        """Reject a count below 1 and zones that are not a ``ZONE_PAIRS`` pair."""
-        if self.count < 1:
-            msg = f"Move count must be at least 1, got {self.count}"
-            raise ValueError(msg)
-        pair = (self.source, self.target)
-        if pair not in ZONE_PAIRS and pair[::-1] not in ZONE_PAIRS:
-            msg = f"Move needs a zone pair from ZONE_PAIRS, got {pair}"
-            raise ValueError(msg)
-
 
 @dataclass(frozen=True, slots=True)
 class CardChange:
     """How one key's copies changed (see the module docstring).
 
     ``zones`` holds every zone the key is in, in either version (unchanged
-    zones too, so the totals add up), in ``DeckZone`` order. Construction
-    checks this shape, so a change rebuilt from stored rows fails loudly.
+    zones too, so the totals add up), in ``DeckZone`` order.
     """
 
     key: CardKey
     zones: tuple[ZoneCount, ...]
-
-    def __post_init__(self) -> None:
-        """Reject zones that are empty, unordered, repeated, zero or unchanged.
-
-        Raises:
-            TypeError: ``zones`` is not a tuple.
-            ValueError: no zones; zones not strictly in ``DeckZone`` order; a
-                zone with 0 copies before and after; no zone changed.
-
-        """
-        if not isinstance(self.zones, tuple):
-            msg = f"CardChange zones must be a tuple, got {type(self.zones).__name__}"
-            raise TypeError(msg)
-        if not self.zones:
-            msg = f"CardChange for {self.key} needs at least one zone"
-            raise ValueError(msg)
-        order = [_ZONE_ORDER[count.zone] for count in self.zones]
-        if any(a >= b for a, b in pairwise(order)):
-            msg = (
-                f"CardChange zones for {self.key} must be in DeckZone order, once each"
-            )
-            raise ValueError(msg)
-        if any(not count.before and not count.after for count in self.zones):
-            msg = f"CardChange for {self.key} lists a zone with no copies"
-            raise ValueError(msg)
-        if not any(count.delta for count in self.zones):
-            msg = f"CardChange for {self.key} has no zone that changed"
-            raise ValueError(msg)
 
     @property
     def before(self) -> int:
@@ -203,39 +152,15 @@ class CardChange:
             deltas[move.target] -= move.count
         return tuple((zone, delta) for zone, delta in deltas.items() if delta)
 
-    @property
-    def is_rezoned(self) -> bool:
-        """Return whether the total is unchanged but moves don't explain it all.
-
-        A key that changed zones outside a pair (e.g. ``main`` to
-        ``default_loadout``) with the same total. Like other cross-pair changes it
-        appears only when the old version is rebuilt with its OLD card data:
-        after a card data update ``latest_version`` raises on a stored card that
-        no longer fits and ``load_latest`` leaves it out.
-        """
-        return self.before > 0 and self.before == self.after and bool(self.residual)
-
 
 @dataclass(frozen=True, slots=True)
 class DecklistDiff:
     """The differences between two decklists (see the module docstring).
 
-    ``changes`` must be sorted by key (name, then pitch) with each key once;
-    ``diff`` builds it that way.
+    ``diff`` sorts ``changes`` by key (name, then pitch), each key once.
     """
 
     changes: tuple[CardChange, ...] = ()
-
-    def __post_init__(self) -> None:
-        """Reject unsorted or repeated keys."""
-        if not isinstance(self.changes, tuple):
-            name = type(self.changes).__name__
-            msg = f"DecklistDiff changes must be a tuple, got {name}"
-            raise TypeError(msg)
-        keys = [change.key for change in self.changes]
-        if any(a >= b for a, b in pairwise(keys)):
-            msg = "DecklistDiff changes must be sorted by key, each key once"
-            raise ValueError(msg)
 
     @property
     def is_empty(self) -> bool:
@@ -262,18 +187,11 @@ class DecklistDiff:
         """Return every move, by key, then ``ZONE_PAIRS`` order."""
         return tuple(move for change in self.changes for move in change.moves)
 
-    @property
-    def rezoned(self) -> tuple[CardChange, ...]:
-        """Return keys with the same total that changed zones outside a pair."""
-        return tuple(change for change in self.changes if change.is_rezoned)
-
     def human_summary(self) -> tuple[str, ...]:
         """Return one plain-English line per change; ``()`` when empty.
 
-        Groups, in order: added, cut, moved, count changes, other zone
-        changes (``rezoned``); keys sorted by name, then pitch. Zones are named
-        by ``ZONE_LABELS``. Other zone changes read ``K: 2 copies, zones
-        changed: -2 in main, +2 in main-deck equipment``. Examples::
+        Groups, in order: added, cut, moved, count changes; keys sorted by name,
+        then pitch. Zones are named by ``ZONE_LABELS``. Examples::
 
             Copper Cog (blue): added, 2 copies in main
             Singularity (red): cut, 3 copies: 2 from main, 1 from sideboard
@@ -296,10 +214,6 @@ class DecklistDiff:
             f"{change.key}: {_copies(change.after)}, was {change.before}; "
             f"{_residual(change)}"
             for change in self.count_changed
-        )
-        lines.extend(
-            f"{change.key}: {_copies(change.after)}, zones changed: {_residual(change)}"
-            for change in self.rezoned
         )
         return tuple(lines)
 

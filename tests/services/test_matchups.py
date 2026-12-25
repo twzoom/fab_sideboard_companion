@@ -175,56 +175,6 @@ def test_matchup_page_unknown_hero_on_sage_deck_raises(
         services.matchup_page(deck_id, pk(KANO_NAME))
 
 
-def test_matchup_page_sage_has_no_fat_deck_option(
-    sage_library: services.core.Library,
-) -> None:
-    deck_id = _sage_deck(sage_library)
-    create_matchup(deck_id, KANO_NAME)
-    page = services.matchup_page(deck_id, pk(KANO_NAME))
-    assert page is not None
-    assert not page.fat_deck_option
-
-
-def test_matchup_page_cc_has_fat_deck_option(
-    clean_library: services.core.Library, clean_deck: int
-) -> None:
-    create_matchup(clean_deck, BRAVO_NAME)
-    page = services.matchup_page(clean_deck, pk(BRAVO_NAME))
-    assert page is not None
-    assert page.fat_deck_option
-
-
-def test_living_legend_matchup_can_be_a_fat_deck(
-    clean_library: services.core.Library,
-) -> None:
-    with get_session(clean_library.engine) as session:
-        deck = repo.create_deck(
-            session,
-            name="Legends",
-            deck_format=Format.LL,
-            decklist=clean_decklist(clean_library.cards),
-            card_db_version="sample-1",
-        )
-        session.commit()
-        deck_id = deck.id
-    assert deck_id is not None
-    create_matchup(deck_id, BRAVO_NAME)
-    page = services.matchup_page(deck_id, pk(BRAVO_NAME))
-    assert page is not None
-    assert page.fat_deck_option
-    services.set_fat_deck(deck_id, pk(BRAVO_NAME), fat=True)
-    assert _matchup(clean_library, deck_id, BRAVO_NAME).fat_deck
-
-
-def test_set_fat_deck_refused_for_sage(sage_library: services.core.Library) -> None:
-    deck_id = _sage_deck(sage_library)
-    create_matchup(deck_id, KANO_NAME)
-    with pytest.raises(ValueError, match="Silver Age has no fat-deck matchups"):
-        services.set_fat_deck(deck_id, pk(KANO_NAME), fat=True)
-    assert not _matchup(sage_library, deck_id, KANO_NAME).fat_deck
-    services.set_fat_deck(deck_id, pk(KANO_NAME), fat=False)
-
-
 def test_matchup_page_shows_illegal_hero_error(
     monkeypatch: pytest.MonkeyPatch,
     clean_library: services.core.Library,
@@ -251,17 +201,11 @@ def test_matchup_settings_round_trip(
     create_matchup(matchup_deck, BRAVO_NAME)
     services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), TurnOrder.FIRST)
     services.set_note(matchup_deck, pk(BRAVO_NAME), "note")
-    services.set_fat_deck(matchup_deck, pk(BRAVO_NAME), fat=True)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
-    assert (found.turn_order, found.note, found.fat_deck) == (
-        TurnOrder.FIRST,
-        "note",
-        True,
-    )
+    assert (found.turn_order, found.note) == (TurnOrder.FIRST, "note")
     services.set_matchup_turn_order(matchup_deck, pk(BRAVO_NAME), None)
-    services.set_fat_deck(matchup_deck, pk(BRAVO_NAME), fat=False)
     found = _matchup(library, matchup_deck, BRAVO_NAME)
-    assert (found.turn_order, found.fat_deck) == (None, False)
+    assert found.turn_order is None
     with pytest.raises(plans.MatchupNotFoundError):
         services.set_note(matchup_deck, pk("Nobody"), "x")
 
@@ -613,7 +557,6 @@ def test_matchup_page_view(
     assert page.status is MatchupStatus.READY
     assert page.reasons == ()
     assert page.turn_order is TurnOrder.FIRST
-    assert page.deck_turn_default is TurnOrder.SECOND
     assert page.note == "Keep the blades"
     assert page.result is not None
     assert page.result.match_deck_count == 60

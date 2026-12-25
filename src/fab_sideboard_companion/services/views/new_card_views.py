@@ -15,18 +15,16 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.hero_names import HeroNamer
     from fab_sideboard_companion.domain.matchup import PlanKey
-    from fab_sideboard_companion.domain.rules import Line
     from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
 
 
 @dataclass(frozen=True)
 class MatchupSuggestion:
-    """A matchup suggested for a card; ``lines`` prefill its new hero rule."""
+    """A matchup suggested for a card, with its reasons."""
 
     plan: PlanKey
     label: str
     reasons: tuple[str, ...]
-    lines: tuple[Line, ...]
 
 
 @dataclass(frozen=True)
@@ -43,8 +41,7 @@ def reason_text(reason: Reason, role_names: Collection[str] = ()) -> str:
     tags = ", ".join(tag_label(tag, role_names) for tag in reason.tags)
     if reason.twin is None:
         return f"{name} adds cards tagged {tags}"
-    equips = any(line.replaces is not None for line in reason.lines)
-    verb = "equips" if equips else "brings in"
+    verb = "equips" if reason.equips else "brings in"
     return f"{name} {verb} {reason.twin}, also tagged {tags}"
 
 
@@ -65,7 +62,6 @@ def card_view(
                 match.plan,
                 match.plan.display(namer.label(match.plan.hero.name)),
                 tuple(reason_text(r, role_names) for r in match.reasons),
-                match.reasons[0].lines,
             )
             for match in found
         ),

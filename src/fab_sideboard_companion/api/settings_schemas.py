@@ -170,7 +170,6 @@ class ProgressOut(BaseModel):
     """What the running download reports; ``running`` is false when none runs."""
 
     running: bool
-    job: str | None
     stage: str | None
     step: int | None
     total: int | None
@@ -179,10 +178,9 @@ class ProgressOut(BaseModel):
     def of(cls, progress: JobProgress | None) -> Self:
         """Return the model of ``progress`` (``None``: nothing runs)."""
         if progress is None:
-            return cls(running=False, job=None, stage=None, step=None, total=None)
+            return cls(running=False, stage=None, step=None, total=None)
         return cls(
             running=True,
-            job=progress.job,
             stage=progress.stage,
             step=progress.step,
             total=progress.total,

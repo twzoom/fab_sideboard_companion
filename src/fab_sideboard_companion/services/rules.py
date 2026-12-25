@@ -2,18 +2,16 @@
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.rules import Rule, new_rule_id
 from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.views import rule_views
 from fab_sideboard_companion.store import plans, repo
+lazy from fab_sideboard_companion.domain.rules import Rule
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from sqlmodel import Session
 
-    from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.store.models import Deck
 
 
@@ -55,56 +53,6 @@ def get_rule(deck_id: int, rule_id: str) -> Rule:
         return _deck_rule(session, repo.get_deck(session, deck_id), rule_id)
 
 
-def save_rule(
-    deck_id: int,
-    draft: rule_views.RuleDraft,
-    rule_id: str | None,
-    *,
-    plan: PlanKey | None = None,
-) -> tuple[str, ...]:
-    """Save the draft as a new rule (last) or as an edit of ``rule_id``.
-
-    Without ``plan`` it is a general rule, with one a rule of its hero. A new
-    rule gets a fresh id, goes after every other rule of its scope and, as a
-    hero rule, is on in ``plan`` only; an edit
-    keeps the id, scope and priority and must be in the same scope. Returns the
-    messages that stopped it (empty on success); nothing is written then.
-
-    Raises:
-        RuleNotFoundError: ``rule_id`` is not a rule of the deck.
-        DeckNotFoundError: no deck has ``deck_id``.
-        MatchupNotFoundError: a new rule and the deck has no matchup ``plan``.
-
-    """
-    key = None if plan is None else plan.hero
-    with _write_session() as session:
-        deck = repo.get_deck(session, deck_id)
-        if rule_id is None:
-            built = rule_views.build_rule(
-                draft, rule_id=new_rule_id(), priority=0, cards=_cards(), hero=key
-            )
-            if isinstance(built, tuple):
-                return built
-            if plan is None:
-                plans.add_rule_last(session, deck, built)
-            else:
-                plans.add_hero_rule(session, deck, built, plan)
-        else:
-            old = _deck_rule(session, deck, rule_id)
-            if old.hero != key:
-                if old.hero is not None and key is None:
-                    return ("Hero-specific rules are edited on the matchup page.",)
-                return ("This rule belongs to another scope.",)
-            built = rule_views.build_rule(
-                draft, rule_id=old.id, priority=old.priority, cards=_cards(), hero=key
-            )
-            if isinstance(built, tuple):
-                return built
-            plans.save_rule(session, deck, built)
-        session.commit()
-    return ()
-
-
 def change_general_rule(
     deck_id: int,
     rule_id: str,
@@ -130,7 +78,7 @@ def change_general_rule(
         if isinstance(draft, tuple):
             return draft
         built = rule_views.build_rule(
-            draft, rule_id=old.id, priority=old.priority, cards=_cards(), hero=None
+            draft, rule_id=old.id, priority=old.priority, cards=_cards()
         )
         if isinstance(built, tuple):
             return built
@@ -139,27 +87,22 @@ def change_general_rule(
     return ()
 
 
-def move_rule(
-    deck_id: int, rule_id: str, step: int, *, hero: str | None = None
-) -> None:
-    """Move rule ``rule_id`` by ``step`` places (-1 up, 1 down) in its scope.
+def move_rule(deck_id: int, rule_id: str, step: int) -> None:
+    """Move general rule ``rule_id`` by ``step`` places (-1 up, 1 down).
 
-    The scope is the general rules, or the rules of ``hero``. Every rule of the
-    scope gets a new priority (0, 1, 2, ...); a move past either end changes
-    nothing.
+    Every general rule gets a new priority (0, 1, 2, ...); a move past either end
+    changes nothing.
 
     Raises:
-        RuleNotFoundError: ``rule_id`` is not a rule of that scope in the deck.
+        RuleNotFoundError: ``rule_id`` is not a general rule of the deck.
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    key = None if hero is None else CardKey(hero)
     with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
-        ids = [r.id for r in plans.list_rules(session, deck) if r.hero == key]
+        ids = [r.id for r in plans.list_rules(session, deck) if r.hero is None]
         if rule_id not in ids:
-            scope = "general" if hero is None else f"{CardKey(hero)}"
-            msg = f"The deck has no {scope} rule {rule_id!r}"
+            msg = f"The deck has no general rule {rule_id!r}"
             raise plans.RuleNotFoundError(msg)
         index = ids.index(rule_id)
         target = index + step

@@ -8,7 +8,6 @@ from fab_sideboard_companion.services.core import (
     DECK_UNREADABLE,
     _cards,
     _id,
-    _now,
     _session,
     _write_session,
 )
@@ -53,7 +52,6 @@ def list_decks() -> list[DeckSummary]:
                 deck.name,
                 deck.hero_name,
                 deck.format,
-                deck_views.format_modified(deck.modified_at, now=_now()),
                 pending.load_pending(session, deck) is not None,
                 _pitch_counts(session, deck, cards),
             )
@@ -91,9 +89,7 @@ def deck_view(deck_id: int) -> DeckView:
             format=deck.format,
             link=deck.fabrary_link,
             fabrary_name=deck.fabrary_name,
-            modified=deck_views.format_modified(deck.modified_at, now=_now()),
             turn_order=deck.turn_order_default.value,
-            card_db_version=deck.card_db_version,
             split_mode=deck.pdf_split_mode,
             review_pending=pending.load_pending(session, deck) is not None,
         )

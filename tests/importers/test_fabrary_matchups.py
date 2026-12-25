@@ -48,7 +48,6 @@ from fab_sideboard_companion.importers.fabrary.matchups import (
     read_plan,
     rule_name,
     suggest_plan,
-    suggest_target,
 )
 from fab_sideboard_companion.importers.fabrary.pdf import (
     ChangeAction,
@@ -100,10 +99,9 @@ def map_names(
 def suggest(
     name: str,
     heroes: Sequence[Card],
-    every: Sequence[Card] = (),
     aliases: HeroAliases = NO_ALIASES,
 ) -> PlanGuess:
-    return suggest_plan(name, heroes, every, aliases=aliases)
+    return suggest_plan(name, heroes, aliases=aliases)
 
 
 def test_full_name_maps() -> None:
@@ -814,7 +812,7 @@ def test_suggest_plan_without_a_hero(name: str) -> None:
 
 
 def test_suggest_plan_shared_short_name() -> None:
-    """Two heroes are "Arakni": no hero, the plan from the rest, both candidates."""
+    """Two heroes are "Arakni": no hero, the plan from the rest."""
     guess = suggest("Arakni: Peter", HEROES)
     assert guess.heroes == ()
     assert (guess.kind, guess.name, guess.exact) == (PlanKind.CUSTOM, "Peter", True)
@@ -822,7 +820,6 @@ def test_suggest_plan_shared_short_name() -> None:
         ListedHero(
             "Arakni",
             problem=ListProblem.SHARED,
-            candidates=(key("Arakni, Huntsman"), key("Arakni, Marionette")),
         ),
     )
     assert suggest("Arakni first", HEROES).kind is PlanKind.FIRST
@@ -845,52 +842,6 @@ def test_a_full_name_beats_a_alias_beats_a_short_name() -> None:
     assert suggest("Betsy", HEROES, aliases=aliases).heroes == (
         key("Arakni, Huntsman"),
     )
-
-
-@pytest.mark.parametrize(
-    ("name", "guess"),
-    [
-        ("Dorinthea: Anthony", "Anthony"),
-        ("Dorinthea", "Dorinthea"),
-        ("Dorinthea " + "y" * 60, "y" * 40),
-        ("Arakni: Peter", "Peter"),
-        ("Aggro list", "Aggro list"),
-        ("Aggro " + "y" * 60, ("Aggro " + "y" * 60)[:40]),
-        ("Betsy and Dorinthea, Draconic", "Draconic"),
-        (" - ", ""),
-    ],
-)
-def test_suggest_plan_custom_guess(name: str, guess: str) -> None:
-    assert suggest(name, HEROES, HEROES).name_guess == guess
-
-
-@pytest.mark.parametrize(
-    ("name", "tags", "found"),
-    [
-        ("Wizard", (), ("@class:wizard", PlanKind.PLAIN)),
-        ("lightning (first)", (), ("@talent:lightning", PlanKind.FIRST)),
-        ("Aggro???", (), ("@tag:Aggro", PlanKind.PLAIN)),
-        ("Fatigue??? 2nd", (), ("@tag:Fatigue", PlanKind.SECOND)),
-        ("midrange", ("MidRange",), ("@tag:MidRange", PlanKind.PLAIN)),
-        ("Aggro", ("aggro", "Aggro"), ("@tag:Aggro", PlanKind.PLAIN)),
-        ("AGGRO", ("aggro", "Aggro"), None),
-        ("Go wide first", ("go wide",), ("@tag:go wide", PlanKind.FIRST)),
-        ("arcane first", ("arcane first",), ("@tag:arcane first", PlanKind.PLAIN)),
-        ("Light Aggro", (), None),
-        ("Wizard stuff", (), None),
-        ("Go first", ("Go first",), None),
-        ("???", (), None),
-    ],
-)
-def test_suggest_target(
-    name: str, tags: tuple[str, ...], found: tuple[str, PlanKind] | None
-) -> None:
-    heroes = [
-        make_card("Kano", Pitch.WHITE, classes=frozenset({"wizard"})),
-        make_card("Oldhim", Pitch.WHITE, essence=frozenset({"lightning"})),
-    ]
-    guess = suggest_target(name, heroes, tags)
-    assert (None if guess is None else (guess.target.name, guess.kind)) == found
 
 
 # --- Names listing several heroes ----------------------------------------------
@@ -929,14 +880,13 @@ KAYO = key("Kayo, Armed and Dangerous")
 def test_suggest_plan_for_a_list(
     name: str, heroes: tuple[CardKey, ...], kind: PlanKind, variant: str
 ) -> None:
-    guess = suggest(name, HEROES, HEROES)
+    guess = suggest(name, HEROES)
     assert (guess.heroes, guess.kind, guess.name) == (heroes, kind, variant)
     assert tuple(item.hero for item in guess.listed) == heroes
 
 
 def test_list_names_heroes_it_cannot_preselect() -> None:
-    other = make_card("Bravo, Showstopper", Pitch.WHITE)
-    guess = suggest("Arakni & Bravo and Dorinthea, Draconic", HEROES, (*HEROES, other))
+    guess = suggest("Arakni & Dorinthea, Draconic", HEROES)
     assert guess == PlanGuess(
         (DORI,),
         PlanKind.CUSTOM,
@@ -945,19 +895,10 @@ def test_list_names_heroes_it_cannot_preselect() -> None:
             ListedHero(
                 "Arakni",
                 problem=ListProblem.SHARED,
-                candidates=(key("Arakni, Huntsman"), key("Arakni, Marionette")),
             ),
-            ListedHero("Bravo, Showstopper", problem=ListProblem.ILLEGAL),
             ListedHero("Dorinthea Ironsong", DORI),
         ),
-        name_guess="Draconic",
     )
-
-
-def test_a_legal_short_name_beats_a_full_name_not_legal() -> None:
-    young = make_card("Dorinthea", Pitch.WHITE)
-    guess = suggest("Betsy and Dorinthea", HEROES, (*HEROES, young))
-    assert guess.heroes == (BETSY, DORI)
 
 
 @pytest.mark.parametrize(
@@ -968,32 +909,18 @@ def test_a_legal_short_name_beats_a_full_name_not_legal() -> None:
         ("Dorinthea vs Betsy", "vs Betsy"),
     ],
 )
-@pytest.mark.parametrize("legal", [True, False])
-def test_one_hero_is_suggested_as_before(
-    name: str, variant: str, *, legal: bool
-) -> None:
-    librarian = make_card("The Librarian, Magister of History", Pitch.WHITE)
-    every = (*HEROES, librarian)
-    guess = suggest(name, every if legal else HEROES, every)
-    assert guess == PlanGuess((DORI,), PlanKind.CUSTOM, variant, name_guess=variant)
+def test_one_hero_is_suggested_as_before(name: str, variant: str) -> None:
+    guess = suggest(name, HEROES)
+    assert guess == PlanGuess((DORI,), PlanKind.CUSTOM, variant)
 
 
 @pytest.mark.parametrize("name", ["Draconic: Betsy and Dorinthea", "Aggro and Betsy"])
 def test_a_list_must_start_the_name(name: str) -> None:
-    assert suggest(name, HEROES, HEROES) == PlanGuess(name_guess=name)
-
-
-@pytest.mark.slow
-def test_the_issue_example_on_real_cards(pdf_card_db: CardDatabase) -> None:
-    every = [c for c in pdf_card_db if c.is_hero and not c.is_back_face]
-    guess = suggest("Fai and Cindra, Draconic", pdf_card_db.heroes(Format.CC), every)
-    assert [key.name.split(",")[0] for key in guess.heroes] == ["Cindra"]
-    assert [item.problem for item in guess.listed] == [ListProblem.ILLEGAL, None]
-    assert (guess.kind, guess.name) == (PlanKind.CUSTOM, "Draconic")
+    assert suggest(name, HEROES) == PlanGuess()
 
 
 def test_a_shared_name_listed_twice_is_named_once() -> None:
-    guess = suggest("arakni and Arakni", HEROES, HEROES)
+    guess = suggest("arakni and Arakni", HEROES)
     assert [(item.text, item.problem) for item in guess.listed] == [
         ("arakni", ListProblem.SHARED)
     ]

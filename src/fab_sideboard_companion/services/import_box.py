@@ -16,7 +16,6 @@ from fab_sideboard_companion.importers import InputKind, input_kind
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from fab_sideboard_companion.services.views.models import DroppedFile
 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 """The limit for one dropped file or pasted text (owner decision: 2 MB)."""
@@ -25,9 +24,7 @@ PDF_PASTED = "A PDF was pasted as text; drop the PDF file itself instead."
 
 _EXTENSIONS = (".pdf", ".txt")
 _MAX_ENCODED = 4 * ((MAX_UPLOAD_BYTES + 2) // 3)
-_PREVIEW_LENGTH = 60
 _ORDER = (InputKind.TEXT, InputKind.PDF)
-_KIND_NAMES = {InputKind.TEXT: "Text", InputKind.PDF: "PDF"}
 
 
 @dataclass(frozen=True)
@@ -67,13 +64,6 @@ def _oversize_file(name: str, size: int) -> str:
         f"{name} is {_megabytes(size)}; a file can be at most 2 MB. "
         "Use the decklist registration pdf from Fabrary."
     )
-
-
-def too_big(dropped: DroppedFile) -> str | None:
-    """Return the 2 MB message for a file over the limit, else ``None``."""
-    if dropped.size <= MAX_UPLOAD_BYTES:
-        return None
-    return _oversize_file(dropped.name, dropped.size)
 
 
 def _file(entry: Mapping[str, object], name: str, size: int) -> ImportItem:
@@ -163,38 +153,6 @@ def received(items: Sequence[ImportItem], payload: object) -> BoxUpdate:
     return BoxUpdate(
         tuple(box[kind] for kind in _ORDER if kind in box), tuple(problems)
     )
-
-
-def without(items: Sequence[ImportItem], kind: InputKind) -> tuple[ImportItem, ...]:
-    """Return the box without the item of ``kind``."""
-    return tuple(item for item in items if item.kind is not kind)
-
-
-def title(item: ImportItem) -> str:
-    """Return the item's name in the box."""
-    return "Pasted text" if item.name is None else item.name
-
-
-def detail(item: ImportItem) -> str:
-    """Return the item's facts: a paste's lines, a file's kind and size."""
-    if item.name is None:
-        count = len(str(item.data).strip().splitlines())
-        return f"{count} line{'' if count == 1 else 's'}"
-    if item.size >= 1024 * 1024:
-        size = _megabytes(item.size)
-    else:
-        size = f"{max(1, round(item.size / 1024))} KB"
-    return f"{_KIND_NAMES[item.kind]} · {size}"
-
-
-def preview(item: ImportItem) -> str | None:
-    """Return a paste's first line, cut at 60 characters; ``None`` for a file."""
-    if item.name is not None or not isinstance(item.data, str):
-        return None
-    first = item.data.strip().splitlines()[0].strip()
-    if len(first) <= _PREVIEW_LENGTH:
-        return first
-    return f"{first[:_PREVIEW_LENGTH]} …"
 
 
 @dataclass(frozen=True)

@@ -206,12 +206,12 @@ def test_tag_swap_count(db: CardDatabase) -> None:
     # picks it; it has two sideboard copies itself.
     others = roles((OTHER, "wall"), (FUTURE, "wall"), (UNDATED, "wall"), (CUT, "slow"))
     others = others.sync_rankings({key: frozenset() for key in decklist(db).card_keys})
-    (capped,) = matches(
+    capped = matches(
         db, NEW, [rule(1, *slow_swap(3))], others.add_role_tag(NEW, "wall")
     )
 
-    assert one.reasons[0].lines == deck_swap(ins={NEW: 1})
-    assert capped.reasons[0].lines == deck_swap(ins={NEW: 2})
+    assert not one.reasons[0].equips
+    assert len(capped) == 1
 
 
 @pytest.mark.parametrize(
@@ -225,8 +225,6 @@ def test_role_twin(db: CardDatabase, lines: tuple[Line, ...]) -> None:
 
     (reason,) = found.reasons
     assert (reason.twin, reason.tags) == (TWIN, ("wall",))
-    # NEW has two sideboard copies.
-    assert reason.lines == deck_swap(ins={NEW: 2})
 
 
 def test_inferred_twin_ignored(db: CardDatabase) -> None:
@@ -255,7 +253,6 @@ def test_reason_order(db: CardDatabase) -> None:
     assert [r.rule for r in found.reasons] == [first, later, own]
     low = min(CUT, TWIN)
     assert found.reasons[0].twin == low
-    assert found.reasons[0].lines == deck_swap(ins={NEW: 2 if low == CUT else 1})
 
 
 def test_excluded(db: CardDatabase) -> None:
@@ -306,7 +303,7 @@ def test_equipment_zone(db: CardDatabase) -> None:
 
     (found,) = matches(db, SPARE_HEAD, [rule(1, *FUTURE_TWIN)], tags)
 
-    assert found.reasons[0].lines == swap_lines(LOADOUT_HEAD, SPARE_HEAD)
+    assert found.reasons[0].equips
     assert found.reasons[0].twin == FUTURE_HEAD
 
 
@@ -333,7 +330,7 @@ def test_equipment_fits_what_the_line_replaces(db: CardDatabase) -> None:
     assert matches(db, SPARE_HEAD, [chest], tags) == ()
     head = rule(1, *swap_lines(LOADOUT_HEAD, WORN_PLATE))
     (found,) = matches(db, SPARE_HEAD, [head], tags)
-    assert found.reasons[0].lines == swap_lines(LOADOUT_HEAD, SPARE_HEAD)
+    assert found.reasons[0].equips
 
 
 @pytest.mark.parametrize(
@@ -362,18 +359,7 @@ def test_equipment_weapon(db: CardDatabase) -> None:
         db, SPARE_BLADE, [rule(1, *great)], tags, decklist=decklist(db, blade=1)
     )
 
-    assert found.reasons[0].lines == swap_lines(LOADOUT_BLADE_B, SPARE_BLADE)
-
-
-def test_equipment_count_is_capped_by_the_copies(db: CardDatabase) -> None:
-    tags = roles((SPARE_BLADE, "wall"), (GREAT_BLADE, "wall"))
-    two = swap_lines(LOADOUT_BLADE_B, GREAT_BLADE, 2)
-
-    (found,) = matches(
-        db, SPARE_BLADE, [rule(1, *two)], tags, decklist=decklist(db, blade=1)
-    )
-
-    assert found.reasons[0].lines == swap_lines(LOADOUT_BLADE_B, SPARE_BLADE, 1)
+    assert found.reasons[0].equips
 
 
 def test_equipment_modular(db: CardDatabase) -> None:
@@ -385,7 +371,7 @@ def test_equipment_modular(db: CardDatabase) -> None:
     )
 
     (reason,) = found.reasons
-    assert reason.lines == swap_lines(LOADOUT_CHEST, PLATE)
+    assert reason.equips
 
 
 def test_a_loadout_holding_the_item_is_not_suggested(db: CardDatabase) -> None:
@@ -418,7 +404,7 @@ def test_spare_equipment_is_in_the_sideboard(db: CardDatabase) -> None:
         loadout_choice=clean.default_loadout,
     )
 
-    assert found.reasons[0].lines == swap_lines(LOADOUT_HEAD, SPARE_HEAD)
+    assert found.reasons[0].equips
 
 
 PLAIN_BRAVO = Matchup(hero=BRAVO)

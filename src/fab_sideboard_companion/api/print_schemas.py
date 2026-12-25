@@ -80,7 +80,6 @@ class PdfSettingsModel(BaseModel):
 class PrintViewOut(_Out):
     """What the Print screen knows of the deck, before any preview."""
 
-    deck_name: str
     matchups: int
     """How many matchups print."""
     needs_attention: int
@@ -100,7 +99,6 @@ def print_view_out(
 ) -> PrintViewOut:
     """Return ``view`` with the PDF library problem, if any."""
     return PrintViewOut(
-        deck_name=view.deck_name,
         matchups=view.matchups,
         needs_attention=view.needs_attention,
         archived=view.archived,
@@ -115,9 +113,7 @@ class StatRowOut(_Out):
 
     tag: str
     label: str
-    chip: str
     total: bool
-    vanished: bool
     captions: list[str]
 
 
@@ -142,9 +138,7 @@ def stats_out(view: StatsView) -> StatsOut:
             StatRowOut(
                 tag=row.tag,
                 label=row.label,
-                chip=row.chip,
                 total=row.total,
-                vanished=row.vanished,
                 captions=list(row.captions),
             )
             for row in view.rows

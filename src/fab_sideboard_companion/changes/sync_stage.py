@@ -1,14 +1,13 @@
 """Sync staging: build what a sync would change; save nothing.
 
 The flow: ``parse_exports``/``parse_inputs`` (``ImportFailedError`` on bad
-input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
-one of its ``options`` -> ``stage_sync`` with the chosen ``SyncTarget`` -> the
-review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
-``pick_target`` is in ``sync_target``, ``confirm_sync`` in ``sync_confirm``.
+input) -> ``stage_sync`` with a ``SyncTarget`` (``sync_target``) -> the review
+shows the ``StagedSync`` -> ``confirm_sync`` (``sync_confirm``) -> the caller
+commits.
 A sync never changes a deck's hero (see ``sync_target``).
 
 Everything kept across requests is plain immutable data holding deck ids,
-never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and the staged types.
+never ``Deck`` rows: ``SyncTarget`` and the staged types.
 ``stage_sync`` saves nothing.
 
 ``StagedChange`` is what every staged change of a deck holds, and all that
@@ -61,13 +60,11 @@ from fab_sideboard_companion.importers import build_deck
 from fab_sideboard_companion.importers.fabrary.deck import (
     FORMAT_TITLES,
     FormatChoice,
-    SplitNoteKind,
 )
 from fab_sideboard_companion.store.models import (
     decode_choice,
     decode_modular_zones,
 )
-from fab_sideboard_companion.store.plan_copy import count_plan
 from fab_sideboard_companion.store.repo import (
     DeckNotFoundError,
     NoDeckVersionError,
@@ -89,13 +86,8 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.importers import ParsedExports
     from fab_sideboard_companion.importers.fabrary.deck import SplitNote, UnsidedReport
     from fab_sideboard_companion.store.models import Deck
-    from fab_sideboard_companion.store.plan_copy import PlanCopy
     from fab_sideboard_companion.store.repo import LeftOutCard, StoredDeckList
 
-KEPT_SPLIT_NOTES = frozenset(
-    {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
-)
-"""Split notes a sync review shows beside the diff (the diff's boundary rule)."""
 SPLIT_MODE_TITLES = {
     PdfSplitMode.INFER: "Infer from Fabrary's matchups",
     PdfSplitMode.KEEP: "Keep my saved split",
@@ -204,8 +196,8 @@ class ExportFacts:
     """What an export brought beside the decklist; a pending review keeps it.
 
     ``deck_link`` is the export's link. ``pdf_has_matchups`` is whether a
-    decklist registration pdf has any (False without one). ``split_notes`` keeps
-    only ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``unsided`` is the
+    decklist registration pdf has any (False without one). ``split_notes`` and
+    ``warnings`` are the import's. ``unsided`` is the
     import's ``UnsidedReport`` (read it with ``unsided.current_report``).
     """
 
@@ -229,9 +221,8 @@ class StagedChange:
     ``split_mode`` is how a sync with a PDF set the split and what
     ``confirm_sync`` saves: the review's choice, else the target deck's
     ``pdf_split_mode`` (``INFER`` for a new deck, which ``confirm_sync`` saves
-    as ``KEEP``), ``None`` without a PDF (see ``StagedSync.split_label``; an
-    existing ``INFER`` deck keeps its split when the decklist registration pdf
-    has no matchups). A deck page edit that moved cards sets ``KEEP``.
+    as ``KEEP``), ``None`` without a PDF (an existing ``INFER`` deck keeps its
+    split when the decklist registration pdf has no matchups). A deck page edit that moved cards sets ``KEEP``.
     ``loadout`` is ``derive_default`` of the new main equipment with
     ``kept_choice``: a ``NeedsChoice`` means the user must pick a default
     loadout, now or later on the deck page.
@@ -378,41 +369,13 @@ class StagedSync(StagedChange):
     zones (the split to confirm). ``other_split`` is what the other PDF split
     mode would give, only when it is another decklist (an existing deck and a
     PDF with matchups). ``newest_deck_id`` is the highest deck id when staged (a
-    new deck's stage is stale once a newer deck exists). ``copy_from`` is the
-    saved deck a new deck copies its plan from (``copy_source_name`` its name,
-    ``copy_counts`` what it holds when staged; ``confirm_sync`` copies what is
-    stored then), else ``None``.
+    new deck's stage is stale once a newer deck exists).
     """
 
     export: ExportFacts = field()  # ``field()``: no inherited ``None`` default
     diff: DecklistDiff
     newest_deck_id: int | None
     other_split: SplitOption | None = None
-    copy_from: int | None = None
-    copy_source_name: str | None = None
-    copy_counts: PlanCopy | None = None
-
-    @property
-    def split_label(self) -> str:
-        """Return where the staged main/sideboard split comes from, for the review."""
-        if self.split_mode is None:
-            if self.before is not None:
-                return "Split: kept from your saved split"
-            return "Split: everything in main (a card list txt doesn't mark sideboard cards)"
-        if self.before is not None:
-            return self._existing_pdf_label()
-        if self.export.pdf_has_matchups:
-            return "Split: inferred from Fabrary's matchups"
-        return (
-            "Split: the decklist registration pdf has no matchups, everything in main"
-        )
-
-    def _existing_pdf_label(self) -> str:
-        if self.split_mode is PdfSplitMode.KEEP:
-            return "Split: kept from your saved split"
-        if self.export.pdf_has_matchups:
-            return "Split: inferred from Fabrary's matchups"
-        return "Split: kept from your saved split (the decklist registration pdf has no matchups)"
 
     @property
     def is_empty(self) -> bool:
@@ -431,13 +394,6 @@ class StagedSync(StagedChange):
         )
 
 
-class StageChoice(FormatChoice, total=False):
-    """The optional keywords of ``stage_sync``: ``fmt`` and ``copy_from``."""
-
-    copy_from: int | None
-    """The saved deck a new deck copies its plan from."""
-
-
 def stage_sync(
     session: Session,
     database: CardDatabase,
@@ -445,7 +401,7 @@ def stage_sync(
     target: SyncTarget,
     *,
     split_mode: PdfSplitMode | None = None,
-    **choice: Unpack[StageChoice],
+    **choice: Unpack[FormatChoice],
 ) -> StagedSync:
     """Stage a sync of ``parsed`` into ``target``; save nothing.
 
@@ -463,26 +419,21 @@ def stage_sync(
     that is open, ``fmt`` is the user's pick from ``parsed.format_options``.
     ``fmt`` is ignored when no choice is open.
 
-    ``copy_from`` (a new deck only) is a saved deck with the export's hero whose
-    plan the new deck copies on confirm (``store.plan_copy``).
-
     A sync never changes a deck's hero: an existing ``target`` with another
-    hero than the export's is refused (``pick_target`` never offers such a
-    target).
+    hero than the export's is refused.
 
     Raises:
         ImportFailedError: building the deck failed (only ``previous``-related
             problems are left after ``parse_exports``).
-        StaleSyncError: the target deck or the ``copy_from`` deck no longer exists.
+        StaleSyncError: the target deck no longer exists.
         FormatNeededError: a new deck's format is open and ``fmt`` is not given.
-        SyncError: ``fmt`` is not one of the open choices; ``copy_from`` is given
-            for an existing deck or names a deck of another hero; the target deck has
+        SyncError: ``fmt`` is not one of the open choices; the target deck has
             another hero; the last approved version is missing, or its hero no longer fits the card data (other cards that
             don't are left out, see ``StagedChange.left_out``).
         ValueError: ``database`` has no ``version``.
 
     """
-    fmt, copy_from = choice.get("fmt"), choice.get("copy_from")
+    fmt = choice.get("fmt")
     version = database.version
     if not version:
         msg = "The card database has no version; load it with CardDatabase.load"
@@ -502,7 +453,6 @@ def stage_sync(
             raise SyncError(msg)
         stored = previous_of(session, deck, database)
         previous, left_out = stored.decklist, stored.left_out
-    source = _copy_source(session, parsed, before, copy_from)
     staged_mode: PdfSplitMode | None = None
     if parsed.pdf is not None:
         if before is None:
@@ -541,9 +491,7 @@ def stage_sync(
             deck_link=imported.deck_link,
             pdf_has_matchups=has_matchups,
             warnings=imported.warnings,
-            split_notes=tuple(
-                note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
-            ),
+            split_notes=imported.split_notes,
             unsided=imported.unsided,
         ),
         loadout=derive_default(
@@ -556,9 +504,6 @@ def stage_sync(
         card_db_version=version,
         newest_deck_id=newest_deck_id(session),
         left_out=left_out,
-        copy_from=None if source is None else copy_from,
-        copy_source_name=None if source is None else source.name,
-        copy_counts=None if source is None else count_plan(session, source),
         other_split=(
             _other_split(database, parsed, previous, decklist, keep_split=keep_split)
             if before is not None and has_matchups
@@ -607,28 +552,6 @@ def _other_split(
     if other == decklist:
         return None
     return SplitOption(PdfSplitMode.INFER if keep_split else PdfSplitMode.KEEP, other)
-
-
-def _copy_source(
-    session: Session,
-    parsed: ParsedExports,
-    before: DeckState | None,
-    copy_from: int | None,
-) -> Deck | None:
-    """Return the deck to copy a plan from (``None`` without ``copy_from``)."""
-    if copy_from is None:
-        return None
-    if before is not None:
-        msg = "Only a new deck can copy a plan from another deck"
-        raise SyncError(msg)
-    source = load_deck(session, copy_from, "deck to copy from")
-    if source.hero_key != parsed.hero_key:
-        msg = (
-            f"{source.name} is a {source.hero_key} deck, but the export's hero is "
-            f"{parsed.hero_key}: a plan copies only between decks of one hero"
-        )
-        raise SyncError(msg)
-    return source
 
 
 def previous_of(session: Session, deck: Deck, database: CardDatabase) -> StoredDeckList:

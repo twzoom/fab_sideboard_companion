@@ -340,14 +340,7 @@ class _AppRecord(BaseModel):
 
 def url_from_record(root: Path, number: int) -> str:
     """Return the URL of the issue's review app, from the main checkout ``root``."""
-    relative = Path("apps") / f"{number}.json"
-    record = root / ".agents" / relative
-    legacy = root / ".claude" / relative
-    if legacy.exists():
-        if record.exists():
-            msg = f"conflicting app records: {record} and {legacy}"
-            raise UsageError(msg)
-        record = legacy
+    record = root / ".agents" / "apps" / f"{number}.json"
     try:
         port = _AppRecord.model_validate_json(record.read_bytes()).port
     except (OSError, ValidationError) as error:

@@ -1,7 +1,7 @@
 """Plain data the screens draw: views built by ``services/``.
 
 The library's own types are used wherever they exist (``ParsedExports``,
-``DeckChoice``, ``StagedSync``, ``StagedChange``, ``DeckList``,
+``StagedSync``, ``StagedChange``, ``DeckList``,
 ``NeedsChoice``, ``Flag``); the classes here only carry what a screen shows
 and the library has no type for (a deck page, a loadout line with its icon, a count with its caption, ...).
 Nothing here holds a ``Deck`` row: views are read before the session closes.
@@ -40,48 +40,6 @@ def format_title(deck_format: Format) -> str:
 
 
 @dataclass(frozen=True)
-class DroppedFile:
-    """A file given to an uploader: its name, size and bytes.
-
-    A file over the 2 MB limit is never read: its ``data`` is empty.
-    """
-
-    name: str
-    size: int
-    data: bytes
-
-
-@dataclass(frozen=True)
-class ParsedSummary:
-    """What an import read, for the target choice."""
-
-    sources: str
-    """One of "card list txt and decklist registration pdf", "card list txt" or
-    "decklist registration pdf only" (what the target choice shows after "Exports:")."""
-    has_text: bool
-    name: str | None
-    """The card list txt's deck name (``None`` for a decklist registration pdf alone)."""
-    hero: str
-    format: Format | None
-    """The deck's format; ``None`` while open (the user picks one of ``format_options``)."""
-    stated_format: Format | None
-    """The card list txt's format; ``None`` for a decklist registration pdf alone."""
-    deck_link: str | None
-    format_options: tuple[Format, ...]
-    """The formats to pick from while the format is open, else ``()``."""
-    legal_formats: tuple[Format, ...]
-    """The formats the hero is legal in, ignoring bans (``()``: in none)."""
-
-    @property
-    def legal_titles(self) -> str:
-        """Return the legal formats' titles: "A and B", three as "A, B and C"."""
-        titles = [format_title(fmt) for fmt in self.legal_formats]
-        if len(titles) <= 1:
-            return "".join(titles)
-        return f"{', '.join(titles[:-1])} and {titles[-1]}"
-
-
-@dataclass(frozen=True)
 class DeckSummary:
     """One row of the sidebar deck list."""
 
@@ -89,8 +47,6 @@ class DeckSummary:
     name: str
     hero: str
     format: Format
-    modified: str
-    """When the deck changed, as the picker shows it (``deck_views.format_modified``)."""
     review_pending: bool = False
     """The deck has a staged sync waiting for its review."""
     pitch_counts: tuple[int, ...] = ()
@@ -224,7 +180,6 @@ class ItemChip:
     note: str = ""
     reason: str = ""
     left: int = 0
-    waits: str = ""
 
 
 @dataclass(frozen=True)
@@ -262,10 +217,7 @@ class DeckView:
     format: Format
     link: str | None
     fabrary_name: str | None
-    modified: str
-    """When the deck changed, as the page shows it (``deck_views.format_modified``)."""
     turn_order: str
-    card_db_version: str
     split_mode: PdfSplitMode
     metrics: tuple[Metric, ...] = ()
     flags: tuple[Flag, ...] = ()
@@ -320,23 +272,6 @@ class Confirmed:
     """Main deck cards no Fabrary matchup mentions, as the confirmed split left them."""
 
 
-# --- Matchup import -------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class MatchupLine:
-    """A Fabrary matchup's summary line: turn order, cards, changes, note.
-
-    ``changes`` are the signed change lines (the screen draws the cards with
-    the pitch setting); ``note`` is ``""`` without one.
-    """
-
-    turn_order: str
-    cards: str
-    changes: tuple[tuple[int, CardKey], ...]
-    note: str
-
-
 # --- Import of a new deck ------------------------------
 
 
@@ -355,7 +290,6 @@ class NewDeckImport:
     """What importing a new deck did, for the page it opens on."""
 
     deck_id: int
-    deck_name: str
     matchups: MatchupState
     matchups_created: int
     unclear_names: int

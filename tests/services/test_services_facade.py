@@ -34,19 +34,6 @@ PATCHED_IN_CORE = {
 }
 
 
-# Re-exports no API route or script calls: card data actions kept for a later screen and
-# the fat-deck marking the web app lacks (owner decision). A new re-export needs a caller.
-NO_CALLER_YET = {
-    "CARD_DATA_ERRORS",
-    "MAX_UPLOAD_BYTES",
-    "apply_card_data",
-    "card_data_version",
-    "decks_need_card_data",
-    "load_card_data",
-    "set_fat_deck",
-}
-
-
 def parsed(path: Path) -> ast.Module:
     return ast.parse(path.read_text(encoding="utf-8"))
 
@@ -91,7 +78,7 @@ def test_every_reexport_has_a_caller() -> None:
     for _path, tree in callers():
         used |= reads(tree)
         used |= {name for module, name in imports(tree) if module == PACKAGE}
-    assert exported - used == NO_CALLER_YET
+    assert exported - used == set()
 
 
 def test_nothing_reaches_past_the_facade() -> None:

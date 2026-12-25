@@ -1,8 +1,7 @@
 """New sideboard cards a sync added, and their per-matchup dismissals.
 
 Same conventions as ``store/repo.py``: the ``Session`` comes first, functions
-flush but never commit, and a ``deck`` must be loaded in that same session. Like
-the notices these are hints: no writer stamps ``Deck.modified_at``.
+flush but never commit, and a ``deck`` must be loaded in that same session. These are hints: no writer stamps ``Deck.modified_at``.
 """
 
 from dataclasses import dataclass

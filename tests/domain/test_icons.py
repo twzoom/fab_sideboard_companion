@@ -15,7 +15,6 @@ from fab_sideboard_companion.domain.icons import (
     UNKNOWN,
     WEAPON_ICONS,
     icon_for,
-    svg,
     weapon_subtypes,
 )
 
@@ -64,17 +63,6 @@ def test_weapon_subtypes_leave_out_hands_and_classes(card_db: CardDatabase) -> N
     assert weapon_subtypes(card_db.get(CardKey("Talishar, the Lost Prince"))) == {
         "sword"
     }
-
-
-def test_svg_is_filled_in_the_text_color() -> None:
-    found = svg("bow")
-    assert found.startswith('<svg width="24" height="24" viewBox="0 0 512 512"')
-    assert 'fill="currentColor"' in found
-    assert ICONS["bow"] in found
-
-
-def test_unknown_name_draws_the_fallback() -> None:
-    assert ICONS[UNKNOWN] in svg("no-such-icon")
 
 
 def test_icon_sets() -> None:

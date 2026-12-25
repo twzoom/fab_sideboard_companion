@@ -153,7 +153,6 @@ def test_tags_save_at_once(
     tags = client.get(f"/api/decks/{deck_id}/tags").json()
     row = next(r for r in tags["rows"] if r["key"]["name"] == "Sink Below")
     assert (row["roles"], row["core"]) == (["defense"], True)
-    assert "defense" in tags["role_options"]
     moved = client.put(
         f"/api/decks/{deck_id}/tags/order",
         json={"tag": "defense", **SINK, "index": 0},

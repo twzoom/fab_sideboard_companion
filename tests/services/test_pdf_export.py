@@ -58,8 +58,14 @@ def test_pdf_settings_default(library: services.core.Library) -> None:
     assert services.pdf_settings() == PdfSettings.defaults()
 
 
+def _with(**changes: object) -> PdfSettings:
+    """Return the saved print settings with ``changes``."""
+    saved = services.pdf_settings().model_dump()
+    return PdfSettings.model_validate(saved | changes)
+
+
 def test_pdf_settings_saved(library: services.core.Library) -> None:
-    changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    changed = _with(columns=1)
     services.save_pdf_settings(changed)
     assert services.pdf_settings() == changed
 
@@ -72,9 +78,7 @@ def _without_marker(settings: PdfSettings) -> PdfSettings:
 
 def test_pitch_and_marker_saved_in_layout(library: services.core.Library) -> None:
     """Pitch style and marker are print settings, not app-wide ones."""
-    changed = export_views.change_setting(
-        services.pdf_settings(), "pitch", PdfPitch.NUMBER
-    )
+    changed = _with(pitch=PdfPitch.NUMBER)
     changed = _without_marker(changed)
     services.save_pdf_settings(changed)
     found = services.pdf_settings()
@@ -83,7 +87,7 @@ def test_pitch_and_marker_saved_in_layout(library: services.core.Library) -> Non
 
 
 def test_reset_pdf_settings(library: services.core.Library) -> None:
-    changed = export_views.change_setting(services.pdf_settings(), "columns", 1)
+    changed = _with(columns=1)
     changed = _without_marker(changed)
     services.save_pdf_settings(changed)
     reset = services.reset_pdf_settings()
@@ -110,7 +114,7 @@ def test_export_view_counts_printed_matchups(
     create_matchup(clean_deck, BRAVO_NAME)
     create_matchup(clean_deck, DORI_NAME)
     _warn(clean_library, clean_deck, DORI_NAME)
-    assert services.export_view(clean_deck) == export_views.ExportView("Gravy", 2, 1)
+    assert services.export_view(clean_deck) == export_views.ExportView(2, 1)
 
 
 def test_counts_archived(
@@ -133,7 +137,7 @@ def test_counts_archived(
 def test_export_view_no_matchups(
     library: services.core.Library, matchup_deck: int
 ) -> None:
-    assert services.export_view(matchup_deck) == export_views.ExportView("Dori")
+    assert services.export_view(matchup_deck) == export_views.ExportView()
 
 
 def test_sage_export_view_counts(
@@ -142,7 +146,7 @@ def test_sage_export_view_counts(
     deck_id = _sage_deck(sage_library)
     create_matchup(deck_id, KANO_NAME)
     services.set_note(deck_id, pk(KANO_NAME), "Block early.")
-    assert services.export_view(deck_id) == export_views.ExportView("Young", 1)
+    assert services.export_view(deck_id) == export_views.ExportView(1)
     printed: list[tuple[MatchupSheet, ...]] = []
 
     def fake_make(sheets: tuple[MatchupSheet, ...], *_args: object) -> SheetPdf:
@@ -194,7 +198,7 @@ def test_export_view_choice_message(
     assert deck_id is not None
     message = "Pick the default loadout on the Deck tab first."
     view = services.export_view(deck_id)
-    assert view == export_views.ExportView("Crowded", message=message)
+    assert view == export_views.ExportView(message=message)
     with pytest.raises(ValueError, match=message):
         services.export_pdf(deck_id, PdfSettings.defaults())
 

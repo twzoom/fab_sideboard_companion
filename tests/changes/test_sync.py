@@ -25,14 +25,7 @@ from fab_sideboard_companion.changes.sync_stage import (
 )
 from fab_sideboard_companion.changes.sync_target import (
     NEW_DECK,
-    ChoiceReason,
-    DeckChoice,
-    DeckRef,
-    HeroMismatch,
-    OptionKind,
     SyncTarget,
-    TargetOption,
-    pick_target,
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList, DeckZone
@@ -163,12 +156,6 @@ def name_at_fabrary(session: Session, deck_id: int, name: str) -> int:
     return deck_id
 
 
-def stamp(session: Session, deck_id: int, day: int) -> None:
-    """Set a deck's ``modified_at`` to 2026-02-``day`` (order of link matches)."""
-    get_deck(session, deck_id).modified_at = datetime(2026, 2, day, tzinfo=UTC)
-    session.commit()
-
-
 def sync_into(
     session: Session, db: CardDatabase, parsed: ParsedExports, target: SyncTarget
 ) -> sync_confirm.SyncResult:
@@ -198,310 +185,6 @@ def links(session: Session) -> dict[str, str | None]:
 
 
 # --- Target -----------------------------------------------------------------
-
-GRAVY_LIST = {SINK: 3, STEELBLADE: 2, BLOOD: 2, HALA: 1}
-
-
-def make_gravy_deck(session: Session, db: CardDatabase, name: str) -> int:
-    """Save a Gravy Bones deck (another hero than the exports'); return its id."""
-    return make_deck(session, db, name, decklist=DeckList(GRAVY, db, main=GRAVY_LIST))
-
-
-def saved(deck_id: int, name: str, fmt: Format = Format.CC) -> TargetOption:
-    """Return a saved-deck option with a fixed time (for tests without a store)."""
-    at = datetime(2026, 1, 1, tzinfo=UTC)
-    return TargetOption(
-        OptionKind.SAVED, SyncTarget(deck_id), name, fmt, modified_at=at
-    )
-
-
-def saved_deck(
-    session: Session, deck_id: int, *, link_match: bool = False
-) -> TargetOption:
-    """Return the option ``pick_target`` builds for the stored deck."""
-    deck = get_deck(session, deck_id)
-    return TargetOption(
-        OptionKind.SAVED,
-        SyncTarget(deck_id),
-        deck.name,
-        deck.format,
-        link_match=link_match,
-        modified_at=deck.modified_at,
-    )
-
-
-NEW_OPTION = TargetOption(OptionKind.NEW, NEW_DECK)
-
-
-def test_sync_target(session: Session, db: CardDatabase) -> None:
-    """A link match, nothing saved, or new deck vs a same-hero (same-format) deck."""
-    with_link = text_parsed(db)
-    without_link = text_parsed(db, link=None)
-    pdf_only = pdf_parsed()
-
-    # Nothing saved: simply a new deck (an open deck id changes nothing).
-    assert pick_target(session, with_link) == NEW_DECK
-    assert pick_target(session, pdf_only, 42) == NEW_DECK
-
-    alpha = make_deck(session, db, "Alpha")
-    beta = make_deck(session, db, "beta", link=OTHER_LINK)
-    sage = make_deck(session, db, "Silver")
-    update_deck(session, get_deck(session, sage), deck_format=Format.SAGE)
-    session.commit()
-    make_gravy_deck(session, db, "Gravy")
-
-    # No deck holds the link (or there is none): new deck or a deck with the
-    # hero and the card list txt's format (beta's own link doesn't matter).
-    options = (NEW_OPTION, saved_deck(session, beta), saved_deck(session, alpha))
-    no_match = DeckChoice(ChoiceReason.NO_MATCH, options)
-    assert pick_target(session, with_link) == no_match
-    assert "link" in no_match.message
-    assert no_match.deck_options == options[1:]
-    no_link = DeckChoice(ChoiceReason.NO_LINK, options)
-    assert pick_target(session, without_link) == no_link
-    assert no_link.message == (
-        "The export has no Fabrary link, so it can't be matched to a saved deck."
-    )
-    sage_text = text_parsed(db, fmt="Silver Age")
-    assert pick_target(session, sage_text) == DeckChoice(
-        ChoiceReason.NO_MATCH, (NEW_OPTION, saved_deck(session, sage))
-    )
-
-    # decklist registration pdf only: it states no format, so every deck with the hero is listed.
-    assert pick_target(session, pdf_only) == DeckChoice(
-        ChoiceReason.NO_LINK, (NEW_OPTION, saved_deck(session, sage), *options[1:])
-    )
-
-    # No deck with the hero: the only answer is "new deck", still asked.
-    kano = text_parsed(db, hero="Kano", fmt="Silver Age", link=None)
-    only_new = pick_target(session, kano)
-    assert only_new == DeckChoice(ChoiceReason.NO_LINK, (NEW_OPTION,))
-    assert isinstance(only_new, DeckChoice)
-    assert only_new.deck_options == ()
-
-    # A saved deck holds the link: that deck, whatever is open, even when the
-    # card list txt states another format (a staged format change).
-    gamma = make_deck(session, db, "Gamma", link=LINK)
-    assert pick_target(session, with_link) == SyncTarget(gamma)
-    assert pick_target(session, with_link, alpha) == SyncTarget(gamma)
-    assert pick_target(session, sage_text, sage) == SyncTarget(gamma)
-
-
-def test_open_deck_only_preselects(session: Session, db: CardDatabase) -> None:
-    """The open deck is preselected when it is an option; it never decides."""
-    alpha = make_deck(session, db, "Alpha")
-    beta = make_deck(session, db, "Beta")
-    gravy = make_gravy_deck(session, db, "Gravy")
-    for parsed in (pdf_parsed(), text_parsed(db)):
-        choice = pick_target(session, parsed, beta)
-        assert isinstance(choice, DeckChoice)
-        assert choice.preselected == SyncTarget(beta)
-        assert choice.options == (
-            NEW_OPTION,
-            saved_deck(session, beta),
-            saved_deck(session, alpha),
-        )
-        for not_an_option in (None, gravy, 42):
-            choice = pick_target(session, parsed, not_an_option)
-            assert isinstance(choice, DeckChoice)
-            assert choice.preselected is None
-
-
-def test_link_match_with_another_hero_asks_for_a_new_deck(
-    session: Session, db: CardDatabase
-) -> None:
-    """A sync keeps a deck's hero (owner decision): only "new deck"."""
-    deck_id = make_deck(session, db, "Dori", link=LINK)
-    make_gravy_deck(session, db, "Gravy")  # same hero as the export: not offered
-    parsed = text_parsed(db, hero=GRAVY.name)
-    mismatch = HeroMismatch(DeckRef(deck_id, "Dori"), DORINTHEA, GRAVY)
-    choice = pick_target(session, parsed, deck_id)
-    assert choice == DeckChoice(
-        ChoiceReason.LINK_OTHER_HERO, (NEW_OPTION,), hero_mismatch=mismatch
-    )
-    assert isinstance(choice, DeckChoice)
-    assert choice.deck_options == ()
-    assert choice.message == (
-        "The export's Fabrary link belongs to Dori, a Dorinthea Ironsong deck, "
-        "but the export's hero is Gravy Bones, Shipwrecked Looter. A sync can't "
-        "change a deck's hero: import it as a new deck. The new deck takes the "
-        "link; Dori is not changed."
-    )
-    # "Import as a new deck": the new deck takes the link by the link rule.
-    staged = stage_sync(session, db, parsed, choice.options[0].target)
-    assert staged.link_change == LinkChange(LINK)
-    assert staged.link_warning is None  # a new deck replaces no link of its own
-    result = confirm_sync(session, db, staged)
-    session.commit()
-    assert links(session) == {"Dori": LINK, "Gravy": None, "Test deck": LINK}
-    assert get_deck(session, result.deck_id).hero_key == GRAVY
-    dori = get_deck(session, deck_id)
-    assert (dori.name, dori.hero_key) == ("Dori", DORINTHEA)
-    assert version_count(session) == 3
-
-
-def test_choice_labels_and_messages() -> None:
-    assert NEW_OPTION.label == "New deck"
-    assert saved(1, "A").label == "A (Classic Constructed)"
-    assert saved(1, "A", Format.SAGE).label == "A (Silver Age)"
-    for reason in (ChoiceReason.NO_MATCH, ChoiceReason.NO_LINK):
-        assert DeckChoice(reason, ()).message
-
-
-def test_preselected_must_be_a_saved_deck_option() -> None:
-    options = (NEW_OPTION, saved(1, "A"))
-    assert DeckChoice(ChoiceReason.NO_LINK, options, SyncTarget(1)).preselected
-    for preselected in (SyncTarget(2), NEW_DECK):
-        with pytest.raises(ValueError, match="not a saved-deck option"):
-            DeckChoice(ChoiceReason.NO_LINK, options, preselected)
-
-
-def test_hero_mismatch_only_with_its_reason() -> None:
-    mismatch = HeroMismatch(DeckRef(1, "A"), DORINTHEA, GRAVY)
-    other = ChoiceReason.LINK_OTHER_HERO
-    with pytest.raises(ValueError, match="exactly for LINK_OTHER_HERO"):
-        DeckChoice(other, (NEW_OPTION,))
-    with pytest.raises(ValueError, match="exactly for LINK_OTHER_HERO"):
-        DeckChoice(ChoiceReason.NO_LINK, (NEW_OPTION,), hero_mismatch=mismatch)
-    with pytest.raises(ValueError, match='only "new deck"'):
-        DeckChoice(other, (NEW_OPTION, saved(1, "A")), hero_mismatch=mismatch)
-
-
-@pytest.mark.parametrize(
-    ("kind", "target", "name", "fmt"),
-    [
-        (OptionKind.NEW, SyncTarget(1), None, None),
-        (OptionKind.SAVED, NEW_DECK, None, None),
-        (OptionKind.SAVED, SyncTarget(1), None, Format.CC),
-        (OptionKind.SAVED, SyncTarget(1), "A", None),
-        (OptionKind.NEW, NEW_DECK, "A", None),
-        (OptionKind.NEW, NEW_DECK, None, Format.CC),
-    ],
-)
-def test_target_option_rejects_mismatches(
-    kind: OptionKind, target: SyncTarget, name: str | None, fmt: Format | None
-) -> None:
-    with pytest.raises(ValueError, match="option"):
-        TargetOption(kind, target, name, fmt)
-
-
-def test_saved_option_needs_a_modified_time() -> None:
-    with pytest.raises(ValueError, match="modified time"):
-        TargetOption(OptionKind.SAVED, SyncTarget(1), "A", Format.CC)
-    with pytest.raises(ValueError, match="link match"):
-        TargetOption(OptionKind.NEW, NEW_DECK, link_match=True)
-
-
-def test_pick_target_single_link_match_syncs_directly(
-    session: Session, db: CardDatabase
-) -> None:
-    make_deck(session, db, "Other")
-    only = make_deck(session, db, "Only", link=LINK)
-    assert pick_target(session, text_parsed(db)) == SyncTarget(only)
-
-
-def test_pick_target_lists_link_matches_first_newest_first(
-    session: Session, db: CardDatabase
-) -> None:
-    plain = make_deck(session, db, "Aaa plain")
-    old = make_deck(session, db, "Old", link=LINK)
-    new = make_deck(session, db, "New", link=LINK)
-    sage = make_deck(session, db, "Sage", link=LINK)
-    update_deck(session, get_deck(session, sage), deck_format=Format.SAGE)
-    stamp(session, old, 1)
-    stamp(session, new, 3)
-    stamp(session, sage, 2)
-    choice = pick_target(session, text_parsed(db))
-    assert isinstance(choice, DeckChoice)
-    assert choice.reason is ChoiceReason.LINK_MATCH
-    # The Sage link match bypasses the stated-format filter.
-    assert choice.options == (
-        NEW_OPTION,
-        saved_deck(session, new, link_match=True),
-        saved_deck(session, sage, link_match=True),
-        saved_deck(session, old, link_match=True),
-        saved_deck(session, plain),
-    )
-    assert choice.message == (
-        "3 saved decks have this export's Fabrary link. The most recently "
-        "modified one is preselected."
-    )
-
-
-def test_pick_target_preselects_newest_link_match_over_open_deck(
-    session: Session, db: CardDatabase
-) -> None:
-    open_id = make_deck(session, db, "Open")
-    old = make_deck(session, db, "Old", link=LINK)
-    new = make_deck(session, db, "New", link=LINK)
-    stamp(session, old, 1)
-    stamp(session, new, 2)
-    choice = pick_target(session, text_parsed(db), open_id)
-    assert isinstance(choice, DeckChoice)
-    assert choice.preselected == SyncTarget(new)
-    # With no link match the open deck is preselected as before.
-    other = pick_target(session, text_parsed(db, link=OTHER_LINK), open_id)
-    assert isinstance(other, DeckChoice)
-    assert other.reason is ChoiceReason.NO_MATCH
-    assert other.preselected == SyncTarget(open_id)
-
-
-def test_pick_target_link_only_other_hero(session: Session, db: CardDatabase) -> None:
-    older = make_gravy_deck(session, db, "Older")
-    newer = make_gravy_deck(session, db, "Newer")
-    for deck_id, link in ((older, LINK), (newer, LINK)):
-        set_link(session, get_deck(session, deck_id), link)
-    stamp(session, older, 1)
-    stamp(session, newer, 2)
-    choice = pick_target(session, text_parsed(db))
-    assert isinstance(choice, DeckChoice)
-    assert choice.reason is ChoiceReason.LINK_OTHER_HERO
-    assert choice.options == (NEW_OPTION,)
-    assert choice.hero_mismatch is not None
-    assert choice.hero_mismatch.deck == DeckRef(newer, "Newer")
-
-
-def test_pick_target_link_match_ignores_other_hero_decks(
-    session: Session, db: CardDatabase
-) -> None:
-    gravy = make_gravy_deck(session, db, "Gravy")
-    set_link(session, get_deck(session, gravy), LINK)
-    mine = make_deck(session, db, "Mine", link=LINK)
-    stamp(session, mine, 1)
-    assert pick_target(session, text_parsed(db)) == SyncTarget(mine)
-    second = make_deck(session, db, "Second", link=LINK)
-    stamp(session, second, 9)
-    choice = pick_target(session, text_parsed(db))
-    assert isinstance(choice, DeckChoice)
-    assert [o.target.deck_id for o in choice.deck_options] == [second, mine]
-
-
-def test_pick_target_no_saved_deck_is_new_deck(
-    session: Session, db: CardDatabase
-) -> None:
-    assert pick_target(session, text_parsed(db)) == NEW_DECK
-    assert pick_target(session, pdf_parsed(), 3) == NEW_DECK
-
-
-def test_link_match_choice_invariants() -> None:
-    first, second = saved(1, "A"), saved(2, "B")
-    first_hit = dataclasses.replace(first, link_match=True)
-    second_hit = dataclasses.replace(second, link_match=True)
-    reason = ChoiceReason.LINK_MATCH
-    options = (NEW_OPTION, first_hit, second_hit)
-    ok = DeckChoice(reason, options, first_hit.target)
-    assert ok.preselected == SyncTarget(1)
-    with pytest.raises(ValueError, match="preselects its first link match"):
-        DeckChoice(reason, options, second_hit.target)
-    with pytest.raises(ValueError, match="preselects its first link match"):
-        DeckChoice(reason, options)
-    with pytest.raises(ValueError, match="two or more link matches first"):
-        DeckChoice(reason, (NEW_OPTION, first_hit), first_hit.target)
-    with pytest.raises(ValueError, match="two or more link matches first"):
-        DeckChoice(reason, (NEW_OPTION, first, first_hit, second_hit), first.target)
-    with pytest.raises(ValueError, match="Only a LINK_MATCH"):
-        DeckChoice(ChoiceReason.NO_MATCH, (NEW_OPTION, first_hit))
-
 
 # --- Stage ------------------------------------------------------------------
 
@@ -589,7 +272,6 @@ def test_text_sync_carries_the_split_over(session: Session, db: CardDatabase) ->
     assert staged.diff.is_empty
     assert staged.decklist.side_cards == Counter({SINK: 1})
     assert staged.split_mode is None
-    assert staged.split_label == "Split: kept from your saved split"
 
 
 CHANGED_SHEET: list[tuple[int, str, SheetColumn]] = [
@@ -620,7 +302,6 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     parsed = pdf_parsed(STEEL_SIDE, sheet=CHANGED_SHEET)
     staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.KEEP
-    assert staged.split_label == "Split: kept from your saved split"
     # The removed Sink Below leaves the sideboard first; the added Steelblade
     # and the new Ball Lightning go to main. The matchups move nothing.
     assert staged.decklist.main == Counter(
@@ -639,30 +320,20 @@ def test_pdf_split_mode_keep(session: Session, db: CardDatabase) -> None:
     session.commit()
     staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
-    assert staged.split_label == "Split: inferred from Fabrary's matchups"
     assert staged.diff.moves == (Move(STEELBLADE, MAIN, SIDE, 1),)
     assert [note.kind for note in staged.export.split_notes] == [
         SplitNoteKind.UNUSED_SIDEBOARD
     ]
 
 
-def test_pdf_without_matchups_has_its_own_label(
-    session: Session, db: CardDatabase
-) -> None:
+def test_pdf_without_matchups(session: Session, db: CardDatabase) -> None:
     """INFER with a PDF without matchups keeps the saved split (existing deck)."""
     deck_id = make_deck(session, db, "My deck")
     sync_into(session, db, pdf_parsed(SINK_SIDE), SyncTarget(deck_id))
     staged = stage_sync(session, db, pdf_parsed(), SyncTarget(deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
     assert not staged.export.pdf_has_matchups
-    assert staged.split_label == (
-        "Split: kept from your saved split (the decklist registration pdf has no matchups)"
-    )
     assert not staged.diff.moves
-    new = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
-    assert new.split_label == (
-        "Split: the decklist registration pdf has no matchups, everything in main"
-    )
     with_matchups = stage_sync(
         session, db, pdf_parsed(SINK_SIDE), NEW_DECK, fmt=Format.CC
     )
@@ -698,7 +369,6 @@ def test_new_deck_infers_and_saves_keep(session: Session, db: CardDatabase) -> N
     assert latest_version(session, deck, db).side_cards == Counter({SINK: 1})
     staged = stage_sync(session, db, text_parsed(db), NEW_DECK)
     assert staged.split_mode is None
-    assert staged.split_label.startswith("Split: everything in main")
     result = confirm_sync(session, db, staged)
     assert get_deck(session, result.deck_id).pdf_split_mode is PdfSplitMode.KEEP
 
@@ -711,7 +381,6 @@ def test_stage_new_deck_ignores_the_split_mode(
         session, db, parsed, NEW_DECK, fmt=Format.CC, split_mode=PdfSplitMode.KEEP
     )
     assert staged.split_mode is PdfSplitMode.INFER
-    assert staged.split_label == "Split: inferred from Fabrary's matchups"
     assert staged.deck_changes() == ()
 
 
@@ -764,7 +433,6 @@ def test_stage_split_mode_override_keep_carries_saved_split(
     assert staged.split_mode is PdfSplitMode.KEEP
     assert staged.before is not None
     assert staged.before.pdf_split_mode is PdfSplitMode.INFER
-    assert staged.split_label == "Split: kept from your saved split"
     assert not staged.decklist.side_cards
     assert not staged.diff.moves
 
@@ -1167,9 +835,8 @@ def test_staged_sync_is_immutable(session: Session, db: CardDatabase) -> None:
 def test_link_rule(session: Session, db: CardDatabase) -> None:
     """The synced or created deck takes the link; other decks keep theirs."""
     x_id = make_deck(session, db, "X")
-    y_id = make_deck(session, db, "Y", link=LINK)
+    make_deck(session, db, "Y", link=LINK)
     parsed = text_parsed(db, name="X")
-    assert pick_target(session, parsed, x_id) == SyncTarget(y_id)
 
     # Updating X leaves Y's link alone: both share it now.
     staged = stage_sync(session, db, parsed, SyncTarget(x_id))
@@ -1223,9 +890,6 @@ def test_link_swap_warning_on_a_dropdown_deck(
     """A deck picked from the dropdown that has another link: the review warns."""
     deck_id = make_deck(session, db, "X", link=OTHER_LINK)
     parsed = text_parsed(db, name="X")  # LINK: no saved deck holds it
-    choice = pick_target(session, parsed)
-    assert isinstance(choice, DeckChoice)
-    assert choice.deck_options == (saved_deck(session, deck_id),)
     staged = stage_sync(session, db, parsed, SyncTarget(deck_id))
     assert staged.link_warning == (
         f"This deck's Fabrary link will change from {OTHER_LINK} to {LINK}"
@@ -1635,10 +1299,6 @@ def test_pdf_sync_proposes_split_deck1(
     set_pdf_split_mode(session, get_deck(session, result.deck_id), PdfSplitMode.INFER)
     session.commit()
     pdf = parse_exports(db, pdf=FABRARY_DIR / "deck1.pdf")
-    # A PDF has no link: the user picks the deck (the open one is preselected).
-    picked = pick_target(session, pdf, result.deck_id)
-    assert isinstance(picked, DeckChoice)
-    assert picked.preselected == SyncTarget(result.deck_id)
     staged = stage_sync(session, db, pdf, SyncTarget(result.deck_id))
     assert staged.split_mode is PdfSplitMode.INFER
 
@@ -1682,9 +1342,6 @@ def test_first_import_pdf_without_matchups_all_main(
 ) -> None:
     staged = stage_sync(session, db, pdf_parsed(), NEW_DECK, fmt=Format.CC)
     assert not staged.decklist.side_cards
-    assert staged.split_label == (
-        "Split: the decklist registration pdf has no matchups, everything in main"
-    )
 
 
 def test_open_loadout_pick_can_be_confirmed(session: Session, db: CardDatabase) -> None:

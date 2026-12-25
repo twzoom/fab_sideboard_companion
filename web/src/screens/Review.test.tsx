@@ -49,11 +49,9 @@ const REVIEW: ReviewOut = {
 
 const DONE: UpdatedOut = {
   deck_id: 2,
-  deck_name: "Blitz Ira",
   pending: false,
   version_added: true,
   matchups_created: 0,
-  matchups_waiting: false,
   warnings: [],
 };
 

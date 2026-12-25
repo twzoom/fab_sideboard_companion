@@ -14,12 +14,12 @@ by a process cache, ``core._ProcessCache``); the card database is held the same 
 the engine comes from ``get_engine``, which already keeps one per file
 (``core.library``). Every call opens its own session and closes it
 before returning; writers commit, and any error rolls back. Callers keep deck
-ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
+ids and the library's plain data (``ParsedExports``,
 ``StagedSync``, ``StagedChange``) across requests, never ``Deck`` rows.
 
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 ``StaleSyncError``, ``DeckNotFoundError``, ``LibraryFileError`` and the card data
-errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
+errors in ``core.CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 
 """
 
@@ -27,20 +27,15 @@ from fab_sideboard_companion.services.about import (
     about_view as about_view,
 )
 from fab_sideboard_companion.services.core import (
-    CARD_DATA_ERRORS as CARD_DATA_ERRORS,
     CardUpdateRunningError as CardUpdateRunningError,
     PdfSupportOutcome as PdfSupportOutcome,
     PdfUnavailableError as PdfUnavailableError,
     add_hero_alias as add_hero_alias,
     aliases_view as aliases_view,
-    apply_card_data as apply_card_data,
     auto_archive as auto_archive,
     can_install_pdf_support as can_install_pdf_support,
     card_data_progress as card_data_progress,
-    card_data_version as card_data_version,
-    decks_need_card_data as decks_need_card_data,
     dismiss_card_update as dismiss_card_update,
-    load_card_data as load_card_data,
     pdf_settings as pdf_settings,
     pending_card_update as pending_card_update,
     pitch_warning as pitch_warning,
@@ -86,9 +81,6 @@ from fab_sideboard_companion.services.hero_art import (
     hero_art_file as hero_art_file,
     hero_art_view as hero_art_view,
 )
-from fab_sideboard_companion.services.import_box import (
-    MAX_UPLOAD_BYTES as MAX_UPLOAD_BYTES,
-)
 from fab_sideboard_companion.services.importing import (
     box_state as box_state,
     confirm_sync as confirm_sync,
@@ -109,7 +101,6 @@ from fab_sideboard_companion.services.matchups import (
     matchup_page as matchup_page,
     matchups_tab as matchups_tab,
     rename_variant as rename_variant,
-    set_fat_deck as set_fat_deck,
     set_matchup_turn_order as set_matchup_turn_order,
     set_note as set_note,
     set_turn_order_default as set_turn_order_default,

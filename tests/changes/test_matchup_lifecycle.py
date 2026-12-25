@@ -1,4 +1,4 @@
-"""Tests for archiving, restoring and suggesting matchups after a card update."""
+"""Tests for archiving, restoring and creating matchups after a card update."""
 
 import datetime as dt
 from typing import TYPE_CHECKING
@@ -23,13 +23,11 @@ from fab_sideboard_companion.changes.matchup_lifecycle import (
     create_variant,
     missing_living_legends,
     offered_targets,
-    skip_suggestion,
 )
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import (
     Format,
     MatchupStatus,
-    NoticeKind,
     Pitch,
     PlanKind,
 )
@@ -122,28 +120,14 @@ def test_create_selected_new_heroes(session: Session, v1: CardDatabase) -> None:
         ),
     )
     apply(session, v2, v1)
-    suggested = plans.list_notices(session, deck, NoticeKind.SUGGESTED)
-    assert suggested == [NEW_A, NEW_B]  # the unreleased hero is not offered
     created = create_matchups(session, deck, [NEW_A], v2)
     assert created == (NEW_A,)
     assert [m.hero for m in plans.list_matchups(session, deck)] == [NEW_A]
-    # Only the created hero's suggestion goes; the rest stays until skipped.
-    assert plans.list_notices(session, deck, NoticeKind.SUGGESTED) == [NEW_B]
     open_heroes = {c.key for c in resolution.not_started(session, deck_id(deck), v2)}
-    assert NEW_B in open_heroes  # skipped: still Not started
+    assert NEW_B in open_heroes
     assert create_matchups(session, deck, [NEW_A], v2) == ()  # got one since
     with pytest.raises(ValueError, match="not a hero legal"):
         create_matchups(session, deck, [CardKey("Nobody")], v2)
-
-
-def test_skip_clears_only_that_deck(session: Session, v1: CardDatabase) -> None:
-    first = saved(session, v1)
-    second = saved(session, v1)
-    apply(session, versioned(v1, "v2", add=(hero(NEW_A),)), v1)
-    apply(session, versioned(v1, "v2", add=(hero(NEW_A),)), v1)  # idempotent
-    skip_suggestion(session, first)
-    assert plans.list_notices(session, first) == []
-    assert plans.list_notices(session, second) == [NEW_A]
 
 
 BANNED: dict[str, object] = {"banned": {Format.CC: True}}
@@ -156,7 +140,6 @@ def test_update_suggests(session: Session, v1: CardDatabase) -> None:
     matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert not matchup.archived
-    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
     [found] = archive_suggestions(session, deck, v2)
     assert (found.hero, found.plans) == (AURORA, (PlanKey(AURORA),))
     assert found.reason
@@ -175,7 +158,6 @@ def test_archive_illegal_archives_what_is_suggested(
     matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert matchup.archived
-    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == [AURORA]
     assert archive_suggestions(session, deck, v2) == ()
 
 
@@ -189,7 +171,6 @@ def test_restore_ignores_the_setting(session: Session, v1: CardDatabase) -> None
     matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert not matchup.archived
-    assert plans.list_notices(session, deck, NoticeKind.RESTORED) == [AURORA]
 
 
 def test_update_archives_when_set(session: Session, v1: CardDatabase) -> None:
@@ -200,7 +181,7 @@ def test_update_archives_when_set(session: Session, v1: CardDatabase) -> None:
     assert matchup.archived
 
 
-def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) -> None:
+def test_archive_then_restore(session: Session, v1: CardDatabase) -> None:
     deck = saved(session, v1, AURORA)
     stamp = deck.modified_at
     legend: dict[str, object] = {"legality": {Format.CC: False}, "living_legend": True}
@@ -210,7 +191,6 @@ def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) ->
     assert matchup is not None
     assert matchup.archived
     assert matchup.note == "Keep"  # never deleted
-    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == [AURORA]
     assert deck.modified_at == stamp
     result = resolution.resolve_matchup(
         session, deck_id(deck), PlanKey(AURORA), v2, today=TODAY
@@ -227,8 +207,6 @@ def test_archive_then_restore_with_notice(session: Session, v1: CardDatabase) ->
     matchup = plans.get_matchup(session, deck, PlanKey(AURORA))
     assert matchup is not None
     assert not matchup.archived
-    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
-    assert plans.list_notices(session, deck, NoticeKind.RESTORED) == [AURORA]
     merged = pending_summary(session)
     assert merged is not None
     assert not any(d.archived for d in (*merged.flagged, *merged.unflagged_decks))
@@ -255,12 +233,10 @@ def deck_id(deck: Deck) -> int:
 def test_sage_benched_hero_archives_and_second_run_is_quiet(
     session: Session, v1: CardDatabase
 ) -> None:
-    deck = saved(session, v1, AURORA)
+    saved(session, v1, AURORA)
     benched = versioned(v1, "v2", aurora={"banned": {Format.CC: True}})
     apply(session, benched, v1)
-    notice = plans.list_notices(session, deck, NoticeKind.ARCHIVED)
-    apply(session, benched, v1)  # nothing to move: no second archive, no new notice
-    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == notice == [AURORA]
+    apply(session, benched, v1)  # nothing to move: no second archive
     summary = pending_summary(session)
     assert summary is not None
     assert sum(AURORA.name in d.archived for d in summary.unflagged_decks) == 1
@@ -332,15 +308,12 @@ WIZARD = CardKey("@class:wizard")
 AGGRO = CardKey("@tag:aggro")
 
 
-def test_covered_heroes_leave_not_started_and_the_banner(
-    session: Session, v1: CardDatabase
-) -> None:
+def test_covered_heroes_leave_not_started(session: Session, v1: CardDatabase) -> None:
     mage = hero(NEW_A, classes=frozenset({"wizard"}))
     iced = hero(NEW_B, essence=frozenset({"wizard"}))
     v2 = versioned(v1, "v2", add=(mage, iced))
     deck = saved(session, v1)
     apply(session, v2, v1)
-    assert plans.list_notices(session, deck, NoticeKind.SUGGESTED) == [NEW_A, NEW_B]
     tags = plans.load_tags(session, deck).add_opponent_tag(AURORA, "aggro")
     plans.save_tags(session, deck, tags)
     create_target(session, deck, WIZARD, v2)
@@ -356,17 +329,6 @@ def test_covered_heroes_leave_not_started_and_the_banner(
     assert NEW_A not in {
         c.key for c, _ in resolution.covered(session, deck_id(deck), v2)
     }
-
-
-def test_new_covered_hero_is_not_suggested(session: Session, v1: CardDatabase) -> None:
-    mage = hero(NEW_A, classes=frozenset({"wizard"}))
-    deck = saved(session, v1)
-    first = versioned(v1, "v2", add=(mage,))
-    apply(session, first, v1)
-    create_target(session, deck, WIZARD, first)
-    other = hero(NEW_B, classes=frozenset({"wizard"}))
-    apply(session, versioned(first, "v3", add=(other,)), v1, first)
-    assert NEW_B not in plans.list_notices(session, deck, NoticeKind.SUGGESTED)
 
 
 def test_create_target_checks_and_variants(session: Session, v1: CardDatabase) -> None:
@@ -398,7 +360,6 @@ def test_card_update_never_archives_a_target(
     matchup = plans.get_matchup(session, deck, PlanKey(WIZARD))
     assert matchup is not None
     assert not matchup.archived
-    assert plans.list_notices(session, deck, NoticeKind.ARCHIVED) == []
 
 
 def _ll_cards(v1: CardDatabase) -> tuple[CardDatabase, dict[str, CardKey]]:

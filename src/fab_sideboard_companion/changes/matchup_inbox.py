@@ -20,8 +20,8 @@ Rules (spec "Matchup import from Fabrary", owner decisions):
 * It never raises into a deck's creation, a sync or the app's start: when
   the deck can't take the matchups (card data of another version, its hero
   gone from the card data), they keep waiting.
-* A name the user skipped before (the old inbox's Skip) never comes back. A
-  matchup deleted after its import does: only stored matchups block a name.
+* A matchup deleted after its import comes back with a later PDF: only stored
+  matchups block a name.
 """
 
 from dataclasses import dataclass
@@ -49,8 +49,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.store.models import Deck
-
-SKIPPED_BEFORE = "skipped by you before"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,11 +84,6 @@ def hold(session: Session, deck: Deck, matchups: Iterable[FabraryMatchup]) -> No
         fabrary_inbox.put(session, deck, entry, held=True)
 
 
-def drop_held(session: Session, deck: Deck) -> None:
-    """Forget the held matchups (the review they waited for is gone); flush."""
-    fabrary_inbox.drop_held(session, deck)
-
-
 def release_held(
     session: Session, database: CardDatabase, deck: Deck, *, today: dt.date
 ) -> AutoImportResult | None:
@@ -113,18 +106,9 @@ def release_held(
     fabrary_inbox.release(session, deck)
     entries = fabrary_inbox.list_entries(session, deck)
     matchups = [FabraryMatchup.model_validate_json(e.matchup_json) for e in entries]
-    known = fabrary_inbox.skipped_names(session, deck)
-    gone = tuple(
-        dict.fromkeys(
-            SkippedName(m.name.strip(), (), SKIPPED_BEFORE)
-            for m in matchups
-            if m.name.strip() in known
-        )
-    )
-    fresh = [m for m in matchups if m.name.strip() not in known]
     first = not plans.list_matchups(session, deck)
     try:
-        result = matchup_import.import_matchups(session, database, deck, fresh)
+        result = matchup_import.import_matchups(session, database, deck, matchups)
     except (
         LoadoutChoiceNeededError,
         MatchupImportError,
@@ -139,7 +123,7 @@ def release_held(
     skipped = tuple(
         SkippedName(item.name.strip(), item.heroes, item.why) for item in result.skipped
     )
-    return AutoImportResult(result.created, (*gone, *skipped))
+    return AutoImportResult(result.created, skipped)
 
 
 def _tag_untouched(

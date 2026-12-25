@@ -84,7 +84,7 @@ def test_text_only(card_db: CardDatabase) -> None:
     parsed = parse_exports(card_db, text=TEXT)
     assert parsed.pdf is None
     assert (parsed.hero, parsed.deck_link) == ("Dorinthea Ironsong", LINK)
-    assert (parsed.hero_key, parsed.stated_format) == (DORINTHEA, Format.CC)
+    assert (parsed.hero_key, parsed.format) == (DORINTHEA, Format.CC)
     deck = build_deck(card_db, parsed)
     assert deck.name == "Test deck"
     assert not deck.decklist.sideboard
@@ -158,7 +158,6 @@ def test_pdf_only_format_and_options(
     monkeypatch.setattr(importers, "parse_pdf_export", lambda _data: export)
     parsed = parse_exports(database, pdf=b"%PDF-1.7")
     assert (parsed.format, parsed.format_options) == (expected, options)
-    assert parsed.stated_format is None
     assert build_deck(database, parsed).format is expected
     assert build_deck(database, parsed, fmt=Format.CC).format is Format.CC
 
@@ -316,8 +315,6 @@ def test_text_only_pdf_only_and_both(
     assert (pdf_only.text, pdf_only.deck_link) == (None, None)
     assert text_only.hero == pdf_only.hero == both.hero == "Zyggy Starlight"
     assert text_only.hero_key == pdf_only.hero_key == CardKey("Zyggy Starlight")
-    assert (text_only.stated_format, pdf_only.stated_format) == (Format.CC, None)
-    assert both.stated_format is Format.CC
     assert both.text is not None
     assert both.pdf is not None
     assert not build_deck(pinned_card_db, text_only).decklist.sideboard

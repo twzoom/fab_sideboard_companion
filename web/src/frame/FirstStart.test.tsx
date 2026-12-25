@@ -12,7 +12,7 @@ const MISSING = {
 };
 
 const SLOW = { timeout: 4000 };
-const IDLE = { running: false, job: null, stage: null, step: null, total: null };
+const IDLE = { running: false, stage: null, step: null, total: null };
 
 describe("the first start", () => {
   test("fetches the card data with its progress, then opens the app", async () => {
@@ -60,7 +60,7 @@ describe("the first start", () => {
         return { status: "updated", version: "vault-new", message: "" };
       },
       "/api/card-data/progress": () => {
-        const answer = { ...IDLE, running, job: running ? "card_data" : null };
+        const answer = { ...IDLE, running };
         running = false;
         return answer;
       },

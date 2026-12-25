@@ -103,15 +103,6 @@ class PdfSplitMode(StrEnum):
     """Keep the last approved split, as a card list txt sync does (matchups unused)."""
 
 
-class PitchDisplay(StrEnum):
-    """How the UI shows a card's pitch (an app-wide setting, default TEXT)."""
-
-    TEXT = "text"
-    """The color in words after the name: "Sink Below (red)"."""
-    DOTS = "dots"
-    """Colored dots after the name: 1 red, 2 yellow, 3 blue, 4 purple."""
-
-
 class Choice(StrEnum):
     """What a sync review does with a cause.
 
@@ -130,14 +121,3 @@ class FixKind(StrEnum):
     CLAMP = "clamp"
     FILL = "fill"
     DROP = "drop"
-
-
-class NoticeKind(StrEnum):
-    """What a deck's matchup notice says."""
-
-    SUGGESTED = "suggested"
-    """A new hero the deck could get a matchup against."""
-    ARCHIVED = "archived"
-    """The matchup was archived by a card data update."""
-    RESTORED = "restored"
-    """The matchup was restored by a card data update."""

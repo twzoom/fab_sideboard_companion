@@ -17,7 +17,7 @@ order) give at most one ``Reason`` each, from the rule's first matching line:
 The sideboard is ``DeckList.side_cards`` and ``side_equipment`` plus the spares
 of the default loadout (arena equipment nobody wears, ``sideboard``).
 
-``Reason.lines`` is what a new hero rule would start from. A matchup is left
+A matchup is left
 out when it is archived, its hero is not in the card data, the card was
 dismissed for it, its deck or loadout already holds the card, or one of its hero
 rules (switched off or not) names the card.
@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.loadout import DerivedLoadout, derive_default
 from fab_sideboard_companion.domain.rule_pairs import ItemKind, can_replace, kind_of
-from fab_sideboard_companion.domain.rules import Line, Side, TagTarget
+from fab_sideboard_companion.domain.rules import Side, TagTarget
 from fab_sideboard_companion.domain.targets import parse_target
 from fab_sideboard_companion.engine.matching import applicable_rules
 
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.decklist import DeckList
     from fab_sideboard_companion.domain.loadout import LoadoutChoice
     from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
-    from fab_sideboard_companion.domain.rules import Rule
+    from fab_sideboard_companion.domain.rules import Line, Rule
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import (
         DeckInputs,
@@ -54,13 +54,14 @@ class Reason:
     """Why ``rule`` could use the new card.
 
     ``twin`` is the named card sharing the role ``tags`` with it, ``None`` for a
-    tag line (``tags`` is then its tag). ``lines`` bring the new card in.
+    tag line (``tags`` is then its tag). ``equips`` marks an equipment or weapon
+    swap.
     """
 
     rule: Rule
     tags: tuple[str, ...]
     twin: CardKey | None
-    lines: tuple[Line, ...]
+    equips: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,11 +77,7 @@ class _NewCard:
     """The card being matched in one deck."""
 
     key: CardKey
-    copies: int
     equipment: bool
-    hero: CardKey
-    equipment_pool: Counter[CardKey]
-    """Every equipment copy of the decklist."""
     tags: DeckTags
     cards: CardDatabase
 
@@ -97,10 +94,6 @@ class _NewCard:
         return None
 
 
-def _brought_in(count: int, new: _NewCard) -> tuple[Line, ...]:
-    return (Line.card(Side.ADD, new.key, min(count, new.copies)),)
-
-
 def _deck_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
     if line.side is not Side.ADD:
         return None
@@ -108,14 +101,14 @@ def _deck_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
     if isinstance(target, TagTarget):
         if new.key not in new.tags.ranking(target.tag).order:
             return None
-        return Reason(rule, (target.tag,), None, _brought_in(line.count, new))
+        return Reason(rule, (target.tag,), None)
     if kind_of(target.key, new.cards) is not ItemKind.DECK:
         return None
     found = new.twin([target.key])
     if found is None:
         return None
     twin, tags = found
-    return Reason(rule, tags, twin, _brought_in(line.count, new))
+    return Reason(rule, tags, twin)
 
 
 def _equipment_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
@@ -130,12 +123,7 @@ def _equipment_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
     if found is None:
         return None
     twin, tags = found
-    count = min(line.count, new.copies)
-    made = (
-        Line.card(Side.REMOVE, replaced, count),
-        Line.card(Side.ADD, new.key, count, replaced),
-    )
-    return Reason(rule, tags, twin, made)
+    return Reason(rule, tags, twin, equips=True)
 
 
 def _rule_reason(rule: Rule, new: _NewCard) -> Reason | None:
@@ -190,10 +178,8 @@ def new_card_matches(
     """
     decklist = inputs.decklist
     deck_copies = decklist.side_cards[key]
-    copies = sideboard(decklist, cards, inputs.loadout_choice)[key]
-    if not copies:
+    if not sideboard(decklist, cards, inputs.loadout_choice)[key]:
         return ()
-    pool = decklist.default_loadout + decklist.side_equipment
     matches = []
     for result in results:
         matchup = result.matchup
@@ -210,9 +196,7 @@ def new_card_matches(
             )
         ):
             continue
-        new = _NewCard(
-            key, copies, not deck_copies, decklist.hero, pool, result.tags, cards
-        )
+        new = _NewCard(key, not deck_copies, result.tags, cards)
         general, own = applicable_rules(inputs.rules, matchup, result.tags, cards)
         reasons = tuple(
             reason

@@ -35,9 +35,6 @@ build-backend = "uv_build"
 
 [tool.uv]
 default-groups = ["dev"]
-# PyYAML (via pytest-recording/vcrpy) has no 3.15 wheel yet: build it without the
-# C extension (pure Python, no compiler needed). Drop once a cp315 wheel exists.
-extra-build-variables = { pyyaml = { PYYAML_FORCE_LIBYAML = "0" } }
 
 [dependency-groups]
 dev = [
@@ -48,7 +45,6 @@ dev = [
     "pyrefly>=1.5.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "pytest-recording>=0.15.0",
     "pytest-xdist>=3.9.0",
     "ruff>=0.17.7",
     "syrupy>=7.0.4",
@@ -188,7 +184,7 @@ python-version = "3.15"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config", "--record-mode=none"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
 markers = ["local_only: requires downloaded card data", "slow: property-based tests and PDF rendering (run by py-check and CI, not by the git hooks)"]
 
 # Coverage
@@ -202,8 +198,3 @@ fail_under = 85
 show_missing = true
 skip_covered = true
 
-# mutmut test mutations
-
-[tool.mutmut]
-source_paths = ["src/"]
-pytest_add_cli_args_test_selection = ["tests/"]

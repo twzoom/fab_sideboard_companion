@@ -362,10 +362,6 @@ export type CardTagRowOut = {
      * Roles
      */
     roles: Array<string>;
-    /**
-     * Inferred
-     */
-    inferred: Array<string>;
 };
 
 /**
@@ -632,10 +628,6 @@ export type CoveredLineOut = {
      * Label
      */
     label: string;
-    /**
-     * Own
-     */
-    own: boolean;
 };
 
 /**
@@ -666,17 +658,9 @@ export type DeckOut = {
      */
     fabrary_name: string | null;
     /**
-     * Modified
-     */
-    modified: string;
-    /**
      * Turn Order
      */
     turn_order: string;
-    /**
-     * Card Db Version
-     */
-    card_db_version: string;
     split_mode: PdfSplitMode;
     /**
      * Metrics
@@ -720,10 +704,6 @@ export type DeckSummaryOut = {
      */
     hero: string;
     format: Format;
-    /**
-     * Modified
-     */
-    modified: string;
     /**
      * Review Pending
      */
@@ -1129,10 +1109,6 @@ export type FlagOut = {
      */
     message: string;
     /**
-     * Subject
-     */
-    subject: string;
-    /**
      * Fingerprint
      */
     fingerprint: string;
@@ -1533,10 +1509,6 @@ export type ImportedOut = {
      * Deck Id
      */
     deck_id: number;
-    /**
-     * Deck Name
-     */
-    deck_name: string;
     matchups: MatchupState;
     /**
      * Matchups Created
@@ -1591,10 +1563,6 @@ export type ItemChipOut = {
      * Left
      */
     left: number;
-    /**
-     * Waits
-     */
-    waits: string;
 };
 
 /**
@@ -1699,20 +1667,10 @@ export type MatchupOut = {
      */
     reasons: Array<string>;
     turn_order: TurnOrder | null;
-    deck_turn_default: TurnOrder;
-    tag_turn_order: TurnOrder | null;
     /**
      * Note
      */
     note: string;
-    /**
-     * Fat Deck
-     */
-    fat_deck: boolean;
-    /**
-     * Fat Deck Option
-     */
-    fat_deck_option: boolean;
     /**
      * Fabrary Name
      */
@@ -1780,14 +1738,6 @@ export type MatchupRowOut = {
      */
     note: string;
     /**
-     * Preferred
-     */
-    preferred: string;
-    /**
-     * Marker
-     */
-    marker: string;
-    /**
      * Covers
      */
     covers: string;
@@ -1842,21 +1792,9 @@ export type MatchupsOut = {
      */
     message: string | null;
     /**
-     * Suggested
-     */
-    suggested: Array<HeroOut>;
-    /**
      * Archived
      */
     archived: Array<ArchivedRowOut>;
-    /**
-     * Archive Notices
-     */
-    archive_notices: Array<string>;
-    /**
-     * Restore Notices
-     */
-    restore_notices: Array<string>;
     /**
      * Covered
      */
@@ -2268,10 +2206,6 @@ export type PreviewOut = {
  */
 export type PrintViewOut = {
     /**
-     * Deck Name
-     */
-    deck_name: string;
-    /**
      * Matchups
      */
     matchups: number;
@@ -2339,10 +2273,6 @@ export type ProgressOut = {
      * Running
      */
     running: boolean;
-    /**
-     * Job
-     */
-    job: string | null;
     /**
      * Stage
      */
@@ -2436,10 +2366,6 @@ export type RankingOut = {
  * One ranked card (``RankingRow``).
  */
 export type RankingRowOut = {
-    /**
-     * Position
-     */
-    position: number;
     key: CardOut;
     /**
      * Main
@@ -3041,17 +2967,9 @@ export type StatRowOut = {
      */
     label: string;
     /**
-     * Chip
-     */
-    chip: string;
-    /**
      * Total
      */
     total: boolean;
-    /**
-     * Vanished
-     */
-    vanished: boolean;
     /**
      * Captions
      */
@@ -3104,10 +3022,6 @@ export type StatusOut = {
      * Note
      */
     note: string | null;
-    /**
-     * Card Data
-     */
-    card_data: string | null;
     problem: ProblemOut | null;
 };
 
@@ -3147,10 +3061,6 @@ export type TagsOut = {
      * Rows
      */
     rows: Array<CardTagRowOut>;
-    /**
-     * Role Options
-     */
-    role_options: Array<string>;
     /**
      * Options
      */
@@ -3203,10 +3113,6 @@ export type TargetOptionOut = {
  * What the page of a class, talent or tag matchup shows (``TargetPage``).
  */
 export type TargetPageOut = {
-    /**
-     * Marker
-     */
-    marker: string;
     /**
      * Heroes
      */
@@ -3353,10 +3259,6 @@ export type UpdatedOut = {
      */
     deck_id: number;
     /**
-     * Deck Name
-     */
-    deck_name: string;
-    /**
      * Pending
      */
     pending: boolean;
@@ -3368,10 +3270,6 @@ export type UpdatedOut = {
      * Matchups Created
      */
     matchups_created: number;
-    /**
-     * Matchups Waiting
-     */
-    matchups_waiting: boolean;
     /**
      * Warnings
      */

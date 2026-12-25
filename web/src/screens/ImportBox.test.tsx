@@ -8,7 +8,6 @@ const NO_DECKS = { ...ANSWERS, "/api/decks": [] };
 
 const IMPORTED: ImportedOut = {
   deck_id: 1,
-  deck_name: "Fang aggro",
   matchups: "imported",
   matchups_created: 8,
   unclear_names: 2,
@@ -235,10 +234,7 @@ test("the matchups page of a deck not just imported has no banner", async () => 
     not_started: [],
     unreleased: [],
     message: null,
-    suggested: [],
     archived: [],
-    archive_notices: [],
-    restore_notices: [],
     covered: [],
     archive_suggestions: [],
     deck_target: 60,

@@ -10,17 +10,10 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from pydantic import ValidationError
-
 from fab_sideboard_companion.domain.tag_stats import (
     is_offered_stat,
-    is_role_stat,
     is_total_stat,
     stat_label,
-)
-from fab_sideboard_companion.pdf.settings import (
-    PdfSettings,
-    SheetField,
 )
 from fab_sideboard_companion.services.views import tag_views
 
@@ -29,18 +22,9 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.tags import DeckTags
 
-FIELD_LABELS = {
-    SheetField.TURN_ORDER: "Turn order",
-    SheetField.DECK_SIZE: "Deck size",
-    SheetField.CARDS: "Card lines",
-    SheetField.EQUIPMENT: "Equipment lines",
-    SheetField.NOTE: "Note",
-}
-"""The checkbox label of each part of a matchup block."""
 NOTHING_TO_PRINT = "No matchups to print yet. Create one on the Matchups tab."
 UNREADABLE_MESSAGE = "The PDF can't be made: the decklist can't be read."
 
-_NOT_SAVED = "This change was not saved."
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f]')
 """What Windows refuses in a file name, and the other control characters."""
 _FALLBACK_NAME = "deck"
@@ -50,7 +34,6 @@ _FALLBACK_NAME = "deck"
 class ExportView:
     """What the export page knows of the deck; ``message`` replaces the form."""
 
-    deck_name: str
     matchups: int = 0
     """How many matchups print."""
     needs_attention: int = 0
@@ -74,8 +57,6 @@ class StatRow:
 
     tag: str
     label: str
-    chip: str
-    """The tag itself, or "custom" for a role tag."""
     total: bool
     """Whether it prints as a loadout total."""
     vanished: bool
@@ -119,20 +100,6 @@ def file_name(deck_name: str) -> str:
     return f"{name} - matchup notes.pdf"
 
 
-def count_text(view: ExportView) -> str:
-    """Return how many matchups print and how many are archived, or ``NOTHING_TO_PRINT``."""
-    if view.matchups == 0:
-        return NOTHING_TO_PRINT
-    counted = (
-        "1 matchup prints" if view.matchups == 1 else f"{view.matchups} matchups print"
-    )
-    if view.needs_attention:
-        counted += f" ({view.needs_attention} Needs attention)"
-    if view.archived:
-        counted += f", {view.archived} archived"
-    return f"{counted}."
-
-
 def _option_text(option: tag_views.RankingOption) -> str:
     tag = option.tag
     cards = "1 card" if option.cards == 1 else f"{option.cards} cards"
@@ -157,7 +124,6 @@ def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
         StatRow(
             tag=tag,
             label=stat_label(tag),
-            chip="custom" if is_role_stat(tag) else tag,
             total=is_total_stat(tag),
             vanished=tag not in held,
         )
@@ -173,27 +139,3 @@ def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
         if option.tag not in picked and is_offered_stat(option.tag)
     )
     return StatsView(rows, options)
-
-
-def change_setting(settings: PdfSettings, name: str, value: object) -> PdfSettings:
-    """Return ``settings`` with the field ``name`` set to ``value``, validated.
-
-    Edit settings only through this, never ``model_copy``, which validates
-    nothing.
-
-    ``fields`` takes the whole new ``frozenset`` of ``SheetField``.
-
-    Raises:
-        ValueError: ``name`` is no setting or the new settings are invalid; the
-            message is meant for the user.
-
-    """
-    if name not in PdfSettings.model_fields:
-        msg = f"Unknown PDF setting {name!r}. {_NOT_SAVED}"
-        raise ValueError(msg)
-    changed = settings.model_dump() | {name: value}
-    try:
-        return PdfSettings.model_validate(changed)
-    except ValidationError as error:
-        msg = f"This value is not valid. {_NOT_SAVED}"
-        raise ValueError(msg) from error

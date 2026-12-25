@@ -4,7 +4,7 @@ import logging
 from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, ValidationError, field_serializer
+from pydantic import BaseModel, Field, field_serializer
 
 from fab_sideboard_companion.domain.rules import MODEL_CONFIG
 
@@ -49,8 +49,15 @@ class SheetField(StrEnum):
 type _FontSize = Annotated[float, Field(ge=MIN_FONT_PT, le=MAX_FONT_PT)]
 
 
-class _Shared(BaseModel):
-    """The settings every saved layout holds, whatever its age.
+class PdfSettings(BaseModel):
+    """Layout settings of one PDF; every invalid value raises ``ValidationError``.
+
+    ``font_pt`` is the body text size in points; ``margin_mm`` is the page
+    margin in millimeters.
+    ``pitch`` is how card pitch prints; ``needs_attention`` prints the marker on
+    matchups that need attention.
+    ``defaults()`` gives the standard settings. ``layout_json`` and
+    ``from_layout_json`` are the saved form of the layout: every field.
 
     ``pitch`` and ``needs_attention`` have defaults: layouts saved before they
     were print settings load with them (owner decision: the old app-wide values
@@ -59,6 +66,7 @@ class _Shared(BaseModel):
 
     model_config = MODEL_CONFIG
 
+    font_pt: _FontSize
     columns: Annotated[int, Field(ge=1, le=MAX_COLUMNS)]
     margin_mm: Annotated[float, Field(ge=0, le=MAX_MARGIN_MM)]
     page_size: PageSize
@@ -70,27 +78,6 @@ class _Shared(BaseModel):
     @field_serializer("fields", when_used="json")
     def _sorted_fields(self, fields: frozenset[SheetField]) -> list[SheetField]:
         return sorted(fields)
-
-
-class _LegacyLayout(_Shared):
-    """A layout saved with a base and a minimum font size (before one font size)."""
-
-    base_font_pt: _FontSize
-    min_font_pt: float
-
-
-class PdfSettings(_Shared):
-    """Layout settings of one PDF; every invalid value raises ``ValidationError``.
-
-    ``font_pt`` is the body text size in points; ``margin_mm`` is the page
-    margin in millimeters.
-    ``pitch`` is how card pitch prints; ``needs_attention`` prints the marker on
-    matchups that need attention.
-    ``defaults()`` gives the standard settings. ``layout_json`` and
-    ``from_layout_json`` are the saved form of the layout: every field.
-    """
-
-    font_pt: _FontSize
 
     @classmethod
     def defaults(cls) -> Self:
@@ -112,24 +99,14 @@ class PdfSettings(_Shared):
     def from_layout_json(cls, text: str) -> Self:
         """Rebuild the settings from ``layout_json`` text.
 
-        A layout saved with a base and a minimum font size prints at the base;
-        one saved without pitch or marker gets their defaults.
+        A layout saved without pitch or marker gets their defaults.
 
         Raises:
             ValueError: ``text`` is not a JSON object of exactly the saved
-                fields (today's or the legacy ones), or a value is invalid
-                (``ValidationError``).
+                fields, or a value is invalid (``ValidationError``).
 
         """
-        try:
-            return cls.model_validate_json(text)
-        except ValidationError as error:
-            try:
-                legacy = _LegacyLayout.model_validate_json(text)
-            except ValidationError:
-                raise error from None
-        kept = legacy.model_dump(exclude={"base_font_pt", "min_font_pt"})
-        return cls(font_pt=legacy.base_font_pt, **kept)
+        return cls.model_validate_json(text)
 
 
 def load_layout(text: str | None) -> PdfSettings:

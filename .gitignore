@@ -247,9 +247,6 @@ data/cards/VERSION
 .idea/httpRequests
 .idea/caches/build_file_checksums.ser
 
-# mutmut
-/mutants/
-
 # The web app's packages and build (the API serves web/dist)
 node_modules/
 /web/dist/

@@ -6,7 +6,6 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.matchup import Matchup
 from fab_sideboard_companion.services.matchups import set_rule_enabled
-from fab_sideboard_companion.services.rules import save_rule
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
 from tests.services.services_helpers import (
@@ -15,6 +14,7 @@ from tests.services.services_helpers import (
     KAYO_NAME,
     general_rules,
     import_new,
+    save_rule,
     swap_deck,
     tag_rule_draft,
 )
@@ -36,7 +36,7 @@ def _deck_with_rules(
             plans.create_matchup(session, deck, Matchup(hero=CardKey(hero)))
         session.commit()
     for name in ("A", "B"):
-        assert save_rule(deck_id, tag_rule_draft(name), None) == ()
+        save_rule(deck_id, tag_rule_draft(name))
     return deck_id, [r.id for r in general_rules(deck_id)]
 
 

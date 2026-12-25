@@ -17,7 +17,6 @@ const DECK: DeckOut = {
       level: "warning",
       code: "x",
       message: "Only one copy of a card is legal.",
-      subject: "s",
       fingerprint: "f1",
     },
   ],

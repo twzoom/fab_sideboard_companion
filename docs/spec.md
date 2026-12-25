@@ -491,7 +491,8 @@ order you typed them in is not kept. Rules:
 What the Fabrary matchup import creates: card lines and equipment swaps in one hero rule.
 
 An equipment swap that takes a zone a worn modular item sits in always applies: the modular item moves to another free
-zone, or drops out of the loadout with a Warning when none is free. A protected modular item does not protect the zone
+zone, or drops out of the loadout with a Warning when none is free. The swaps of one rule apply one after the other, or
+all at once when they only fit together. A protected modular item does not protect the zone
 it sits in (owner decision 2026-11-20).
 
 **Conditions and scope**

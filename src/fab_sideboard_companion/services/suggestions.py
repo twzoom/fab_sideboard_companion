@@ -7,7 +7,7 @@ from fab_sideboard_companion.changes import suggestion_apply
 from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.engine import suggestion_plan
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import suggestion_views
 from fab_sideboard_companion.store import repo
@@ -58,7 +58,7 @@ def apply_suggestion(deck_id: int, shown: Preview, keep: frozenset[PlanKey]) -> 
 
     """
     cards = _cards()
-    with _session() as session:
+    with _write_session() as session:
         suggestion_apply.apply_suggestion(
             session,
             deck_id,

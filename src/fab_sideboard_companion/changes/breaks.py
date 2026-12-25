@@ -73,7 +73,7 @@ from fab_sideboard_companion.engine.deck_resolution import (
     LoadoutChoiceNeededError,
     sync_tags,
 )
-from fab_sideboard_companion.engine.loadout_actions import apply_swap
+from fab_sideboard_companion.engine.loadout_actions import apply_swaps
 from fab_sideboard_companion.engine.matching import applicable_rules
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.formats.validate import legality_flags
@@ -313,17 +313,14 @@ class _Pools:
             if _failed(config):
                 return False
             config = Configuration(config.match_deck, config.loadout)
-        for swap in parts.swaps:
-            keys = {swap.key, *(line.key for line in swap.added)}
-            if not keys & set(targets):
-                continue
-            if swap.problem(self.cards) is not None:
-                return False
-            config = _run(config, lambda c, s=swap: apply_swap(c, s, ctx))
-            if _failed(config):
-                return False
-            config = Configuration(config.match_deck, config.loadout)
-        return True
+        swaps = [
+            swap
+            for swap in parts.swaps
+            if {swap.key, *(line.key for line in swap.added)} & set(targets)
+        ]
+        if any(swap.problem(self.cards) is not None for swap in swaps):
+            return False
+        return not _failed(_run(config, lambda c: apply_swaps(c, swaps, ctx)))
 
     def _rank(
         self, broken: CardKey, key: CardKey

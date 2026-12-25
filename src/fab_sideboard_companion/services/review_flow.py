@@ -13,7 +13,7 @@ from fab_sideboard_companion.changes.sync_stage import SyncError
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededError
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.importing import confirm_sync
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import deck_views, review_views
@@ -180,7 +180,7 @@ def choose_matchup(deck_id: int, ref: str, plan: PlanKey, choice: Choice) -> Non
         SyncError: the review is stale or gone.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         found = _open(session, deck_id)
         review.choose(session, found, _cause(found, ref), plan, choice)
         session.commit()
@@ -188,7 +188,7 @@ def choose_matchup(deck_id: int, ref: str, plan: PlanKey, choice: Choice) -> Non
 
 def choose_all(deck_id: int, ref: str, choice: Choice) -> None:
     """Save ``choice`` of the cause ``ref`` in every matchup that offers it."""
-    with _session() as session:
+    with _write_session() as session:
         found = _open(session, deck_id)
         cause = _cause(found, ref)
         for effect in found.analysis.causes:
@@ -209,7 +209,7 @@ def choose_core(deck_id: int, key: CardKey, *, core: bool) -> None:
         SyncError: the review is stale or gone.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         found = _open(session, deck_id)
         review.choose_core(session, found, key, core=core)
         session.commit()
@@ -223,7 +223,7 @@ def choose_fix(
     replacement: CardKey | None = None,
 ) -> None:
     """Save the fix of ``kind`` (and ``replacement``) for the break; ``None`` clears it."""
-    with _session() as session:
+    with _write_session() as session:
         found = _open(session, deck_id)
         fix = None
         if kind is not None:
@@ -252,7 +252,7 @@ def apply_review(deck_id: int) -> Confirmed:
         SyncError: the review is stale, unreadable or gone.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         applied = review_apply.apply_review(
             session, _cards(), deck_id, today=core.today()
         )
@@ -271,7 +271,7 @@ def apply_review(deck_id: int) -> Confirmed:
 
 def discard_review(deck_id: int) -> None:
     """Drop the deck's pending review and commit."""
-    with _session() as session:
+    with _write_session() as session:
         review.discard_pending(session, deck_id)
         session.commit()
 

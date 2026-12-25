@@ -141,12 +141,13 @@ and its artists' (owner decision: it is used the way fan sites routinely use her
 Legend Story Studios and its artists" in the About dialog; LSS publishes no fan content or image policy). It is
 downloaded to the user's own machine and never committed or redistributed.
 
-- **Fetch.** After the card data, `fetch/hero_art.py` downloads one image per hero (the plain printing's, else the
-  first's) it does not have yet, cuts the art box out (left 62, top 114, 422 x 314 of 546, scaled by the width) and
+- **Fetch.** After the card data and the decks' update, `fetch/hero_art.py` downloads one image per hero
+  (the plain printing's, else the first's) it does not have yet, cuts the art box out (left 62, top 114, 422 x 314 of 546, scaled by the width) and
   saves it as `data/cards/hero_art/<slug>-<hash>.webp`, shared by all card data versions. Delete a file to fetch it
   again. The client follows no redirects, takes only the vault's image host, caps the size and refuses an image that
   is not a card's size. A hero that fails (no link, offline, wrong image) is listed after the fetch; the art is
-  decoration, so it never fails the fetch, and Back faces never get art.
+  decoration, so it never fails the fetch, and Back faces never get art. When the host does not answer three times in
+  a row, the rest waits for the next fetch.
 - **Where the face is.** The art is cropped by the face's focal point (fractions of the art box): the default is
   `(0.5, 0.22)` and `HERO_FOCUS` in `domain/hero_focus.py` holds the exceptions. `uv run python
   scripts/hero_focus_review.py` writes a local page of every hero's art: click a face to move its marker (the round

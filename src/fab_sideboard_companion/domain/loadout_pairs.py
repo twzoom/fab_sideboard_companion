@@ -7,14 +7,18 @@ what it can't pair (``unpaired``): filling an empty slot, emptying one, or a
 hands setup that changes size. Positions don't count (a modular item moving
 between zones is no difference), only which items are worn.
 
-Pairing walks the removed items in key order and gives each the first added
-item in key order that can take its place, same kind before modular crossings.
-An added item pairs with one removed item only, since a line names one
-``replaces``.
+Pairing runs in three passes: items of the same fixed kind (a zone piece, a
+hand item, a weapon), then a modular item with a zone piece, then modular items
+with each other. What only one kind of item can replace is so never left over
+because a modular item took its partner. Each pass walks the removed items in
+key order and gives each an added item with as many copies, else the first in
+key order. An added item pairs with one removed item only, since a
+line names one ``replaces``.
 """
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import product
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.rule_pairs import ItemKind, can_replace, item_kind
@@ -34,18 +38,32 @@ class PairedLoadouts:
     unpaired: tuple[CardKey, ...]
 
 
+_PASSES = (0, 1, 2)
+"""How many modular items a pair of the pass has: fixed kinds first."""
+
+
 def _candidates(
-    removed: CardKey, added: Counter[CardKey], cards: CardDatabase
+    removed: tuple[CardKey, int],
+    added: Counter[CardKey],
+    cards: CardDatabase,
+    modular: int,
 ) -> list[CardKey]:
-    """Return the added items that may replace ``removed``, best first."""
-    old = cards.get(removed)
-    kind = item_kind(old)
+    """Return the added items that may replace ``removed`` in a pass, best first.
+
+    ``removed`` is the item and its copies, ``modular`` the number of modular
+    items a pair of the pass has.
+    """
+    item, copies = removed
+    old = cards.get(item)
     fits = [
         key
         for key in sorted(added)
-        if added[key] > 0 and can_replace(cards.get(key), old)
+        if added[key] > 0
+        and can_replace(cards.get(key), old)
+        and [item_kind(cards.get(key)), item_kind(old)].count(ItemKind.MODULAR)
+        == modular
     ]
-    return sorted(fits, key=lambda key: item_kind(cards.get(key)) is not kind)
+    return sorted(fits, key=lambda key: added[key] != copies)
 
 
 def pair_loadouts(
@@ -61,10 +79,10 @@ def pair_loadouts(
     owner: dict[CardKey, CardKey] = {}
     out: Counter[CardKey] = Counter()
     put: Counter[CardKey] = Counter()
-    for key in sorted(removed):
-        if item_kind(cards.get(key)) is ItemKind.DECK:
-            continue
-        for other in _candidates(key, added, cards):
+    for modular, key in product(_PASSES, sorted(removed)):
+        for other in _candidates((key, removed[key]), added, cards, modular):
+            if not removed[key]:
+                break
             if owner.get(other, key) != key:
                 continue
             n = min(removed[key], added[other])
@@ -73,8 +91,6 @@ def pair_loadouts(
             added[other] -= n
             out[key] += n
             put[other] += n
-            if not removed[key]:
-                break
     lines = [Line.card(Side.REMOVE, key, n) for key, n in sorted(out.items())]
     lines += [Line.card(Side.ADD, key, n, owner[key]) for key, n in sorted(put.items())]
     unpaired = tuple(sorted((+removed + added).elements()))

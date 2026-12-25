@@ -11,23 +11,27 @@ only the vault's image host, caps the size and decodes the image with Pillow's
 default pixel limit; an image of another size is refused because the art box is
 a fixed rectangle of the 546 wide card. A hero that fails is reported and
 skipped, never fatal (owner decision: the art is decoration, the card data is
-not).
+not). When the host doesn't answer several times in a row, the rest is left for
+the next run.
 """
 
+import functools
 import hashlib
 import io
 import re
+import struct
 from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     CardDatabase,
     CardDataError,
 )
+from fab_sideboard_companion.cards.legality import LegalityError
 from fab_sideboard_companion.cards.mapping import face_key
 from fab_sideboard_companion.cards.schema import load_raw_cards
 
@@ -59,7 +63,9 @@ CARD_RATIO = (1.38, 1.42)
 MAX_BYTES = 2_000_000
 """Larger downloads are refused (the images are about 60 KB)."""
 
-TIMEOUT = httpx.Timeout(30.0)
+TIMEOUT = httpx.Timeout(10.0)
+MAX_UNANSWERED = 3
+"""This many downloads in a row without an answer end the run."""
 USER_AGENT = "fab-sideboard-companion (hero art fetch)"
 _OK = 200
 
@@ -68,12 +74,20 @@ class ArtError(Exception):
     """An image could not be downloaded or is not a card image."""
 
 
+class NoAnswerError(ArtError):
+    """The image host could not be reached or stopped answering."""
+
+
 class ArtReport(NamedTuple):
-    """What a run did: heroes newly saved, those that failed (with why), all heroes."""
+    """What a run did: heroes newly saved, those that failed (with why), all heroes.
+
+    ``not_tried`` counts the heroes left out after the host stopped answering.
+    """
 
     saved: int
     failed: tuple[tuple[str, str], ...]
     heroes: tuple[str, ...] = ()
+    not_tried: int = 0
 
 
 def art_file_name(hero: str) -> str:
@@ -95,32 +109,40 @@ def pick_image_url(printings: Iterable[RawPrinting]) -> str | None:
     """
     urls = [printing.image_url for printing in printings if printing.image_url]
     for url in urls:
-        stem = urlsplit(url).path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        stem = url.partition("?")[0].rsplit("/", 1)[-1].rsplit(".", 1)[0]
         if "-" not in stem:
             return url
     return urls[0] if urls else None
 
 
-def download_image(url: str) -> bytes:
+def image_client() -> httpx.Client:
+    """Return the client of a run; close it after the last image."""
+    return httpx.Client(
+        follow_redirects=False, timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}
+    )
+
+
+def _on_image_host(url: str) -> bool:
+    try:
+        return urlsplit(url).hostname == IMAGE_HOST and url.startswith("https://")
+    except ValueError:  # a malformed address
+        return False
+
+
+def download_image(url: str, client: httpx.Client) -> bytes:
     """Return the bytes of one image.
 
     Raises:
+        NoAnswerError: if the host can't be reached or stops answering.
         ArtError: if the host is not the vault's, the answer is not 200 (a
             redirect is not followed) or it is larger than ``MAX_BYTES``.
 
     """
-    if urlsplit(url).hostname != IMAGE_HOST or not url.startswith("https://"):
+    if not _on_image_host(url):
         msg = f"{url} is not on the vault's image host"
         raise ArtError(msg)
     try:
-        with (
-            httpx.Client(
-                follow_redirects=False,
-                timeout=TIMEOUT,
-                headers={"User-Agent": USER_AGENT},
-            ) as client,
-            client.stream("GET", url) as response,
-        ):
+        with client.stream("GET", url) as response:
             if response.status_code != _OK:
                 msg = f"{url} answered {response.status_code}"
                 raise ArtError(msg)
@@ -130,10 +152,23 @@ def download_image(url: str) -> bytes:
                 if len(data) > MAX_BYTES:
                     msg = f"{url} is larger than {MAX_BYTES} bytes"
                     raise ArtError(msg)
-    except httpx.HTTPError as error:
-        msg = f"{url} could not be downloaded: {error}"
-        raise ArtError(msg) from error
+    except (httpx.HTTPError, httpx.InvalidURL) as error:
+        msg = f"{url} could not be downloaded: {error or type(error).__name__}"
+        unanswered = isinstance(error, httpx.TransportError)
+        raise (NoAnswerError if unanswered else ArtError)(msg) from error
     return bytes(data)
+
+
+_UNUSABLE = (
+    OSError,
+    ValueError,
+    SyntaxError,
+    EOFError,
+    IndexError,
+    struct.error,
+    Image.DecompressionBombError,
+)
+"""What Pillow raises for damaged images (a broken PNG is a ``SyntaxError``)."""
 
 
 def crop_art(data: bytes) -> bytes:
@@ -158,7 +193,7 @@ def crop_art(data: bytes) -> bytes:
             image.convert("RGB").crop((left, top, right, bottom)).save(
                 out, "WEBP", quality=90
             )
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+    except _UNUSABLE as error:
         msg = f"not a usable image: {error}"
         raise ArtError(msg) from error
     return out.getvalue()
@@ -168,21 +203,26 @@ def fetch_hero_art(
     cards_dir: Path,
     version: str,
     overrides: LegalityOverrides | None = None,
-    get: Callable[[str], bytes] = download_image,
+    get: Callable[[str], bytes] | None = None,
 ) -> ArtReport:
     """Save the art of every hero of ``version`` that has none yet.
 
-    ``get`` returns an image's bytes (``download_image``). A failure of one
-    hero, or of reading the card data, never raises: the heroes come back in
-    the report.
+    ``get`` returns an image's bytes (default: ``download_image`` with one client
+    for the run). A failure of one hero, or of reading the card data, never
+    raises: the heroes come back in the report. ``MAX_UNANSWERED`` downloads in
+    a row without an answer (``NoAnswerError``) end the run.
     """
+    if get is None:
+        with image_client() as client:
+            download = functools.partial(download_image, client=client)
+            return fetch_hero_art(cards_dir, version, overrides, download)
     try:
         database = CardDatabase.load(version, cards_dir, overrides=overrides)
         raws = {
             face_key(raw.front): raw
             for raw in load_raw_cards(cards_dir / version / CARD_FILE)
         }
-    except (OSError, CardDataError) as error:
+    except (OSError, CardDataError, LegalityError) as error:
         return ArtReport(0, (("(all heroes)", str(error)),))
     folder = cards_dir / ART_DIR
     saved = 0
@@ -195,19 +235,31 @@ def fetch_hero_art(
         ),
         key=lambda card: card.key.name,
     )
-    for card in heroes:
+    missing = [
+        (card, target)
+        for card in heroes
+        if not (target := folder / art_file_name(card.key.name)).is_file()
+    ]
+    unanswered = 0
+    for card, target in missing:
+        if unanswered == MAX_UNANSWERED:
+            break
         name = card.key.name
-        target = folder / art_file_name(name)
-        if target.is_file():
-            continue
         try:
             raw = raws.get(card.key)
             _save(target, None if raw is None else pick_image_url(raw.printings), get)
         except (ArtError, OSError) as error:
             failed.append((name, str(error)))
+            unanswered = unanswered + 1 if isinstance(error, NoAnswerError) else 0
         else:
             saved += 1
-    return ArtReport(saved, tuple(failed), tuple(card.key.name for card in heroes))
+            unanswered = 0
+    return ArtReport(
+        saved,
+        tuple(failed),
+        tuple(card.key.name for card in heroes),
+        len(missing) - saved - len(failed),
+    )
 
 
 def _save(target: Path, url: str | None, get: Callable[[str], bytes]) -> None:

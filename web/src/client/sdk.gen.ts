@@ -780,7 +780,7 @@ export const addGroup = <ThrowOnError extends boolean = false>(options: Options<
  * Give the group exactly these heroes; with none the group is gone.
  */
 export const setGroupHeroes = <ThrowOnError extends boolean = false>(options: Options<SetGroupHeroesData, ThrowOnError>): RequestResult<SetGroupHeroesResponses, SetGroupHeroesErrors, ThrowOnError> => (options.client ?? client).put<SetGroupHeroesResponses, SetGroupHeroesErrors, ThrowOnError>({
-    url: '/api/decks/{deck_id}/groups/{name}/heroes',
+    url: '/api/decks/{deck_id}/groups/heroes',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -794,7 +794,7 @@ export const setGroupHeroes = <ThrowOnError extends boolean = false>(options: Op
  * Rename a group on its heroes and in every rule that names it.
  */
 export const renameGroup = <ThrowOnError extends boolean = false>(options: Options<RenameGroupData, ThrowOnError>): RequestResult<RenameGroupResponses, RenameGroupErrors, ThrowOnError> => (options.client ?? client).put<RenameGroupResponses, RenameGroupErrors, ThrowOnError>({
-    url: '/api/decks/{deck_id}/groups/{name}/name',
+    url: '/api/decks/{deck_id}/groups/name',
     ...options,
     headers: {
         'Content-Type': 'application/json',

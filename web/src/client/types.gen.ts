@@ -1375,9 +1375,10 @@ export type GridSlotOut = {
 /**
  * GroupHeroesIn
  *
- * The heroes a group has from now on (none: the group is gone).
+ * The heroes group ``name`` has from now on (none: the group is gone).
  */
 export type GroupHeroesIn = {
+    name: GroupName;
     /**
      * Heroes
      */
@@ -1400,16 +1401,19 @@ export type GroupIn = {
     heroes: Array<string>;
 };
 
+export type GroupName = string;
+
 /**
  * GroupNameIn
  *
- * A group's new name.
+ * The new name of group ``name``.
  */
 export type GroupNameIn = {
+    name: GroupName;
     /**
-     * Name
+     * New Name
      */
-    name: string;
+    new_name: string;
 };
 
 /**
@@ -6336,13 +6340,9 @@ export type SetGroupHeroesData = {
          * Deck Id
          */
         deck_id: number;
-        /**
-         * Name
-         */
-        name: string;
     };
     query?: never;
-    url: '/api/decks/{deck_id}/groups/{name}/heroes';
+    url: '/api/decks/{deck_id}/groups/heroes';
 };
 
 export type SetGroupHeroesErrors = {
@@ -6382,13 +6382,9 @@ export type RenameGroupData = {
          * Deck Id
          */
         deck_id: number;
-        /**
-         * Name
-         */
-        name: string;
     };
     query?: never;
-    url: '/api/decks/{deck_id}/groups/{name}/name';
+    url: '/api/decks/{deck_id}/groups/name';
 };
 
 export type RenameGroupErrors = {

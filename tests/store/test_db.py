@@ -264,6 +264,26 @@ def test_failed_creation_removes_the_new_file(
     assert not target.exists()
 
 
+def test_failure_on_an_existing_file_is_not_called_a_creation(
+    tmp_path: Path, fake_migrations: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del fake_migrations
+    target = tmp_path / "there.db"
+    db.upgrade_database(target)
+
+    def fail(*_args: object) -> None:
+        msg = "locked"
+        raise OSError(msg)
+
+    monkeypatch.setattr(command, "upgrade", fail)
+    with pytest.raises(db.DatabaseUpgradeError) as info:
+        db.upgrade_database(target)
+    assert str(info.value).startswith(f"Opening the database {target} failed")
+    assert target.exists()
+    with pytest.raises(db.DatabaseUpgradeError, match=r"^Creating the database"):
+        db.upgrade_database(tmp_path / "new.db")
+
+
 def test_database_from_a_newer_app_is_rejected_without_backup(
     tmp_path: Path, fake_migrations: Path
 ) -> None:

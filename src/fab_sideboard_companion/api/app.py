@@ -2,7 +2,9 @@
 
 Local and single user: it answers only requests for ``127.0.0.1`` or
 ``localhost`` (``TrustedHostMiddleware``), so a web page whose name resolves
-to this machine can't read it (DNS rebinding); no CORS headers. The docs
+to this machine can't read it (DNS rebinding); no CORS headers. A writing call
+that a page of another site sent is refused (``LocalOriginMiddleware``): the
+browser asks first only for some calls, not for a POST without a body. The docs
 pages are off: they load scripts from a CDN. It also serves the built web
 app (``web``).
 """
@@ -16,6 +18,7 @@ from fab_sideboard_companion.api.errors import add_error_handlers
 from fab_sideboard_companion.api.hero_art_routes import hero_art_router
 from fab_sideboard_companion.api.matchup_routes import matchups_router
 from fab_sideboard_companion.api.new_card_routes import new_card_router
+from fab_sideboard_companion.api.origin import LocalOriginMiddleware
 from fab_sideboard_companion.api.print_routes import print_router
 from fab_sideboard_companion.api.routes import (
     decks_router,
@@ -48,6 +51,7 @@ def create_app(web_dist: Path = WEB_DIST) -> FastAPI:
         docs_url=None,
         redoc_url=None,
     )
+    app.add_middleware(LocalOriginMiddleware, allowed_hosts=HOSTS)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
     add_error_handlers(app)
     app.include_router(status_router)

@@ -7,7 +7,8 @@ picking among the copies no earlier line took (``engine/pickers.py`` has the
 walk rules). Adds then come from the sideboard as it was before the rule, minus
 every card the rule cut (a rule never brings back what it cut): card lines
 first, then tag lines. Any missing copy raises one Error flag
-(``NOT_FULLY_APPLIED``) naming what is missing, and the rest still applies.
+(``NOT_FULLY_APPLIED``) naming what is missing (a card the rule cut itself is
+named as such), and the rest still applies.
 Functions return a new ``Configuration`` with the flags added; copy limits and
 match-deck size are validation's job.
 """
@@ -71,12 +72,17 @@ def _flag(
     ctx: ActionContext,
     cards: dict[str, dict[CardKey, int]],
     tags: dict[str, int],
+    cut: Counter[CardKey],
 ) -> Flag:
     parts = []
     if cards["out"]:
         parts.append(f"not in the match deck: {_describe(cards['out'])}")
-    if cards["in"]:
-        parts.append(f"not in the sideboard: {_describe(cards['in'])}")
+    kept_out = {key: n for key, n in cards["in"].items() if key in cut}
+    absent = {key: n for key, n in cards["in"].items() if key not in cut}
+    if absent:
+        parts.append(f"not in the sideboard: {_describe(absent)}")
+    if kept_out:
+        parts.append(f"taken out by the same rule: {_describe(kept_out)}")
     roles = ctx.tags.role_tag_names
     parts.extend(
         f"{short} short on {tag_label(tag, roles)}"
@@ -140,5 +146,5 @@ def apply_deck_lines(
     result = config.with_match_deck(match_deck - cut + added)
     if missing_out or missing_in or short:
         asked = {"out": missing_out, "in": missing_in}
-        result = result.with_flags([_flag(ctx, asked, short)])
+        result = result.with_flags([_flag(ctx, asked, short, cut)])
     return result

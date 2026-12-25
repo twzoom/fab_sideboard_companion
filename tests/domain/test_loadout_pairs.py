@@ -17,6 +17,7 @@ CHEST = CardKey("Alluvion Constellas")
 CHEST_2 = CardKey("Aether Ironweave")
 ARMS = CardKey("Aether Bindings of the Third Age")
 PLATING = CardKey("Adaptive Plating")
+DISSOLVER = CardKey("Adaptive Dissolver")
 ANOTHOS = CardKey("Anothos")
 BALL_BREAKER = CardKey("Ball Breaker")
 LANTERN = CardKey("Arcane Lantern")
@@ -107,6 +108,48 @@ def test_an_added_item_pairs_with_one_removed_item_only(card_db: CardDatabase) -
 
     assert len(paired.lines) == 2
     assert len(paired.unpaired) == 2
+
+
+def test_a_modular_item_never_takes_the_only_partner(card_db: CardDatabase) -> None:
+    before = Loadout(chest=CHEST, modular=(PLATING,))
+    after = Loadout(head=HEAD, chest=CHEST_2)
+
+    # The plating sorts first and fits the new chest, the old chest's only partner.
+    paired = pair_loadouts(before, after, card_db)
+
+    assert paired.unpaired == ()
+    assert set(paired.lines) == {
+        *swap_lines(CHEST, CHEST_2),
+        *swap_lines(PLATING, HEAD),
+    }
+
+
+def test_zone_pieces_cross_before_modular_items_pair(card_db: CardDatabase) -> None:
+    before = Loadout(chest=CHEST, modular=(DISSOLVER,))
+    after = Loadout(head=HEAD, modular=(PLATING,))
+
+    # Dissolver to Plating would leave the chest and the head piece over.
+    paired = pair_loadouts(before, after, card_db)
+
+    assert paired.unpaired == ()
+    assert set(paired.lines) == {
+        *swap_lines(CHEST, PLATING),
+        *swap_lines(DISSOLVER, HEAD),
+    }
+
+
+def test_an_item_goes_to_the_one_with_as_many_copies(card_db: CardDatabase) -> None:
+    bow, blade = CardKey("Dreadbore"), CardKey("Nebula Blade")
+    before = Loadout(hands=(ANOTHOS, BALL_BREAKER, BALL_BREAKER))
+    after = Loadout(hands=(bow, bow, blade))
+
+    paired = pair_loadouts(before, after, card_db)
+
+    assert paired.unpaired == ()
+    assert set(paired.lines) == {
+        *swap_lines(ANOTHOS, blade),
+        *swap_lines(BALL_BREAKER, bow, 2),
+    }
 
 
 def test_paired_lines_pass_the_pair_check(card_db: CardDatabase) -> None:

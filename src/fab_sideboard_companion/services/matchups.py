@@ -17,7 +17,7 @@ from fab_sideboard_companion.engine.matching import target_covers
 from fab_sideboard_companion.engine.stacking import STACKING
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.importing import deck_format
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.plan_editor import (
@@ -90,7 +90,7 @@ def set_turn_order_default(deck_id: int, order: TurnOrder) -> None:
         DeckNotFoundError: the deck was deleted.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         repo.set_turn_order_default(session, repo.get_deck(session, deck_id), order)
         session.commit()
 
@@ -123,7 +123,7 @@ def create_variant(deck_id: int, plan: PlanKey, use_rules: Collection[str]) -> N
         DeckNotFoundError: the deck was deleted.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         matchup_lifecycle.create_variant(session, deck, plan, use_rules, _cards())
         session.commit()
@@ -138,7 +138,7 @@ def rename_variant(deck_id: int, plan: PlanKey, name: str) -> PlanKey:
         MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         new = plans.rename_variant(session, deck, plan, name)
         session.commit()
@@ -146,7 +146,7 @@ def rename_variant(deck_id: int, plan: PlanKey, name: str) -> PlanKey:
 
 
 def _edit_matchup(deck_id: int, plan: PlanKey, **changes: object) -> None:
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         matchup = _found(session, deck, plan)
         plans.save_matchup(session, deck, matchup.replace(**changes))
@@ -198,7 +198,7 @@ def _change_set(
     change: Callable[[frozenset[str]], frozenset[str]],
     rule_id: str | None = None,
 ) -> None:
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         if rule_id is not None:
             _deck_rule(session, deck, rule_id)
@@ -258,7 +258,7 @@ def acknowledge_everywhere(deck_id: int, code: str) -> list[PlanKey]:
         raise ValueError(msg)
     cards = _cards()
     changed: list[PlanKey] = []
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         try:
             results = resolve_all(session, deck_id, cards, today=core.today())
@@ -305,7 +305,7 @@ def acknowledge_pair(deck_id: int, first_rule_id: str, second_rule_id: str) -> N
 
     """
     pair = RulePair.of(first_rule_id, second_rule_id)
-    with _session() as session:
+    with _write_session() as session:
         plans.acknowledge_pair(session, repo.get_deck(session, deck_id), pair)
         session.commit()
 
@@ -313,7 +313,7 @@ def acknowledge_pair(deck_id: int, first_rule_id: str, second_rule_id: str) -> N
 def withdraw_pair(deck_id: int, first_rule_id: str, second_rule_id: str) -> None:
     """Withdraw the acknowledgment of a stacking pair (no-op if absent)."""
     pair = RulePair.of(first_rule_id, second_rule_id)
-    with _session() as session:
+    with _write_session() as session:
         plans.withdraw_pair(session, repo.get_deck(session, deck_id), pair)
         session.commit()
 
@@ -349,7 +349,7 @@ def delete_matchup(deck_id: int, plan: PlanKey) -> None:
         MatchupNotFoundError: the deck has no matchup ``plan``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         plans.delete_matchup(session, repo.get_deck(session, deck_id), plan)
         session.commit()
 
@@ -439,7 +439,7 @@ def create_living_legend_matchups(deck_id: int) -> list[str]:
 
     """
     cards = _cards()
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         missing = matchup_lifecycle.missing_living_legends(session, deck, cards)
         made = matchup_lifecycle.create_matchups(session, deck, missing, cards)
@@ -528,7 +528,7 @@ def create_target(deck_id: int, name: str) -> None:
         DeckNotFoundError: the deck was deleted.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         matchup_lifecycle.create_target(session, deck, CardKey(name), _cards())
         session.commit()

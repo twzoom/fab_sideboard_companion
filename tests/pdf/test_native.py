@@ -93,6 +93,19 @@ def test_configure_keeps_existing_value(
     assert os.environ["PATH"] == "other"
 
 
+def test_configure_puts_existing_folders_on_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _found(monkeypatch, None, "win32")
+    folders = [str(tmp_path / "one"), str(tmp_path / "two")]
+    preset = os.pathsep.join([*folders, "relative", ""])
+    monkeypatch.setenv(native.DLL_VARIABLE, preset)
+    native.configure_weasyprint()
+    native.configure_weasyprint()
+    assert os.environ[native.DLL_VARIABLE] == preset
+    assert os.environ["PATH"] == os.pathsep.join([*folders, "other"])
+
+
 def test_configure_does_nothing_off_windows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

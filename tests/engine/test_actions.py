@@ -189,3 +189,12 @@ def test_tag_lines_ignores_cut_pitch(card_db: CardDatabase) -> None:
         # card, whichever of them has the cut's pitch.
         assert result.match_deck == Counter({OCEAN: 1}), cut_name
         assert not result.flags.errors
+
+
+def test_a_card_the_rule_cut_is_not_called_absent(card_db: CardDatabase) -> None:
+    config, ctx = start(card_db)
+    ctx = tagged(config, ctx)
+    result = apply_deck_lines(config, [cut_tag("slow"), put(LIGHTNING), put(COG)], ctx)
+    (flag,) = result.flags.errors
+    assert "taken out by the same rule: 1x Ball Lightning" in flag.message
+    assert "not in the sideboard: 1x Copper Cog" in flag.message

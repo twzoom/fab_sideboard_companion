@@ -284,3 +284,18 @@ def test_resolve_traced_skipped_rules_are_not_applied(card_db: CardDatabase) -> 
     traced = run_traced(card_db, [hero, skipped, partial])
     # One protected deck line skips the whole rule: it is not recorded.
     assert [a.rule_id for a in traced.applied] == [hero.id]
+
+
+def test_swaps_of_a_rule_that_only_fit_together(card_db: CardDatabase) -> None:
+    chest, dissolver = CardKey("Aether Ironweave"), CardKey("Adaptive Dissolver")
+    pool = {CHEST: 1, PLATING: 1, chest: 1, dissolver: 1}
+    decklist = DeckList(HERO, card_db, default_loadout=pool)
+    # The new chest can't come in before the worn one has left.
+    both = rule(*swap_lines(PLATING, chest), *swap_lines(CHEST, dissolver), hero=AURORA)
+    start = Configuration({}, Loadout(chest=CHEST, modular=(PLATING,)))
+    inputs = ResolveInputs(decklist, card_db, DeckTags(), (both,), Matchup(hero=AURORA))
+
+    result = resolve(start, inputs)
+
+    assert result.loadout == Loadout(chest=chest, modular=(dissolver,))
+    assert not result.flags

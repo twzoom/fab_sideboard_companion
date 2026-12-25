@@ -12,7 +12,7 @@ from fab_sideboard_companion.engine.deck_resolution import LoadoutChoiceNeededEr
 from fab_sideboard_companion.engine.suggestions import read_shared_swaps
 from fab_sideboard_companion.formats.rules import rules_for
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _session, _write_session
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import (
     deck_views,
@@ -236,7 +236,7 @@ def share_swap(
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         target = shared_swap.ShareTarget(session, _cards(), deck)
         rule_id = shared_swap.share_swap(target, card, change, chosen)
@@ -253,7 +253,7 @@ def share_swap_again(deck_id: int, swap_id: str, change: int) -> str | None:
 
     """
     cards = _cards()
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         inputs = resolution.load_inputs(session, deck_id, cards)
         namer = _hero_namer(session, deck.format, cards)

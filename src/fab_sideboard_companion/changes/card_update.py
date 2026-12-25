@@ -314,10 +314,11 @@ def _names(keys: tuple[CardKey, ...]) -> tuple[str, ...]:
     return tuple(key.name for key in keys)
 
 
-def _cancel(
-    earlier: tuple[tuple[str, ...], tuple[str, ...]],
-    later: tuple[tuple[str, ...], tuple[str, ...]],
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
+type _Moves = tuple[tuple[str, ...], tuple[str, ...]]
+"""The archived and the restored heroes of one deck."""
+
+
+def _cancel(earlier: _Moves, later: _Moves) -> _Moves:
     """Merge (archived, restored) of two updates: opposite moves cancel out."""
     archived = (set(earlier[0]) | set(later[0])) - set(later[1]) - set(earlier[1])
     restored = (set(earlier[1]) | set(later[1])) - set(later[0]) - set(earlier[0])
@@ -328,16 +329,12 @@ def _combine(earlier: FlaggedDeck, later: FlaggedDeck) -> FlaggedDeck:
     """Return ``later`` with everything ``earlier`` listed too (owner decision).
 
     Flags are united without duplicates, errors first, as are the heroes no
-    longer Ready; the reason is the later one, else the earlier one.
+    longer Ready; the reason is the later one, else the earlier one. ``_merge``
+    sets the archived and restored heroes.
     """
     flags = dict.fromkeys((*later.flags, *earlier.flags))
-    archived, restored = _cancel(
-        (earlier.archived, earlier.restored), (later.archived, later.restored)
-    )
     return later.model_copy(
         update={
-            "archived": archived,
-            "restored": restored,
             "flags": tuple(sorted(flags, key=lambda f: f.level is not FlagLevel.ERROR)),
             "not_ready": tuple(sorted({*earlier.not_ready, *later.not_ready})),
             "reason": later.reason or earlier.reason,
@@ -345,30 +342,43 @@ def _combine(earlier: FlaggedDeck, later: FlaggedDeck) -> FlaggedDeck:
     )
 
 
-def _cancelled(earlier: MovedDeck, later: MovedDeck) -> MovedDeck:
-    archived, restored = _cancel(
-        (earlier.archived, earlier.restored), (later.archived, later.restored)
-    )
-    return later.model_copy(update={"archived": archived, "restored": restored})
+def _moves(summary: CardUpdateSummary) -> dict[int, _Moves]:
+    """Return the (archived, restored) heroes of every deck of ``summary``."""
+    return {
+        deck.deck_id: (deck.archived, deck.restored)
+        for deck in (*summary.flagged, *summary.unflagged_decks)
+    }
 
 
 def _merge(earlier: CardUpdateSummary, later: CardUpdateSummary) -> CardUpdateSummary:
-    """Return ``later`` with the decks of the not yet dismissed ``earlier``."""
+    """Return ``later`` with the decks of the not yet dismissed ``earlier``.
+
+    A deck may be flagged in only one of them: its archived and restored heroes
+    come from both all the same.
+    """
+    before, after = _moves(earlier), _moves(later)
+    none: _Moves = ((), ())
+
+    def settled[D: (FlaggedDeck, MovedDeck)](deck: D) -> D:
+        key = deck.deck_id
+        archived, restored = _cancel(before.get(key, none), after.get(key, none))
+        return deck.model_copy(update={"archived": archived, "restored": restored})
+
     flagged = {deck.deck_id: deck for deck in later.flagged}
     for deck in earlier.flagged:
         newer = flagged.get(deck.deck_id)
         flagged[deck.deck_id] = deck if newer is None else _combine(deck, newer)
-    unflagged = {deck.deck_id: deck for deck in earlier.unflagged_decks}
-    for deck in later.unflagged_decks:
-        before = unflagged.get(deck.deck_id)
-        unflagged[deck.deck_id] = deck if before is None else _cancelled(before, deck)
+    unflagged = {
+        deck.deck_id: deck
+        for deck in (*earlier.unflagged_decks, *later.unflagged_decks)
+    }
     return later.model_copy(
         update={
             "from_version": earlier.from_version,
             "moved": tuple(sorted({*earlier.moved, *later.moved})),
-            "flagged": tuple(flagged.values()),
+            "flagged": tuple(settled(deck) for deck in flagged.values()),
             "unflagged_decks": tuple(
-                deck for key, deck in unflagged.items() if key not in flagged
+                settled(deck) for key, deck in unflagged.items() if key not in flagged
             ),
         }
     )

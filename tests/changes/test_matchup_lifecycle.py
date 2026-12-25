@@ -9,7 +9,7 @@ from fab_sideboard_companion.cards.database import CardDatabase, CardDataMissing
 from fab_sideboard_companion.changes.card_update import (
     CardUpdateSummary,
     FlaggedDeck,
-    _combine,
+    _merge,
     apply_card_data,
     pending_summary,
     summary_lines,
@@ -289,9 +289,13 @@ def test_old_summary_json_without_lifecycle_reads() -> None:
 
 
 def test_merge_cancels_archive_then_restore_for_flagged_decks() -> None:
-    earlier = FlaggedDeck(deck_id=1, name="D", archived=("Hero",))
-    later = FlaggedDeck(deck_id=1, name="D", restored=("Hero",))
-    merged = _combine(earlier, later)
+    base = CardUpdateSummary(from_version="v1", to_version="v2", cards=None)
+    archived = FlaggedDeck(deck_id=1, name="D", archived=("Hero",))
+    restored = FlaggedDeck(deck_id=1, name="D", restored=("Hero",))
+    (merged,) = _merge(
+        base.model_copy(update={"flagged": (archived,)}),
+        base.model_copy(update={"flagged": (restored,)}),
+    ).flagged
     assert merged.archived == ()
     assert merged.restored == ()
 

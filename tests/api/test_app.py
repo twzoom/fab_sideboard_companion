@@ -108,8 +108,8 @@ def test_openapi_names_every_route(client: TestClient) -> None:
             "put": "set_shared_rule_on"
         },
         "/api/decks/{deck_id}/groups": {"post": "add_group"},
-        "/api/decks/{deck_id}/groups/{name}/heroes": {"put": "set_group_heroes"},
-        "/api/decks/{deck_id}/groups/{name}/name": {"put": "rename_group"},
+        "/api/decks/{deck_id}/groups/heroes": {"put": "set_group_heroes"},
+        "/api/decks/{deck_id}/groups/name": {"put": "rename_group"},
         "/api/decks/{deck_id}/suggestions/preview": {"post": "preview_suggestion"},
         "/api/decks/{deck_id}/suggestions/apply": {"post": "apply_suggestion"},
         "/api/imports": {"post": "import_deck"},

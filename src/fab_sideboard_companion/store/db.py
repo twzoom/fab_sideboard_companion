@@ -11,7 +11,7 @@ import logging
 import os
 import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,6 +30,8 @@ from sqlmodel import Session, create_engine
 from fab_sideboard_companion.store.models import Deck
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from sqlalchemy import Connection, Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
     from sqlalchemy.pool import ConnectionPoolEntry
@@ -158,6 +160,22 @@ def get_session(engine: Engine | None = None) -> Session:
     from a repository, or read the fields before the session closes.
     """
     return Session(engine if engine is not None else get_engine())
+
+
+@contextmanager
+def write_session(engine: Engine | None = None) -> Iterator[Session]:
+    """Open a session that holds the database's write lock from its first read.
+
+    For an edit that reads, changes and writes back: SQLite only locks at the
+    first write, so of two such edits at once the later one would write back
+    what it read before the other's change. A second one waits here (up to the
+    driver's timeout). Commit as usual; without a commit nothing is written.
+
+    Trap: never open one inside another, the inner one can only time out.
+    """
+    with get_session(engine) as session:
+        session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+        yield session
 
 
 def alembic_config(path: str | Path | None = None) -> Config:
@@ -349,9 +367,10 @@ def upgrade_database(path: str | Path | None = None) -> Path | None:
                 f"old data was restored from the backup {backup}."
             )
         else:
+            action = "Opening" if existed else "Creating"
             if not existed:
                 db_path.unlink(missing_ok=True)
-            msg = f"Creating the database {db_path} failed ({_reason(error)})."
+            msg = f"{action} the database {db_path} failed ({_reason(error)})."
         raise DatabaseUpgradeError(msg, backup) from error
     if backup is not None:
         _prune_backups(db_path, backup)
@@ -374,4 +393,5 @@ __all__ = [
     "head_revision",
     "resolve_db_path",
     "upgrade_database",
+    "write_session",
 ]

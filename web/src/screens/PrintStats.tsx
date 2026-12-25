@@ -15,8 +15,9 @@ export function PrintStats({ deckId }: { deckId: number }) {
   const stats = useQuery(pdfStatsOptions({ path }));
   const shown = (data: StatsOut) => queryClient.setQueryData(key, data);
   const [failed, setFailed] = useState<unknown>(undefined);
-  /** The error shown is the last action's own. */
+  /** The changes run one after the other; the error shown is the last action's own. */
   const told = {
+    scope: { id: `print-stats-${deckId}` },
     onMutate: () => setFailed(undefined),
     onError: (error: unknown) => setFailed(error),
   };

@@ -70,7 +70,8 @@ the git-ignored `.tools/msys64/`, updates it and installs `mingw-w64-ucrt-x86_64
 system-wide. `pdf.native.configure_weasyprint()` (call it before every `import weasyprint`) sets
 `WEASYPRINT_DLL_DIRECTORIES` to the first `.tools/msys64/ucrt64/bin` above the package that holds the Pango DLL and
 puts that folder first on the process's `PATH` (else another program's `harfbuzz.dll` there is loaded and rendering
-crashes), unless the variable is already set. Worktrees under the checkout share its install. Linux (and CI) use the apt packages in
+crashes). A variable that is already set is kept, and its folders go on `PATH` the same way. Worktrees under the
+checkout share its install. Linux (and CI) use the apt packages in
 `.github/workflows/ci.yml`; macOS uses Homebrew's (`brew install pango`; `configure_weasyprint` adds its library folders to
 `DYLD_FALLBACK_LIBRARY_PATH`, not tested by the agents). The full test suite renders a
 PDF, so it needs Pango. Parallel runs and `py-check` (one command checks a worktree): `docs/testing.md`.
@@ -208,8 +209,9 @@ as counts) and `ActionContext` (decklist, card data, deck tags,
 protected sets, rule id and label). A rule is a list of add/remove `Line`s (`domain.rules`); `domain.rule_pairs`
 (`check_pairs`, `split_lines`) says which lines are deck lines and which are equipment swaps, `domain.loadout_pairs`
 turns a loadout difference into swaps. `engine.actions.apply_deck_lines(config, lines, ctx)` applies card and tag lines
-(walk rules in `engine.pickers`), `engine.loadout_actions.apply_swap(config, swap, ctx)` one equipment swap (checked
-with `loadout.validate`). Lines are checked before they are applied; a shortfall or refusal adds an
+(walk rules in `engine.pickers`), `engine.loadout_actions.apply_swaps(config, swaps, ctx)` a rule's equipment swaps
+(checked with `loadout.validate`; one by one, or all at once when they only fit together). Lines are
+checked before they are applied; a shortfall or refusal adds an
 `action.not_fully_applied` Error flag. A swap taking a zone always applies: a worn modular item moves to another free
 zone or drops out with a `loadout.modular_dropped` Warning.
 
@@ -316,7 +318,8 @@ fresh plan: `PUT .../matchup/copies|equipment|note|turn-order`, `POST .../matchu
 withdraw-pair|hero`. `POST .../matchups` creates matchups for heroes (keeping the new-hero suggestion) and
 `POST .../matchups/archive` archives suggested heroes (a 409 `not_suggested` when the list was stale) and `POST
 .../matchups/acknowledge` acknowledges one kind of warning in every matchup that isn't archived. A missing plan is a
-404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`.
+404, a refused edit a 422 with its reason, a deck whose list can't be read a 409 `deck_unreadable`. A writing call
+whose `Origin` is not `127.0.0.1` or `localhost` (a page of another site) gets a 403 `foreign_origin`.
 Plans: `GET .../matchup/variant-options?hero=` says which kinds and hero rules a new plan can have; `POST
 .../matchup/variant` creates it and `PUT .../matchup/variant-name` renames a custom one (both answer with the plan's
 page); `GET .../matchup/delete-dialog` words what a delete takes along (title, text, button) and `DELETE .../matchup`
@@ -334,7 +337,7 @@ with the matchups it reaches and its on/off there, the rule suggestions (each wi
 `key` and the `dismiss_key` the browser stores), the opponent groups and the
 choice lists). Every edit answers with the fresh page: `PUT .../shared-rules/{rule_id}` (whom it applies to and the
 lines' counts; a 422 with the reasons), `POST .../{rule_id}/move`, `DELETE .../{rule_id}`, `PUT .../{rule_id}/plans`
-(on or off in one plan), `POST .../groups`, `PUT .../groups/{name}/heroes|name`. `POST .../shared-rules/reach` says how
+(on or off in one plan), `POST .../groups`, `PUT .../groups/heroes|name` (the group's name is in the body). `POST .../shared-rules/reach` says how
 many heroes a condition not saved yet reaches. `POST .../suggestions/preview` (a `key`, and a `tag_name` for a
 missing-tag one) keeps the previewed suggestion in the drafts store and `POST .../suggestions/apply` takes its `draft`
 and the plans to keep as they are (a 409 when the rules changed since). A gone suggestion is a 409 `not_suggested`.

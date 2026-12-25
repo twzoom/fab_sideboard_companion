@@ -13,7 +13,7 @@ from fab_sideboard_companion.domain.enums import NoticeKind
 from fab_sideboard_companion.domain.rules import shared_swap_line
 from fab_sideboard_companion.engine.suggestions import read_shared_swaps
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session
+from fab_sideboard_companion.services.core import _cards, _write_session
 from fab_sideboard_companion.services.views import deck_views, matchup_views
 from fab_sideboard_companion.store import plans, repo, resolution
 
@@ -54,7 +54,7 @@ def set_plan_copies(deck_id: int, plan: PlanKey, card: CardKey, count: int) -> N
         LoadoutChoiceNeededError: the default loadout needs a choice.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         plan_edit.set_copies(_target(session, deck_id, plan), card, count)
         session.commit()
 
@@ -66,7 +66,7 @@ def set_plan_equipment(
 
     Raises like ``set_plan_copies``.
     """
-    with _session() as session:
+    with _write_session() as session:
         plan_edit.set_equipment(_target(session, deck_id, plan), worn, replacement)
         session.commit()
 
@@ -83,7 +83,7 @@ def archive_suggested(deck_id: int, heroes: Iterable[str]) -> list[str]:
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         archived = matchup_lifecycle.archive_illegal(
             session, deck, [CardKey(name) for name in heroes], _cards()
@@ -109,7 +109,7 @@ def assign_hero(deck_id: int, plan: PlanKey, hero: str) -> PlanKey:
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         keys = matchup_assign.assign_matchup(
             session,
@@ -217,7 +217,7 @@ def create_matchups(deck_id: int, heroes: Iterable[str]) -> list[str]:
         DeckNotFoundError: no deck has ``deck_id``.
 
     """
-    with _session() as session:
+    with _write_session() as session:
         deck = repo.get_deck(session, deck_id)
         made = matchup_lifecycle.create_matchups(
             session, deck, [CardKey(name) for name in heroes], _cards()

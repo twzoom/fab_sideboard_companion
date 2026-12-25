@@ -12,7 +12,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.importers.fabrary.pdf import read_pdf_pages
+from fab_sideboard_companion.importers.fabrary.pdf import (
+    FabraryPdfError,
+    read_pdf_pages,
+)
 from fab_sideboard_companion.importers.fabrary.pdf.grid import matchup_lines
 from fab_sideboard_companion.importers.fabrary.pdf.notes import join_note_lines
 from fab_sideboard_companion.importers.fabrary.pdf.words import (
@@ -211,3 +214,16 @@ def test_long_notes_keep_intentional_breaks(pdf_export: PdfExport) -> None:
     for text in by_name.values():
         lines = text.split("\n")
         assert all(part == part.strip() for part in lines)
+
+
+@pytest.mark.parametrize("far", [1e9, 1e300, float("inf")])
+def test_a_line_off_the_page_is_a_pdf_error(far: float) -> None:
+    size, width = GRIDS["normal"]
+    first = line("one", 0, size)
+    for damaged in (
+        line("two", 1, size, indent=far),
+        line("two", 1, size)._replace(top=far),
+        line("two", 1, size, indent=5.0)._replace(size=0.0),
+    ):
+        with pytest.raises(FabraryPdfError, match=r"page 2.*not on the page"):
+            join([first, damaged], width)

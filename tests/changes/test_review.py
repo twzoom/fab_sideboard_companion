@@ -2,6 +2,7 @@
 
 import dataclasses
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from sqlmodel import Session
@@ -9,6 +10,7 @@ from sqlmodel import Session
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes import review, review_apply
 from fab_sideboard_companion.changes.breaks import FixKind
+from fab_sideboard_companion.changes.causes import analyze
 from fab_sideboard_companion.changes.core_suggestions import CoreSuggestion, CoreWhy
 from fab_sideboard_companion.changes.preserve import NO_PROGRESS
 from fab_sideboard_companion.changes.review import (
@@ -19,7 +21,6 @@ from fab_sideboard_companion.changes.review import (
     PendingStage,
     PendingUnreadableError,
     ReviewPendingError,
-    apply_now,
     cause_ref,
     choose,
     choose_core,
@@ -432,16 +433,26 @@ def test_a_corrected_split_is_what_is_saved(session: Session, db: CardDatabase) 
     assert repo.latest_version(session, deck, db) == moved_split(db).decklist
 
 
-def test_no_write_path_skips_a_pending_review(
+def test_a_pending_review_refuses_another_sync(
     session: Session, db: CardDatabase
 ) -> None:
     deck_id = saved_deck(session, db)
     submit_moved(session, db, deck_id)
     other = stage(session, db, deck_id, DECK_CARDS)
     with pytest.raises(ReviewPendingError):
-        apply_now(session, db, other, today=TODAY)
-    with pytest.raises(ReviewPendingError):
         submit_sync(session, db, other, today=TODAY)
+
+
+def test_a_sync_applied_at_once_is_analyzed_once(
+    session: Session, db: CardDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    counted = Mock(wraps=analyze)
+    monkeypatch.setattr(review, "analyze", counted)
+    deck_id = saved_deck(session, db, matchup=False)
+    staged = stage(session, db, deck_id, DECK_CARDS)
+    outcome = submit_sync(session, db, staged, moved_split(db), today=TODAY)
+    assert isinstance(outcome, Applied)
+    counted.assert_called_once()
 
 
 @pytest.mark.parametrize("kind", [FixKind.REPLACE, FixKind.DROP])

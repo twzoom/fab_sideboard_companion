@@ -90,6 +90,7 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.domain.loadout import LoadoutChoice, ModularZones
     from fab_sideboard_companion.domain.matchup import PlanKey
     from fab_sideboard_companion.domain.rules import Rule
+    from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.engine.deck_resolution import DeckInputs
     from fab_sideboard_companion.store.models import Deck
 
@@ -766,50 +767,28 @@ def discard_pending(session: Session, deck_id: int) -> None:
     fabrary_inbox.drop_held(session, deck)
 
 
-def _refuse_pending(session: Session, staged: StagedChange) -> None:
-    """Raise ``ReviewPendingError`` when the target deck has a pending review."""
-    if staged.before is None:
-        return
-    deck = load_deck(session, staged.before.deck_id, "deck")
-    if pending.load_pending(session, deck) is not None:
-        msg = f"{deck.name} already has a pending review: finish or discard it first"
-        raise ReviewPendingError(msg)
+def _compare(
+    old: DeckInputs, new: DeckInputs, database: CardDatabase, today: dt.date
+) -> tuple[bool, DeckTags | None]:
+    """Return whether the sync needs a review, and the tags to save when not.
 
-
-def apply_now(
-    session: Session,
-    database: CardDatabase,
-    staged: StagedChange,
-    answers: Answers = Answers(),
-    *,
-    today: dt.date,
-) -> SyncResult:
-    """Write the sync at once with every cause set to Apply.
-
-    A new deck is written without analysis; otherwise the review's analysis
-    gives the tags to save. Same errors as ``confirm_sync``; flush, never commit.
+    ``None`` for the tags when the stored deck needs a loadout choice itself:
+    there is nothing to compare then, and nothing to review.
     """
-    decklist, loadout_choice = answers.decklist, answers.loadout_choice
-    final = validate_sync(
-        session, database, staged, decklist=decklist, loadout_choice=loadout_choice
-    )
-    _refuse_pending(session, staged)
-    analysis: ReviewAnalysis | None = None
-    if staged.before is not None:
-        old, new = _inputs(session, database, staged, final, answers)
-        try:
-            analysis = analyze(old, new, database, today=today)
-        except LoadoutChoiceNeededError:
-            analysis = None  # the stored deck needs a choice: no comparison
-    result = confirm_sync(
-        session, database, staged, decklist=decklist, loadout_choice=loadout_choice
-    )
-    save_modular_zones(session, result.deck_id, answers.modular_zones)
-    deck = load_deck(session, result.deck_id, "deck")
-    if analysis is not None:
-        plans.save_tags(session, deck, analysis.tags)
-    new_cards.record(session, database, staged, final, today=today)
-    return result
+    if _needs_pick(database, new) and not _needs_pick(database, old):
+        return True, None
+    try:
+        analysis = analyze(old, new, database, today=today)
+    except LoadoutChoiceNeededError:
+        return False, None
+    try:
+        # No matchup changes: no Ignore either, so the suggestions are final.
+        needs_review = analysis.needs_review or bool(
+            suggest(old, new, (), database, today=today)
+        )
+    except LoadoutChoiceNeededError:
+        needs_review = False
+    return needs_review, analysis.tags
 
 
 def submit_sync(
@@ -838,27 +817,26 @@ def submit_sync(
     final = validate_sync(
         session, database, staged, decklist=decklist, loadout_choice=loadout_choice
     )
+    tags: DeckTags | None = None
     before = staged.before
-    if before is None:
-        return Applied(apply_now(session, database, staged, answers, today=today))
-    deck = load_deck(session, before.deck_id, "deck")
-    if pending.load_pending(session, deck) is not None:
-        msg = f"{deck.name} already has a pending review: finish or discard it first"
-        raise ReviewPendingError(msg)
-    old, new = _inputs(session, database, staged, final, answers)
-    if _needs_pick(database, new) and not _needs_pick(database, old):
-        needs_review = True
-    else:
-        try:
-            needs_review = analyze(old, new, database, today=today).needs_review
-            # No matchup changes: no Ignore either, so the suggestions are final.
-            needs_review = needs_review or bool(
-                suggest(old, new, (), database, today=today)
+    if before is not None:
+        deck = load_deck(session, before.deck_id, "deck")
+        if pending.load_pending(session, deck) is not None:
+            msg = (
+                f"{deck.name} already has a pending review: finish or discard it first"
             )
-        except LoadoutChoiceNeededError:
-            needs_review = False
-    if not needs_review:
-        return Applied(apply_now(session, database, staged, answers, today=today))
-    stage = _stage_of(staged, final, answers)
-    pending.save_pending(session, deck, stage.model_dump_json())
-    return Pending(before.deck_id)
+            raise ReviewPendingError(msg)
+        old, new = _inputs(session, database, staged, final, answers)
+        needs_review, tags = _compare(old, new, database, today)
+        if needs_review:
+            stage = _stage_of(staged, final, answers)
+            pending.save_pending(session, deck, stage.model_dump_json())
+            return Pending(before.deck_id)
+    result = confirm_sync(
+        session, database, staged, decklist=decklist, loadout_choice=loadout_choice
+    )
+    save_modular_zones(session, result.deck_id, answers.modular_zones)
+    if tags is not None:
+        plans.save_tags(session, load_deck(session, result.deck_id, "deck"), tags)
+    new_cards.record(session, database, staged, final, today=today)
+    return Applied(result)

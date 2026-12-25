@@ -851,13 +851,21 @@ test("an unsaved note stays with its deck when another deck opens", async () => 
     saved.push(`${deck}: ${text}`);
     return page("Dorinthea", { note: text });
   };
-  const { history } = open({
-    ...answers,
-    "/api/decks/1/matchup/note": note(1),
-    "/api/decks/2/matchups": tab(),
-    "/api/decks/2/matchup": page("Dorinthea", { note: "Of deck two" }),
-    "/api/decks/2/matchup/note": note(2),
-  });
+  // Both decks were open before: the frame goes from one to the other without loading.
+  const { history } = open(
+    {
+      ...answers,
+      "/api/decks/1/matchup/note": note(1),
+      "/api/decks/2/matchups": tab(),
+      "/api/decks/2/matchup": page("Dorinthea", { note: "Of deck two" }),
+      "/api/decks/2/matchup/note": note(2),
+    },
+    "/decks/2/matchups",
+  );
+  await waitFor(async () => expect(await notesBox()).toHaveValue("Of deck two"));
+  history.push("/decks/1/matchups");
+  await screen.findByRole("heading", { name: "Fang aggro" });
+  await waitFor(async () => expect(await notesBox()).toHaveValue(""));
   await userEvent.type(await notesBox(), "Mine");
   history.push("/decks/2/matchups");
   await screen.findByRole("heading", { name: "Blitz Ira" });

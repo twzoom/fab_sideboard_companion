@@ -1,4 +1,4 @@
-"""Tests for equipment swaps (``apply_swap``)."""
+"""Tests for equipment swaps (``apply_swap``, ``apply_swaps``)."""
 
 from typing import TYPE_CHECKING
 
@@ -18,7 +18,11 @@ from fab_sideboard_companion.domain.rules import Line, Side
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
 from fab_sideboard_companion.engine.config import ActionContext, Configuration
-from fab_sideboard_companion.engine.loadout_actions import MODULAR_DROPPED, apply_swap
+from fab_sideboard_companion.engine.loadout_actions import (
+    MODULAR_DROPPED,
+    apply_swap,
+    apply_swaps,
+)
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -241,3 +245,38 @@ def test_swap_over_a_preferred_modular(card_db: CardDatabase) -> None:
     result = apply_swap(config, swap(CHEST, PLATING), ctx)
     assert result.loadout.preferred == ((EquipZone.CHEST, PLATING),)
     assert assign_modular(result.loadout).placed == ((PLATING, EquipZone.CHEST),)
+
+
+@pytest.mark.parametrize("turned", [False, True], ids=["in order", "turned"])
+def test_swaps_that_only_fit_together(card_db: CardDatabase, *, turned: bool) -> None:
+    config, ctx = setup(card_db, Loadout(chest=CHEST, modular=(PLATING,)))
+    # The chest piece can't come in before the worn one has left.
+    swaps = [swap(PLATING, CHEST_2), swap(CHEST, DISSOLVER)]
+    assert refused(config, apply_swap(config, swaps[0], ctx))
+
+    result = apply_swaps(config, swaps[::-1] if turned else swaps, ctx)
+
+    assert result.loadout == Loadout(chest=CHEST_2, modular=(DISSOLVER,))
+    assert not result.flags
+
+
+def test_a_hands_setup_that_only_fits_together(card_db: CardDatabase) -> None:
+    config, ctx = setup(card_db, Loadout(hands=(BALL_BREAKER, LANTERN)))
+    swaps = [swap(BALL_BREAKER, BOW), swap(LANTERN, QUIVER)]
+    assert refused(config, apply_swap(config, swaps[0], ctx))
+
+    result = apply_swaps(config, swaps, ctx)
+
+    assert result.loadout == Loadout(hands=(BOW, QUIVER))
+    assert not result.flags
+
+
+def test_swaps_that_never_fit_leave_the_others(card_db: CardDatabase) -> None:
+    config, ctx = setup(card_db, Loadout(chest=CHEST, hands=(LANTERN,)))
+    swaps = [swap(HEAD, PLATING), swap(CHEST, CHEST_2)]  # no head piece is worn
+
+    result = apply_swaps(config, swaps, ctx)
+
+    assert result.loadout == Loadout(chest=CHEST_2, hands=(LANTERN,))
+    (flag,) = result.flags.errors
+    assert f"only 0 of {HEAD} worn" in flag.message

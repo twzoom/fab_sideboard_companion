@@ -6,8 +6,8 @@ validation, is ``engine.validate``, joined with the stacking warnings by
 pass then runs the matchup's enabled general rules that match its hero by
 priority (ties by id), then its enabled hero-specific rules by priority. A
 rule's lines apply in two parts: its deck lines together
-(``engine.actions.apply_deck_lines``), then each equipment swap
-(``engine.loadout_actions.apply_swap``). Both check before they apply, so
+(``engine.actions.apply_deck_lines``), then its equipment swaps
+(``engine.loadout_actions.apply_swaps``). Both check before they apply, so
 nothing is undone later. The result is deterministic.
 
 **Protection** (``engine.matching.protected_set``, built from the hero rules
@@ -42,7 +42,7 @@ from fab_sideboard_companion.domain.rule_pairs import ItemKind, item_kind, split
 from fab_sideboard_companion.domain.rules import Side, TagTarget
 from fab_sideboard_companion.engine.actions import apply_deck_lines
 from fab_sideboard_companion.engine.config import ActionContext
-from fab_sideboard_companion.engine.loadout_actions import apply_swap, refuse
+from fab_sideboard_companion.engine.loadout_actions import apply_swaps, refuse
 from fab_sideboard_companion.engine.matching import (
     ProtectedSet,
     applicable_rules,
@@ -228,6 +228,7 @@ def _apply_rule(
         state.skipped(items, why)
     elif parts.deck:
         state.run(apply_deck_lines(state.config, parts.deck, ctx), parts.deck)
+    ready: list[Swap] = []
     for swap in parts.swaps:
         items, why = guard.swap(swap)
         problem = swap.problem(ctx.cards)
@@ -237,8 +238,10 @@ def _apply_rule(
             state.config = refuse(state.config, ctx, swap.key, problem)
             state.ran = True
         else:
-            after = apply_swap(state.config, swap, ctx)
-            state.run(after, [swap.removed, *swap.added])
+            ready.append(swap)
+    if ready:
+        lines = [line for swap in ready for line in (swap.removed, *swap.added)]
+        state.run(apply_swaps(state.config, ready, ctx), lines)
     for line in parts.stray:
         if line.key is not None:
             reason = f"{line.key} replaces nothing the rule removes"

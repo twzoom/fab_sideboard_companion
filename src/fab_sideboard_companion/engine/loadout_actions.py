@@ -1,4 +1,4 @@
-"""Equipment swaps: ``apply_swap`` puts added items where removed ones sit.
+"""Equipment swaps: ``apply_swaps`` puts added items where removed ones sit.
 
 A swap is one removed equipment or weapon line and the lines that replace it
 (``domain/rule_pairs.py``). It is checked before it is applied, all or nothing.
@@ -11,6 +11,11 @@ slots), so whatever ``validate`` accepts applies and nothing stricter is
 checked. A refused swap leaves the loadout as it was and adds one
 ``action.not_fully_applied`` Error flag naming the reason.
 
+The swaps of one rule apply one after the other. When one is refused, they are
+tried all at once: a swap may only fit together with a later one (a two-handed
+weapon and the off-hand it pushes out). If that end state is refused too, the
+swaps that fit on their own stay applied and the others are flagged.
+
 An added item goes where its kind goes: a zone item into its zone, a hand item
 or weapon into the hands, a modular item into the modular items, with the
 zone of the removed piece preferred. A zone item filling a zone a worn modular
@@ -20,7 +25,7 @@ key order) with one ``MODULAR_DROPPED`` Warning flag.
 """
 
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.enums import EquipZone, FlagLevel
@@ -39,7 +44,7 @@ MODULAR_DROPPED = "loadout.modular_dropped"
 """Warning code: a swap left a worn modular item without a free zone."""
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from fab_sideboard_companion.domain.cards import CardKey
     from fab_sideboard_companion.domain.rule_pairs import Swap
@@ -148,38 +153,82 @@ def _dropped_flag(
     )
 
 
-def apply_swap(config: Configuration, swap: Swap, ctx: ActionContext) -> Configuration:
-    """Take the swap's removed item out and put its added items in its place.
+@dataclass(frozen=True, slots=True)
+class _Refused:
+    """Why swaps don't apply: the removed item of the one at fault and the reason."""
 
-    Refused (one Error flag, loadout unchanged): too few copies worn, an added
-    item that is not in the decklist's equipment or has no free copy, an
-    occupied zone, or a candidate loadout ``validate`` refuses.
+    key: CardKey
+    reason: str
+
+
+def _swapped(
+    loadout: Loadout, swaps: Sequence[Swap], ctx: ActionContext
+) -> tuple[Loadout, tuple[Flag, ...]] | _Refused:
+    """Return ``loadout`` after all of ``swaps`` at once, with its flags.
+
+    Every removed item goes out before the first added one goes in.
     """
-    loadout = config.loadout
-    key = swap.key
-    zone = _removed_zone(loadout, key)
-    rest = _take_out(loadout, key, swap.removed.count)
-    if rest is None:
-        worn = Counter(loadout.items)[key]
-        reason = f"only {worn} of {key} worn, {swap.removed.count} to replace"
-        return refuse(config, ctx, key, reason)
-    adds = [k for line in swap.added if (k := line.key) for _ in range(line.count)]
-    reason = _unavailable(adds, rest, ctx)
-    placed = None if reason else _put_in(rest, adds, zone, ctx)
-    if isinstance(placed, str):
-        reason = placed
-    unplaced: tuple[CardKey, ...] = ()
-    if placed is not None and not isinstance(placed, str):
-        unplaced = assign_modular(placed).unplaced
-        if assign_modular(loadout).unplaced:
-            unplaced = ()  # already overflowing: not this swap's doing
-        if unplaced:
-            kept = len(placed.modular) - len(unplaced)
-            placed = replace(placed, modular=placed.modular[:kept])
-        reason = reason or _invalid(placed, ctx)
-    if reason is not None or not isinstance(placed, Loadout):
-        return refuse(config, ctx, key, reason or "the swap does not fit")
-    result = config.with_loadout(placed)
-    return (
-        result.with_flags([_dropped_flag(ctx, unplaced, zone)]) if unplaced else result
-    )
+    rest = loadout
+    for swap in swaps:
+        taken = _take_out(rest, swap.key, swap.removed.count)
+        if taken is None:
+            worn = Counter(loadout.items)[swap.key]
+            reason = f"only {worn} of {swap.key} worn, {swap.removed.count} to replace"
+            return _Refused(swap.key, reason)
+        rest = taken
+    adds = {
+        swap.key: [k for a in swap.added if (k := a.key) for _ in range(a.count)]
+        for swap in swaps
+    }
+    first = swaps[0].key
+    reason = _unavailable((k for keys in adds.values() for k in keys), rest, ctx)
+    if reason is not None:
+        return _Refused(first, reason)
+    placed = rest
+    for key, keys in adds.items():
+        put = _put_in(placed, keys, _removed_zone(loadout, key), ctx)
+        if isinstance(put, str):
+            return _Refused(key, put)
+        placed = put
+    unplaced = assign_modular(placed).unplaced
+    if assign_modular(loadout).unplaced:
+        unplaced = ()  # already overflowing: not this swap's doing
+    if unplaced:
+        kept = len(placed.modular) - len(unplaced)
+        placed = replace(placed, modular=placed.modular[:kept])
+    invalid = _invalid(placed, ctx)
+    if invalid is not None:
+        return _Refused(first, invalid)
+    zone = _removed_zone(loadout, first)
+    return placed, (_dropped_flag(ctx, unplaced, zone),) if unplaced else ()
+
+
+def apply_swap(config: Configuration, swap: Swap, ctx: ActionContext) -> Configuration:
+    """Apply one swap (``apply_swaps``)."""
+    return apply_swaps(config, [swap], ctx)
+
+
+def apply_swaps(
+    config: Configuration, swaps: Sequence[Swap], ctx: ActionContext
+) -> Configuration:
+    """Take each swap's removed item out and put its added items in its place.
+
+    A swap is refused (one Error flag, loadout unchanged): too few copies worn,
+    an added item that is not in the decklist's equipment or has no free copy,
+    an occupied zone, or a candidate loadout ``validate`` refuses. With a
+    refused one, all swaps are tried at once first (see the module docstring).
+    """
+    result = config
+    refused = False
+    for swap in swaps:
+        found = _swapped(result.loadout, [swap], ctx)
+        if isinstance(found, _Refused):
+            refused = True
+            result = refuse(result, ctx, found.key, found.reason)
+        else:
+            result = result.with_loadout(found[0]).with_flags(found[1])
+    if refused and len(swaps) > 1:
+        together = _swapped(config.loadout, swaps, ctx)
+        if not isinstance(together, _Refused):
+            return config.with_loadout(together[0]).with_flags(together[1])
+    return result

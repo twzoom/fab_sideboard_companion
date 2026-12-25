@@ -325,6 +325,35 @@ def test_equipment_that_cannot_take_the_place(db: CardDatabase) -> None:
     assert matches(db, SPARE_HEAD, [rule(1, *blade), rule(2, *slow_swap())], tags) == ()
 
 
+def test_equipment_fits_what_the_line_replaces(db: CardDatabase) -> None:
+    tags = roles((SPARE_HEAD, "wall"), (WORN_PLATE, "wall"))
+
+    # A head piece could swap with the modular plate, but the plate took a chest.
+    chest = rule(1, *swap_lines(LOADOUT_CHEST, WORN_PLATE))
+    assert matches(db, SPARE_HEAD, [chest], tags) == ()
+    head = rule(1, *swap_lines(LOADOUT_HEAD, WORN_PLATE))
+    (found,) = matches(db, SPARE_HEAD, [head], tags)
+    assert found.reasons[0].lines == swap_lines(LOADOUT_HEAD, SPARE_HEAD)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        swap_lines(CardKey("Gone Piece"), FUTURE_HEAD),
+        swap_lines(LOADOUT_HEAD, CardKey("Gone Piece")),
+    ],
+    ids=["replaced", "worn"],
+)
+def test_equipment_line_gone_from_the_card_data(
+    db: CardDatabase, lines: tuple[Line, ...]
+) -> None:
+    tags = roles(
+        (SPARE_HEAD, "wall"), (FUTURE_HEAD, "wall"), (CardKey("Gone Piece"), "wall")
+    )
+
+    assert matches(db, SPARE_HEAD, [rule(1, *lines)], tags) == ()
+
+
 def test_equipment_weapon(db: CardDatabase) -> None:
     tags = roles((SPARE_BLADE, "wall"), (GREAT_BLADE, "wall"))
     great = swap_lines(LOADOUT_BLADE_B, GREAT_BLADE)

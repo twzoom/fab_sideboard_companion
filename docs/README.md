@@ -208,8 +208,8 @@ as counts) and `ActionContext` (decklist, card data, deck tags,
 protected sets, rule id and label). A rule is a list of add/remove `Line`s (`domain.rules`); `domain.rule_pairs`
 (`check_pairs`, `split_lines`) says which lines are deck lines and which are equipment swaps, `domain.loadout_pairs`
 turns a loadout difference into swaps. `engine.actions.apply_deck_lines(config, lines, ctx)` applies card and tag lines
-(walk rules in `engine.pickers`), `engine.loadout_actions.apply_swap(config, swap, ctx)` one equipment swap (checked
-with `loadout.validate`). Lines are checked before they are applied; a shortfall or refusal adds an
+(walk rules in `engine.pickers`), `engine.loadout_actions.apply_swaps(config, swaps, ctx)` a rule's equipment swaps
+(checked with `loadout.validate`; one by one, or all at once when they only fit together). Lines are checked before they are applied; a shortfall or refusal adds an
 `action.not_fully_applied` Error flag. A swap taking a zone always applies: a worn modular item moves to another free
 zone or drops out with a `loadout.modular_dropped` Warning.
 

@@ -10,8 +10,9 @@ order) give at most one ``Reason`` each, from the rule's first matching line:
   an added card line that brings in a card sharing a role tag with it (of
   several, the first in ``CardKey`` order);
 * equipment or a weapon: an added equipment or weapon line whose item shares a
-  role tag with it, where the new item can take that item's place; the new
-  swap removes what that line replaced.
+  role tag with it, where the new item can take the place of what that line
+  replaces; the new swap removes the same item. A line naming an item gone
+  from the card data gives none.
 
 The sideboard is ``DeckList.side_cards`` and ``side_equipment`` plus the spares
 of the default loadout (arena equipment nobody wears, ``sideboard``).
@@ -121,7 +122,9 @@ def _equipment_reason(rule: Rule, line: Line, new: _NewCard) -> Reason | None:
     key, replaced = line.key, line.replaces
     if line.side is not Side.ADD or key is None or replaced is None:
         return None
-    if not can_replace(new.cards.get(new.key), new.cards.get(key)):
+    if any(item not in new.cards for item in (new.key, key, replaced)):
+        return None
+    if not can_replace(new.cards.get(new.key), new.cards.get(replaced)):
         return None
     found = new.twin([key])
     if found is None:

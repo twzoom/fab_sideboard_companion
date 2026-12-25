@@ -145,15 +145,6 @@ class ParsedExports:
     format_options: tuple[Format, ...]
     pdf_deck_name: str | None = None
 
-    @property
-    def stated_format(self) -> Format | None:
-        """Return the format the exports state: the card list txt's, else None.
-
-        A decklist registration pdf states none (a registration-pdf-only import infers it from the hero, which
-        is not "stated").
-        """
-        return None if self.text is None else self.text.format
-
 
 def _fail(source: str, problems: Iterable[str], advice: str) -> NoReturn:
     found = tuple(problems)

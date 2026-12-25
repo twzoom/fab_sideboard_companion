@@ -522,25 +522,10 @@ def test_malformed_legality_data_fails(content: bytes) -> None:
         parse_legality_data(content)
 
 
-@pytest.mark.parametrize(
-    "missing", [("ll_banned", "ll_restricted"), ("ll_banned",), ("ll_restricted",)]
-)
-def test_old_legality_file_needs_fetch(missing: tuple[str, ...]) -> None:
+def test_old_data_is_refused() -> None:
+    """A file made without the Living Legend lists doesn't load."""
     content = json.loads(SAMPLE.read_bytes())
-    for field in missing:
-        del content["policy"][field]
-    with pytest.raises(LegalityError) as info:
-        parse_legality_data(json.dumps(content).encode())
-    assert str(info.value) == (
-        "the legality lists were made before Living Legend support; run "
-        "`fab-sideboard fetch-cards` to download the card data again"
-    )
-
-
-def test_old_and_otherwise_malformed_file_keeps_the_format_message() -> None:
-    content = json.loads(SAMPLE.read_bytes())
-    del content["policy"]["ll_banned"]
-    del content["policy"]["benched"]
+    del content["policy"]["ll_banned"], content["policy"]["ll_restricted"]
     with pytest.raises(LegalityError, match="not in the expected format"):
         parse_legality_data(json.dumps(content).encode())
 

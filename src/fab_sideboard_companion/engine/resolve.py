@@ -1,6 +1,6 @@
 """The resolution pass: apply a matchup's rules to a starting configuration.
 
-``resolve`` follows the spec's "Resolution order" (steps 1 to 4; step 5, the
+``resolve_traced`` follows the spec's "Resolution order" (steps 1 to 4; step 5, the
 validation, is ``engine.validate``, joined with the stacking warnings by
 ``resolve_matchup``). The caller supplies the default configuration; the
 pass then runs the matchup's enabled general rules that match its hero by
@@ -23,8 +23,7 @@ allowed, and a hero tag line never picks a core card to cut).
 
 ``resolve_traced`` also records an ``AppliedRule`` per rule at least one of whose
 parts ran (its touched cards and tags), which ``engine.stacking`` turns into
-stacking warnings; ``resolve_phases`` and ``resolve`` are wrappers over it.
-``resolve(start, ResolveInputs(...))`` bundles the deck, card data, tags, rules
+stacking warnings. ``ResolveInputs`` bundles the deck, card data, tags, rules
 and matchup (a plain argument list would be too long for the lint rules).
 
 Flag conditions hold the rule id and the protected items, never a line's
@@ -158,7 +157,7 @@ class TracedResolution:
 
 @dataclass(frozen=True, slots=True)
 class ResolveInputs:
-    """Everything ``resolve`` reads besides the starting configuration."""
+    """Everything ``resolve_traced`` reads besides the starting configuration."""
 
     decklist: DeckList
     cards: CardDatabase
@@ -299,16 +298,3 @@ def resolve_traced(start: Configuration, inputs: ResolveInputs) -> TracedResolut
         if record is not None:
             applied.append(record)
     return TracedResolution(after_general, config, tuple(applied))
-
-
-def resolve_phases(
-    start: Configuration, inputs: ResolveInputs
-) -> tuple[Configuration, Configuration]:
-    """Resolve the matchup; return the state after the general phase and the last."""
-    traced = resolve_traced(start, inputs)
-    return traced.after_general, traced.config
-
-
-def resolve(start: Configuration, inputs: ResolveInputs) -> Configuration:
-    """Return ``start`` with the matchup's rules applied (``resolve_phases``' last)."""
-    return resolve_phases(start, inputs)[1]

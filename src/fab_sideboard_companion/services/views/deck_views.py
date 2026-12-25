@@ -145,7 +145,6 @@ def option_caption(changes: DecklistDiff) -> str:
         ("cut", len(changes.cut)),
         ("moved", len(changes.moves)),
         ("count changes", len(changes.count_changed)),
-        ("other zone changes", len(changes.rezoned)),
     )
     parts = [f"{size} {name}" for name, size in groups if size]
     if not parts:

@@ -49,12 +49,10 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     Side,
 )
-from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS
-from fab_sideboard_companion.domain.targets import Target, TargetKind
 from fab_sideboard_companion.formats.rules import rules_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.cards import Card
@@ -146,8 +144,6 @@ class ListProblem(StrEnum):
 
     SHARED = "shared"
     """A short name several heroes legal in the format have."""
-    ILLEGAL = "illegal"
-    """Only heroes not legal in the format have the name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,8 +157,6 @@ class ListedHero:
     text: str
     hero: CardKey | None = None
     problem: ListProblem | None = None
-    candidates: tuple[CardKey, ...] = ()
-    """The legal heroes sharing the short name (``SHARED`` only), sorted."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,10 +174,6 @@ class PlanGuess:
     exact: bool = True
     """Whether the plan reads the rest of the name as written: nothing, a
     plan word or a whole custom name (never cut, never dropped)."""
-    name_guess: str = ""
-    """What a custom variant's name field starts with (owner decision): the
-    words after the heroes, else the whole name, cut to the longest allowed
-    length; "" when neither can name a variant."""
 
 
 _PLAN_WORDS = {
@@ -220,76 +210,6 @@ def _unbracketed(text: str) -> str:
     return text
 
 
-_ARCHETYPES = ("Aggro", "Fatigue", "Midrange")
-"""Fabrary's archetype names, offered as new opponent tags."""
-
-
-@dataclass(frozen=True, slots=True)
-class TargetGuess:
-    """The target a matchup name stands for, and which plan against it.
-
-    ``name_guess`` is as ``PlanGuess.name_guess``, with the words after the
-    target.
-    """
-
-    target: Target
-    kind: PlanKind = PlanKind.PLAIN
-    name_guess: str = ""
-
-
-def _plan_starts(name: str) -> list[tuple[str, PlanKind]]:
-    """Return the ways to read ``name`` as a name and a plan word, longest first."""
-    found = [(name, PlanKind.PLAIN)]
-    for end in range(len(name) - 1, 0, -1):
-        if name[end].isalnum():
-            continue
-        rest = " ".join(_unbracketed(name[end:]).split()).casefold()
-        kind = _PLAN_WORDS.get(rest)
-        if kind is not None:
-            found.append((name[:end].strip(_SEPARATORS), kind))
-    return found
-
-
-def _named_target(
-    name: str, types: Sequence[Target], tags: Collection[str]
-) -> Target | None:
-    typed = [t for t in types if loose_name(t.title) == loose_name(name)]
-    if typed:
-        return typed[0]
-    if name in tags:
-        return Target(TargetKind.TAG, name)
-    alike = [tag for tag in tags if tag.casefold() == name.casefold()]
-    if alike:
-        return Target(TargetKind.TAG, alike[0]) if len(alike) == 1 else None
-    archetypes = [a for a in _ARCHETYPES if a.casefold() == name.casefold()]
-    return Target(TargetKind.TAG, archetypes[0]) if archetypes else None
-
-
-def suggest_target(
-    name: str, heroes: Sequence[Card], tags: Collection[str]
-) -> TargetGuess | None:
-    """Guess the class, talent or tag target of a name such as "Aggro??? first".
-
-    Question marks are ignored (Fabrary's archetype names carry them). The name
-    must be a class or talent of ``heroes`` (Essence included), else one of the
-    deck's opponent ``tags`` (as spelled, else the only one differing in case),
-    else Fabrary's "Aggro", "Fatigue" or "Midrange" (a new tag), alone or
-    followed by a plan word ("first", "2nd", ...). The built-in turn-order tags
-    are never guessed. It never raises.
-    """
-    text = " ".join(name.replace("?", "").split())
-    if not text:
-        return None
-    types = type_targets(heroes)
-    own = [tag for tag in tags if tag not in TURN_ORDER_TAGS]
-    for start, kind in _plan_starts(text):
-        target = _named_target(start, types, own)
-        if target is not None:
-            rest = _unbracketed(text[len(start) :]) if text.startswith(start) else ""
-            return TargetGuess(target, kind, _name_guess(text, rest))
-    return None
-
-
 _JUNK = "'\N{RIGHT SINGLE QUOTATION MARK}?!"
 
 
@@ -322,11 +242,6 @@ def _plan_of(rest: str) -> _Reading:
         return _Reading(PlanKind.PLAIN, exact=False)
     junk = custom[0] in _JUNK or custom[-1] in _JUNK  # "'s deck", "first?"
     return _Reading(PlanKind.CUSTOM, custom, exact=custom == rest and not junk)
-
-
-def _name_guess(name: str, rest: str) -> str:
-    """Return the custom name a question starts with (``PlanGuess.name_guess``)."""
-    return _variant_name(rest) or _variant_name(name.strip(_SEPARATORS))
 
 
 def _name_ends(name: str, start: int) -> Iterator[int]:
@@ -377,7 +292,7 @@ class _HeroNames:
 
 
 def _listed_at(
-    name: str, start: int, legal: _HeroNames, every: _HeroNames
+    name: str, start: int, legal: _HeroNames
 ) -> tuple[int, ListedHero] | None:
     """Return the longest hero name at ``start`` of a list, and where it ends.
 
@@ -393,14 +308,7 @@ def _listed_at(
         if keys := legal.get(loose):
             if key := _only(keys):
                 return end, ListedHero(key.name, key)
-            return end, ListedHero(
-                text, problem=ListProblem.SHARED, candidates=tuple(sorted(keys))
-            )
-        if keys := every.get(loose):
-            key = _only(keys)
-            return end, ListedHero(
-                key.name if key else text, problem=ListProblem.ILLEGAL
-            )
+            return end, ListedHero(text, problem=ListProblem.SHARED)
     return None
 
 
@@ -419,11 +327,11 @@ def _without_joiners(text: str) -> str:
 _SMALLEST_LIST = 2
 
 
-def _suggest_list(name: str, legal: _HeroNames, known: _HeroNames) -> PlanGuess | None:
+def _suggest_list(name: str, legal: _HeroNames) -> PlanGuess | None:
     """Guess from a name starting with a list of heroes; ``None`` without one."""
     mentions: list[ListedHero] = []
     start = end = 0
-    while found := _listed_at(name, start, legal, known):
+    while found := _listed_at(name, start, legal):
         end, mention = found
         mentions.append(mention)
         joiners = _JOINERS.match(name, end)
@@ -445,14 +353,12 @@ def _suggest_list(name: str, legal: _HeroNames, known: _HeroNames) -> PlanGuess 
         reading.name,
         listed,
         exact=reading.exact,
-        name_guess=_name_guess(name, rest),
     )
 
 
 def suggest_plan(
     name: str,
     heroes: Sequence[Card],
-    every: Sequence[Card] = (),
     *,
     aliases: HeroAliases,
     mirror: CardKey | None = None,
@@ -468,18 +374,15 @@ def suggest_plan(
     "first"/"second" (also "1st", "going first", ...) a built-in variant, else
     a custom variant named by it, cut to its longest allowed length.
     "Mirror" is an alias of ``mirror``, the deck's own hero (when it is one of
-    ``heroes`` or ``every``).
+    ``heroes``).
 
     A name starting with several heroes joined by "and", "&", ",", "/" or "+"
     gives all of them (``PlanGuess.listed``), and the words after the list pick
     the plan. Each is the longest hero name there; a short name several of
-    ``heroes`` share, or a name only heroes of ``every`` (all hero cards)
-    have, is listed without a hero.
+    ``heroes`` share is listed without a hero.
     """
     legal = _HeroNames.of(heroes, aliases, mirror)
-    if (
-        guess := _suggest_list(name, legal, _HeroNames.of(every, aliases, mirror))
-    ) is not None:
+    if (guess := _suggest_list(name, legal)) is not None:
         return guess
     for end in _name_ends(name, 0):
         written = name[:end]
@@ -495,9 +398,7 @@ def suggest_plan(
         else:
             text = written.strip(_SEPARATORS + "'\"")
             found = ()
-            shared = ListedHero(
-                text, problem=ListProblem.SHARED, candidates=tuple(sorted(keys))
-            )
+            shared = ListedHero(text, problem=ListProblem.SHARED)
             listed = (shared,)
         return PlanGuess(
             found,
@@ -505,9 +406,8 @@ def suggest_plan(
             reading.name,
             listed,
             exact=reading.exact,
-            name_guess=_name_guess(name, rest),
         )
-    return PlanGuess(name_guess=_name_guess(name, ""))
+    return PlanGuess()
 
 
 def _target_plan(name: str, heroes: Sequence[Card]) -> PlanKey | None:

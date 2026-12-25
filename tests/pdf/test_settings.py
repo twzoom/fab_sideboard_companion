@@ -138,23 +138,12 @@ def test_a_layout_missing_a_setting_is_refused(key: str) -> None:
         PdfSettings.from_layout_json(json.dumps(saved))
 
 
-def test_legacy_layout_loads() -> None:
-    """A layout saved with a base and a minimum size prints at the base size."""
-    text = legacy_text(base_font_pt=10.5, min_font_pt=6, columns=2)
-    found = load_layout(text)
-    assert found == PdfSettings.defaults().model_copy(
-        update={"font_pt": 10.5, "columns": 2}
-    )
-    assert "base_font_pt" not in found.layout_json()
-
-
-def test_legacy_layout_without_pitch() -> None:
-    """A legacy layout (base size, no pitch or marker) gets their defaults."""
-    text = legacy_text(base_font_pt=9, min_font_pt=6)
-    found = load_layout(text)
-    assert found.pitch is PdfPitch.TEXT
-    assert found.needs_attention
-    assert found.font_pt == 9
+def test_old_layout_gives_defaults(caplog: pytest.LogCaptureFixture) -> None:
+    """A layout saved with a base and a minimum size is no longer read."""
+    with caplog.at_level(logging.WARNING):
+        found = load_layout(legacy_text(base_font_pt=10.5, min_font_pt=6, columns=2))
+    assert found == PdfSettings.defaults()
+    assert "Invalid saved PDF layout" in caplog.text
 
 
 def test_layout_without_pitch_loads() -> None:
@@ -166,15 +155,6 @@ def test_layout_without_pitch_loads() -> None:
     assert found.columns == 2
     assert found.pitch is PdfPitch.TEXT
     assert found.needs_attention
-
-
-def test_load_layout_half_legacy_logs_and_gives_defaults(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    with caplog.at_level(logging.WARNING):
-        found = load_layout(legacy_text(base_font_pt=10.5, columns=2))
-    assert found == PdfSettings.defaults()
-    assert "Invalid saved PDF layout" in caplog.text
 
 
 def test_load_layout_none_gives_defaults() -> None:

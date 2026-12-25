@@ -15,8 +15,7 @@ from fab_sideboard_companion.engine.resolve import (
     CORE_CUT_SKIPPED,
     PROTECTED_SKIP,
     ResolveInputs,
-    resolve,
-    resolve_phases,
+    resolve_traced,
 )
 
 if TYPE_CHECKING:
@@ -198,16 +197,6 @@ def test_deterministic(card_db: CardDatabase) -> None:
         assert again == expected
 
 
-def test_resolve_returns_the_final_phase(card_db: CardDatabase) -> None:
-    decklist = DeckList(HERO, card_db, main={LIGHTNING: 2})
-    start = Configuration({LIGHTNING: 2}, Loadout())
-    tags = DeckTags().add_opponent_tag(AURORA, "aggro")
-    rules = [rule(cut(LIGHTNING))]
-    inputs = ResolveInputs(decklist, card_db, tags, tuple(rules), Matchup(hero=AURORA))
-    assert resolve(start, inputs) == resolve_phases(start, inputs)[1]
-    assert resolve(start, inputs).match_deck == Counter({LIGHTNING: 1})
-
-
 def test_skip_flag_fingerprints(card_db: CardDatabase) -> None:
     hero = rule(cut(FLARE), hero=AURORA)
     general = rule(cut(FLARE, 2), cut(LIGHTNING))
@@ -295,7 +284,7 @@ def test_swaps_of_a_rule_that_only_fit_together(card_db: CardDatabase) -> None:
     start = Configuration({}, Loadout(chest=CHEST, modular=(PLATING,)))
     inputs = ResolveInputs(decklist, card_db, DeckTags(), (both,), Matchup(hero=AURORA))
 
-    result = resolve(start, inputs)
+    result = resolve_traced(start, inputs).config
 
     assert result.loadout == Loadout(chest=chest, modular=(dissolver,))
     assert not result.flags

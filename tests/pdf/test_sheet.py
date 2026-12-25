@@ -95,10 +95,17 @@ def result(
     )
 
 
+def full_names() -> HeroNamer:
+    """Return a namer that knows no heroes: headings are full names."""
+    return HeroNamer([], HeroAliases({}), TODAY)
+
+
 def sheet(
     found: MatchupResult, cards: CardDatabase, default: TurnOrder = TurnOrder.FIRST
 ) -> MatchupSheet:
-    (only,) = build_sheets([found], deck_default=default, cards=cards)
+    (only,) = build_sheets(
+        [found], deck_default=default, cards=cards, names=full_names()
+    )
     return only
 
 
@@ -107,7 +114,7 @@ def _named(
 ) -> tuple[str, ...]:
     """Return the headings of matchups against ``names``, labeled by a namer."""
     heroes = [make_card(name, Pitch.WHITE, types=frozenset({"hero"})) for name in names]
-    namer = None
+    namer = full_names()
     if aliases is not None:
         namer = HeroNamer(heroes, HeroAliases.selecting(aliases), TODAY)
     sheets = build_sheets(
@@ -222,7 +229,9 @@ def test_sheet_deck_size_is_always_the_match_deck_count(
     )
     db = CardDatabase({card.key: card for card in cards} | {HERO: hero})
     found = result(Matchup(hero=HERO, fat_deck=fat), start=deck({RED_A: count}))
-    (only,) = build_sheets([found], deck_default=TurnOrder.FIRST, cards=db)
+    (only,) = build_sheets(
+        [found], deck_default=TurnOrder.FIRST, cards=db, names=full_names()
+    )
     assert only.deck_size == count == found.resolved.config.match_deck_count
 
 
@@ -240,7 +249,9 @@ def test_only_archived_matchups_are_left_out() -> None:
         result(Matchup(hero=card.key, archived=card.key.name == "Zed"))
         for card in heroes
     ]
-    sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=db)
+    sheets = build_sheets(
+        results, deck_default=TurnOrder.FIRST, cards=db, names=full_names()
+    )
     assert [found.hero for found in sheets] == ["Beta", "Fine"]
 
 
@@ -314,6 +325,7 @@ def stat_sheet(
         deck_default=TurnOrder.FIRST,
         cards=db,
         stat_tags=stat_tags,
+        names=full_names(),
     )
     return only
 
@@ -394,7 +406,9 @@ def test_gone_hero_prints(cards: CardDatabase) -> None:
     kept = Matchup(hero=HERO)
     results = [result(gone), result(kept)]
     legal = cc_legal_heroes(cards, HERO.name)
-    sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=legal)
+    sheets = build_sheets(
+        results, deck_default=TurnOrder.FIRST, cards=legal, names=full_names()
+    )
     assert [found.hero for found in sheets] == [HERO.name, "Gone Hero"]
 
 
@@ -412,7 +426,9 @@ def test_variant_sheets(cards: CardDatabase) -> None:
         result(Matchup(hero=HERO, kind=PlanKind.FIRST)),
         result(Matchup(hero=HERO)),
     ]
-    sheets = build_sheets(found, deck_default=TurnOrder.SECOND, cards=cards)
+    sheets = build_sheets(
+        found, deck_default=TurnOrder.SECOND, cards=cards, names=full_names()
+    )
     assert [(s.hero, s.preference) for s in sheets] == [
         (HERO.name, False),
         (f"{HERO.name} — Going first", True),
@@ -433,7 +449,7 @@ def test_target_sheets_mix_by_title_with_a_marker(*, with_namer: bool) -> None:
     matchups.append(Matchup(hero=wizard, kind=PlanKind.FIRST))
     results = [result(matchup) for matchup in matchups]
     db = CardDatabase({card.key: card for card in heroes})
-    namer = HeroNamer(heroes, HeroAliases({}), TODAY) if with_namer else None
+    namer = HeroNamer(heroes, HeroAliases({}), TODAY) if with_namer else full_names()
     sheets = build_sheets(results, deck_default=TurnOrder.FIRST, cards=db, names=namer)
     assert [(s.hero, s.marker) for s in sheets] == [
         ("Aggro", "tag"),
@@ -451,5 +467,6 @@ def test_matchup_without_a_hero_prints() -> None:
         [result(nameless)],
         deck_default=TurnOrder.FIRST,
         cards=CardDatabase({}),
+        names=full_names(),
     )
     assert (sheet.hero, sheet.marker) == ("Fatigue: slow", "")

@@ -14,12 +14,12 @@ by a process cache, ``core._ProcessCache``); the card database is held the same 
 the engine comes from ``get_engine``, which already keeps one per file
 (``core.library``). Every call opens its own session and closes it
 before returning; writers commit, and any error rolls back. Callers keep deck
-ids and the library's plain data (``ParsedExports``, ``DeckChoice``,
+ids and the library's plain data (``ParsedExports``,
 ``StagedSync``, ``StagedChange``) across requests, never ``Deck`` rows.
 
 Errors are the library's: ``ImportFailedError``, ``SyncError`` /
 ``StaleSyncError``, ``DeckNotFoundError``, ``LibraryFileError`` and the card data
-errors in ``CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
+errors in ``core.CARD_DATA_ERRORS``; the PDF export adds ``PdfUnavailableError``.
 
 """
 

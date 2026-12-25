@@ -991,19 +991,7 @@ def test_previous_split_carries_over(card_db: CardDatabase) -> None:
     assert deck.decklist.main == Counter({SINK: 2, HALA: 3, BLOOD: 2})
     assert deck.decklist.side_cards == Counter({STEELBLADE: 1})
     assert deck.decklist.side_equipment == Counter({PARRY: 1})
-    notes = [(note.kind, note.key, note.count) for note in deck.split_notes]
-    assert notes == [
-        (SplitNoteKind.NEW_CARD, BLOOD, 2),
-        (SplitNoteKind.COUNT_CHANGED, STEELBLADE, 1),
-        (SplitNoteKind.COUNT_CHANGED, HALA, 3),
-        (SplitNoteKind.COUNT_CHANGED, SINK, 2),
-    ]
-    assert [note.message for note in deck.split_notes] == [
-        "Blood on Her Hands (yellow): new, 2 copies in main",
-        "Glistening Steelblade (yellow): 1 copy, was 2; 0 in main, 1 in the sideboard",
-        "Hala Goldenhelm: 3 copies, was 1; 3 in main, 0 in the sideboard",
-        "Sink Below (red): 2 copies, was 3; 2 in main, 0 in the sideboard",
-    ]
+    assert not deck.split_notes
 
 
 def test_pdf_ignores_previous_split(card_db: CardDatabase) -> None:
@@ -1027,8 +1015,7 @@ def test_keep_split_carries_previous_with_a_pdf(card_db: CardDatabase) -> None:
     assert kept.decklist.side_cards == Counter({SINK: 2})
     assert kept.decklist.main[SINK] == 1
     assert kept.decklist.main[HALA] == 1  # a new card starts in main
-    # Only the carry-over notes (new cards here), never the size notes.
-    assert {note.kind for note in kept.split_notes} == {SplitNoteKind.NEW_CARD}
+    assert not kept.split_notes
 
 
 def test_keep_split_still_checks_the_matchups(card_db: CardDatabase) -> None:

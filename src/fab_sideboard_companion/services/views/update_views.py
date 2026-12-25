@@ -72,7 +72,6 @@ def change_groups(changes: DecklistDiff) -> tuple[ChangeGroup, ...]:
         ("Cut", len(changes.cut)),
         ("Moved", len(changes.moves)),
         ("Count changes", len(changes.count_changed)),
-        ("Other zone changes", len(changes.rezoned)),
     )
     groups: list[ChangeGroup] = []
     start = 0

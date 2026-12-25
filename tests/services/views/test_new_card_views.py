@@ -8,10 +8,10 @@ from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
 from fab_sideboard_companion.domain.hero_names import HeroAliases, HeroNamer
 from fab_sideboard_companion.domain.matchup import PlanKey
-from fab_sideboard_companion.domain.rules import HeroScope, Line, Rule, Side
+from fab_sideboard_companion.domain.rules import HeroScope, Rule, Side
 from fab_sideboard_companion.engine.new_cards import PlanMatch, Reason
 from fab_sideboard_companion.services.views import new_card_views, rule_views
-from tests.factories import deck_swap, put, swap_lines
+from tests.factories import deck_swap, put
 
 if TYPE_CHECKING:
     from fab_sideboard_companion.cards.database import CardDatabase
@@ -22,7 +22,7 @@ ZED, ABE = CardKey("Zed"), CardKey("Abe")
 
 
 def reason(
-    lines: tuple[Line, ...], twin: CardKey | None = TWIN, name: str = "Plan"
+    twin: CardKey | None = TWIN, name: str = "Plan", *, equips: bool = False
 ) -> Reason:
     rule = Rule(
         id="00000000-0000-4000-8000-000000000001",
@@ -31,37 +31,29 @@ def reason(
         lines=(put(TWIN),),
         priority=0,
     )
-    return Reason(rule, ("a", "b"), twin, lines)
+    return Reason(rule, ("a", "b"), twin, equips=equips)
 
 
-def test_reason_texts() -> None:
-    swap = deck_swap(ins={NEW: 1})
-    zone = swap_lines(CardKey("Old Helm"), CardKey("Helm"))
-
-    assert new_card_views.reason_text(reason(swap, None)) == (
-        '"Plan" adds cards tagged a, b'
-    )
-    assert new_card_views.reason_text(reason(swap)) == (
+def test_reason_text_equips_or_brings_in() -> None:
+    assert new_card_views.reason_text(reason(None)) == '"Plan" adds cards tagged a, b'
+    assert new_card_views.reason_text(reason()) == (
         '"Plan" brings in Fate Foreseen (red), also tagged a, b'
     )
-    assert new_card_views.reason_text(reason(zone)) == (
+    assert new_card_views.reason_text(reason(equips=True)) == (
         '"Plan" equips Fate Foreseen (red), also tagged a, b'
     )
 
 
-def test_matchups_sorted_by_label_with_the_first_reason_prefilled() -> None:
+def test_matchups_sorted_by_label() -> None:
     namer = HeroNamer([], HeroAliases({}), dt.date(2026, 12, 3))
-    first = deck_swap(ins={NEW: 2})
-    second = deck_swap(ins={NEW: 1})
     matches = [
-        PlanMatch(PlanKey(ZED), (reason(first), reason(second, name="Other"))),
-        PlanMatch(PlanKey(ABE), (reason(second),)),
+        PlanMatch(PlanKey(ZED), (reason(), reason(name="Other"))),
+        PlanMatch(PlanKey(ABE), (reason(),)),
     ]
 
     view = new_card_views.card_view(NEW, matches, namer)
 
     assert [m.label for m in view.matchups] == ["Abe", "Zed"]
-    assert view.matchups[1].lines == first
     assert len(view.matchups[1].reasons) == 2
     assert new_card_views.flag_text(NEW, view.matchups[1]).startswith(
         'New sideboard card Sink Below (red): "Plan" brings in'
@@ -86,8 +78,7 @@ def test_draft_from_lines(card_db: CardDatabase) -> None:
 
 
 def test_reason_text_shows_tag_labels() -> None:
-    swap = deck_swap(ins={NEW: 1})
-    labeled = replace(reason(swap, None), tags=("kw-conditional:go-again", "pitch:1"))
+    labeled = replace(reason(None), tags=("kw-conditional:go-again", "pitch:1"))
     assert new_card_views.reason_text(labeled) == (
         '"Plan" adds cards tagged go again (conditional), red'
     )

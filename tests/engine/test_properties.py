@@ -30,8 +30,7 @@ from fab_sideboard_companion.engine.matching import applicable_rules, protected_
 from fab_sideboard_companion.engine.resolve import (
     PROTECTED_SKIP,
     ResolveInputs,
-    resolve,
-    resolve_phases,
+    resolve_traced,
 )
 from fab_sideboard_companion.engine.tags import inferred_tags
 from tests.factories import cut, cut_tag, deck_swap, put, put_tag, swap_lines, tag_swap
@@ -270,7 +269,9 @@ def test_tag_lines_change_size_by_counts(card_db: CardDatabase, data: Data) -> N
         lines=tuple(lines),
         priority=0,
     )
-    result = resolve(start, ResolveInputs(decklist, card_db, tags, (rule,), matchup))
+    result = resolve_traced(
+        start, ResolveInputs(decklist, card_db, tags, (rule,), matchup)
+    ).config
     if clean(result, start):
         assert result.match_deck_count - start.match_deck_count == into - out
     else:
@@ -302,7 +303,9 @@ def test_card_lines_change_size_by_counts(card_db: CardDatabase, data: Data) -> 
         lines=deck_swap(outs, ins),
         priority=0,
     )
-    result = resolve(start, ResolveInputs(decklist, card_db, tags, (rule,), matchup))
+    result = resolve_traced(
+        start, ResolveInputs(decklist, card_db, tags, (rule,), matchup)
+    ).config
     expected = sum(ins.values()) - sum(outs.values())
     if clean(result, start):
         assert result.match_deck_count - start.match_deck_count == expected
@@ -323,7 +326,8 @@ def test_protected_never_picked(card_db: CardDatabase, data: Data) -> None:
     inputs = ResolveInputs(decklist, card_db, tags, rules, matchup)
     _, hero = applicable_rules(rules, matchup, tags, card_db)
     protected = protected_set(hero, tags, card_db)
-    after_general, final = resolve_phases(start, inputs)
+    traced = resolve_traced(start, inputs)
+    after_general, final = traced.after_general, traced.config
     before = start.match_deck
     for key in protected.cuts:
         assert after_general.match_deck[key] >= before[key], key
@@ -343,7 +347,7 @@ def test_loadout_within_slots(card_db: CardDatabase, data: Data) -> None:
         draw_rules(data, deck_pool(card_db), card_db, kinds=(2, 3, 3, 3, 4, 5, 5))
     )
     inputs = ResolveInputs(decklist, card_db, tags, rules, matchup)
-    final = resolve(start, inputs)
+    final = resolve_traced(start, inputs).config
     assert not validate(final.loadout, card_db, decklist.hero)
     codes = {f.code for f in new_flags(final, start)}
     event(f"modular dropped: {MODULAR_DROPPED in codes}")
@@ -357,6 +361,10 @@ def test_resolve_deterministic(card_db: CardDatabase, data: Data) -> None:
     """Resolving twice, the rule list reversed, gives equal configurations."""
     decklist, tags, start, matchup = draw_world(data, card_db)
     rules = tuple(draw_rules(data, deck_pool(card_db), card_db))
-    first = resolve(start, ResolveInputs(decklist, card_db, tags, rules, matchup))
-    again = resolve(start, ResolveInputs(decklist, card_db, tags, rules[::-1], matchup))
+    first = resolve_traced(
+        start, ResolveInputs(decklist, card_db, tags, rules, matchup)
+    ).config
+    again = resolve_traced(
+        start, ResolveInputs(decklist, card_db, tags, rules[::-1], matchup)
+    ).config
     assert first == again

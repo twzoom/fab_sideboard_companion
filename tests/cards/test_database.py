@@ -295,9 +295,7 @@ def test_malformed_legality_file_fails(tmp_path: Path) -> None:
 
 def test_load_of_data_from_before_living_legend_fails(tmp_path: Path) -> None:
     version = write_pre_living_legend_data(tmp_path)
-    with pytest.raises(
-        LegalityError, match=r"made before Living Legend support.*fetch-cards"
-    ):
+    with pytest.raises(LegalityError, match="not in the expected format"):
         CardDatabase.load(version, base_dir=tmp_path)
 
 

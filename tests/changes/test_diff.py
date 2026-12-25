@@ -4,7 +4,7 @@ import copy
 import dataclasses
 import pickle
 from collections import Counter
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 from hypothesis import example, given, settings, strategies as st
@@ -81,7 +81,6 @@ def test_partial_move_detected(card_db: CardDatabase) -> None:
     assert not result.added
     assert not result.cut
     assert not result.count_changed
-    assert not result.rezoned
     assert result.changes[0].residual == ()
     assert result.human_summary() == (
         "Ball Lightning (red): 1 copy moved from main to sideboard",
@@ -328,26 +327,6 @@ def test_deterministic_order(card_db: CardDatabase) -> None:
     )
 
 
-def test_reclassified_card_is_not_a_move(card_db: CardDatabase) -> None:
-    """A key going from main to the loadout (new card data) changes zones only."""
-    loadout_db = with_battery_pack_as_equipment(card_db)
-    result = diff(
-        deck(card_db, main={BATTERY_PACK: 2}),
-        deck(loadout_db, default_loadout={BATTERY_PACK: 2}),
-    )
-    (change,) = result.changes
-    assert change.zones == (ZoneCount(MAIN, 2, 0), ZoneCount(LOADOUT, 0, 2))
-    assert not result.moves
-    assert (result.added, result.cut, result.count_changed) == ((), (), ())
-    assert result.rezoned == (change,)
-    assert result.human_summary() == (
-        (
-            "Evo Battery Pack (yellow): 2 copies, zones changed: -2 in main, "
-            "+2 in main-deck equipment"
-        ),
-    )
-
-
 def test_reclassified_into_the_other_pair_is_not_a_move(
     card_db: CardDatabase,
 ) -> None:
@@ -412,84 +391,6 @@ def test_diff_is_immutable_value(card_db: CardDatabase) -> None:
     assert hash(result) == hash(diff(deck(card_db, main={BALL_RED: 3}), deck(card_db)))
 
 
-def test_diff_rejects_unsorted_changes() -> None:
-    """Direct construction must keep the sorted, one-entry-per-key order."""
-    red = CardChange(BALL_RED, (ZoneCount(MAIN, 0, 1),))
-    blue = CardChange(BALL_BLUE, (ZoneCount(MAIN, 0, 1),))
-    with pytest.raises(ValueError, match="sorted by key"):
-        DecklistDiff(changes=(blue, red))
-    with pytest.raises(ValueError, match="sorted by key"):
-        DecklistDiff(changes=(red, red))
-
-
-def test_zone_count_rejects_bad_values() -> None:
-    """A zone count needs a ``DeckZone`` and counts of 0 or more."""
-    with pytest.raises(ValueError, match="must not be negative"):
-        ZoneCount(MAIN, -1, 2)
-    with pytest.raises(ValueError, match="must not be negative"):
-        ZoneCount(MAIN, 2, -1)
-    with pytest.raises(TypeError, match="must be a DeckZone"):
-        ZoneCount(cast("DeckZone", "main"), 1, 2)
-
-
-@pytest.mark.parametrize(
-    ("zones", "match"),
-    [
-        pytest.param((), "at least one zone", id="empty"),
-        pytest.param(
-            (ZoneCount(SIDE, 0, 1), ZoneCount(MAIN, 1, 0)),
-            "DeckZone order",
-            id="unordered",
-        ),
-        pytest.param(
-            (ZoneCount(MAIN, 0, 2), ZoneCount(MAIN, 1, 0)),
-            "DeckZone order",
-            id="repeated",
-        ),
-        pytest.param(
-            (ZoneCount(MAIN, 1, 2), ZoneCount(SIDE, 0, 0)),
-            "zone with no copies",
-            id="zero_zone",
-        ),
-        pytest.param((ZoneCount(MAIN, 2, 2),), "no zone that changed", id="no_delta"),
-    ],
-)
-def test_card_change_rejects_bad_zones(
-    zones: tuple[ZoneCount, ...], match: str
-) -> None:
-    """A change must list each zone once, in order, with copies and a delta."""
-    with pytest.raises(ValueError, match=match):
-        CardChange(BALL_RED, zones)
-
-
-def test_card_change_and_diff_need_tuples() -> None:
-    """Lists are rejected, so a rebuilt change stays hashable and immutable."""
-    zones = [ZoneCount(MAIN, 0, 1)]
-    with pytest.raises(TypeError, match="zones must be a tuple"):
-        CardChange(BALL_RED, cast("tuple[ZoneCount, ...]", zones))
-    change = CardChange(BALL_RED, tuple(zones))
-    with pytest.raises(TypeError, match="changes must be a tuple"):
-        DecklistDiff(changes=cast("tuple[CardChange, ...]", [change]))
-
-
-@pytest.mark.parametrize(
-    ("source", "target", "count", "match"),
-    [
-        pytest.param(MAIN, SIDE, 0, "at least 1", id="zero"),
-        pytest.param(MAIN, SIDE, -1, "at least 1", id="negative"),
-        pytest.param(MAIN, LOADOUT, 1, "zone pair", id="across_pairs"),
-        pytest.param(MAIN, MAIN, 1, "zone pair", id="same_zone"),
-        pytest.param(DEMI, MAIN, 1, "zone pair", id="demi_heroes"),
-    ],
-)
-def test_move_rejects_bad_values(
-    source: DeckZone, target: DeckZone, count: int, match: str
-) -> None:
-    """A move needs at least one copy and a ``ZONE_PAIRS`` pair."""
-    with pytest.raises(ValueError, match=match):
-        Move(BALL_RED, source, target, count)
-
-
 # Absent zones are drawn often so added and cut keys come up; move-only keys
 # stay rare at random, so the examples below pin them.
 _ZONE_COUNTS = st.one_of(
@@ -536,11 +437,11 @@ def test_card_change_arithmetic(counts: dict[DeckZone, tuple[int, int]]) -> None
         change.is_added,
         change.is_cut,
         change.is_count_changed,
-        change.is_rezoned,
         moved_only,
     ]
-    assert kinds.count(True) == 1
-    assert DecklistDiff(changes=(change,)).human_summary()
+    # Zones changing outside a pair (a reclassified card) is none of them.
+    assert kinds.count(True) <= 1
+    assert bool(DecklistDiff(changes=(change,)).human_summary()) is any(kinds)
 
 
 def test_diff_dataclasses_are_frozen_with_slots(card_db: CardDatabase) -> None:

@@ -13,7 +13,7 @@ deck that have a tag, or the loadout's total of arcane barrier or spellvoid.
 
 from collections import Counter
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, TypedDict, Unpack
+from typing import TYPE_CHECKING, Required, TypedDict, Unpack
 
 from fab_sideboard_companion.domain.enums import MatchupStatus
 from fab_sideboard_companion.domain.icons import icon_for
@@ -175,33 +175,21 @@ def _sheet(
     )
 
 
-def _plain_title(name: str) -> str:
-    """Return the heading of an opponent without a namer."""
-    target = parse_target(name)
-    return name if target is None else target.title
-
-
 def _marker(name: str) -> str:
     """Return a matchup target's marker, ``""`` for a hero."""
     target = parse_target(name)
     return "" if target is None else target.marker
 
 
-def _hero_order(name: str) -> tuple[str, str, str]:
-    """Sort key of opponent names: by heading, ignoring case."""
-    title = _plain_title(name)
-    return title.casefold(), title, name
-
-
 class SheetOptions(TypedDict, total=False):
     """The optional keywords of ``build_sheets``.
 
-    ``stat_tags`` is the deck's statistic list (default none); ``names`` labels
-    the opponent heroes (default None: full names).
+    ``names`` labels the opponent heroes; ``stat_tags`` is the deck's statistic
+    list (default none).
     """
 
     stat_tags: Sequence[str]
-    names: HeroNamer | None
+    names: Required[HeroNamer]
 
 
 def build_sheets(
@@ -213,8 +201,8 @@ def build_sheets(
 ) -> tuple[MatchupSheet, ...]:
     """Return the sheets of ``results``, sorted by printed hero name, then plan.
 
-    A sheet's ``hero`` is the label ``names`` gives the opponent hero, without
-    ``names`` its full name, followed by a variant's name; the order ignores
+    A sheet's ``hero`` is the label ``names`` gives the opponent hero, followed
+    by a variant's name; the order ignores
     case and lists a hero's plans plain, going first, going second, custom.
     Every matchup prints except an archived one (owner decision): a hero not
     legal in the deck's format, banned or gone from ``cards`` prints with its Error.
@@ -227,17 +215,15 @@ def build_sheets(
 
     """
     stat_tags = options.get("stat_tags", ())
-    names = options.get("names")
-    order = _hero_order if names is None else names.sort_key
-    title = _plain_title if names is None else names.title
+    names = options["names"]
     printed = sorted(
         (r for r in results if not r.matchup.archived),
-        key=lambda r: (order(r.matchup.hero.name), r.matchup.key),
+        key=lambda r: (names.sort_key(r.matchup.hero.name), r.matchup.key),
     )
     return tuple(
         replace(
             _sheet(result, deck_default, cards, stat_tags),
-            hero=result.matchup.key.display(title(result.matchup.hero.name)),
+            hero=result.matchup.key.display(names.title(result.matchup.hero.name)),
             marker=_marker(result.matchup.hero.name),
         )
         for result in printed

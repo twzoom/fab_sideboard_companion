@@ -125,8 +125,7 @@ not legal, banned or gone from the card data prints with its Error.
 Equipment lines follow `domain.loadout_order.loadout_order`, the one sort key for listing equipment and weapons.
 `pdf.settings.PdfSettings.defaults()` gives the default settings (page size, columns, margins, font size, fields, pitch
 style, marker, footer). `PdfSettings.layout_json()` is the saved form of a layout (every field);
-`PdfSettings.from_layout_json(text)` reads it back (a layout saved with a base and a minimum font size at its base
-size, or without pitch and marker with their defaults), and `pdf.settings.load_layout` gives the defaults for `None` or
+`PdfSettings.from_layout_json(text)` reads it back (without pitch and marker with their defaults), and `pdf.settings.load_layout` gives the defaults for `None` or
 invalid text. `pitch` is a `PdfPitch` (words, dots or number).
 `pdf.render.make_pdf(sheets, settings, PrintInfo(deck_name, hero, printed))` is the print step: a
 `SheetPdf` (`pdf`, `page_count`) at `settings.font_pt`, laid out once, twice when a matchup is longer than a column.
@@ -150,8 +149,7 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 a file that holds nothing at all counts as new. Any other file opens when it has every table and column of the models
 (extra ones are ignored), else it is refused with `LibraryFileError` and left unchanged.
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
-Imports and syncs go through `changes`: `sync_target.pick_target` (the deck holding the export's link, else the user
-picks "new deck" or a deck with the same hero), then `sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
+Imports and syncs go through `changes`: the caller names a `sync_target.SyncTarget` (a saved deck or `NEW_DECK`), then `sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
 `changes.deck_edit` stages a deck page edit as a plain `StagedChange`), then `sync_confirm.confirm_sync` (caller's transaction). `store.repo.delete_deck` deletes a
 deck with everything stored for it; deck ids are never reused.
 `changes.review.submit_sync` saves a sync at once or as a pending review (`open_review`, `review_apply.apply_review`; the web app's `Review` screen shows a pending review).
@@ -225,11 +223,11 @@ zone or drops out with a `loadout.modular_dropped` Warning.
 (the enabled general rules matching the hero and the enabled hero rules, each in priority order), `rule_label(rule)`
 (the name, else a summary of the lines; flags use it) and `protected_set(hero_rules, tags, cards)` (a `ProtectedSet` of cards,
 zones, hands and modular items general rules must leave alone; `core` protects against cuts only).
-`engine.resolve`: `resolve(start, ResolveInputs(decklist, cards, tags, rules, matchup))` runs the general rules, then
-the hero rules, from the default configuration (`resolve_phases` also returns the state after the general phase).
+`engine.resolve`: `resolve_traced(start, ResolveInputs(decklist, cards, tags, rules, matchup))` runs the general rules,
+then the hero rules, from the default configuration, and returns the state after each phase.
 A general rule with a deck line on a protected card is skipped whole with an Info `resolve.protected_skip` flag (a
 swap on a protected item, as a pair); a hero rule that cuts a core card has its deck lines skipped with a
-`resolve.core_cut_skipped` Warning. `resolve_traced` also returns an `AppliedRule`
+`resolve.core_cut_skipped` Warning. It also returns an `AppliedRule`
 (touched cards and tags) per applied rule; `engine.stacking.stacking_flags(applied)` gives one `resolve.stacking` Warning
 per pair of rules touching the same card or tag (fingerprint: the two rule ids; `StackingFlag` carries the `RulePair`).
 `engine.validate`: `validate_matchup(config, default, ValidationInputs(decklist, cards, fmt, today, pitch_warning))`

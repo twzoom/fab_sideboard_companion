@@ -223,24 +223,6 @@ def newest_deck_id(session: Session) -> int | None:
     return None if seq is None else int(seq)
 
 
-def find_decks_by_link(session: Session, link: str) -> list[Deck]:
-    """Return every deck with the Fabrary ``link``, newest ``modified_at`` first.
-
-    Ties go to the highest id.
-
-    Raises:
-        ValueError: ``link`` is not a canonical deck id (``is_deck_id``).
-
-    """
-    _check_link(link)
-    query = (
-        select(Deck)
-        .where(Deck.fabrary_link == link)
-        .order_by(col(Deck.modified_at).desc(), col(Deck.id).desc())
-    )
-    return list(session.exec(query).all())
-
-
 def set_link(session: Session, deck: Deck, link: str | None) -> None:
     """Give ``deck`` the Fabrary ``link`` (None clears its own); flush.
 

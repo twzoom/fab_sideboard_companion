@@ -1,14 +1,13 @@
 """Sync staging: build what a sync would change; save nothing.
 
 The flow: ``parse_exports``/``parse_inputs`` (``ImportFailedError`` on bad
-input) -> ``pick_target`` -> when it returns a ``DeckChoice``, the user picks
-one of its ``options`` -> ``stage_sync`` with the chosen ``SyncTarget`` -> the
-review shows the ``StagedSync`` -> ``confirm_sync`` -> the caller commits.
-``pick_target`` is in ``sync_target``, ``confirm_sync`` in ``sync_confirm``.
+input) -> ``stage_sync`` with a ``SyncTarget`` (``sync_target``) -> the review
+shows the ``StagedSync`` -> ``confirm_sync`` (``sync_confirm``) -> the caller
+commits.
 A sync never changes a deck's hero (see ``sync_target``).
 
 Everything kept across requests is plain immutable data holding deck ids,
-never ``Deck`` rows: ``SyncTarget``, ``DeckChoice`` and the staged types.
+never ``Deck`` rows: ``SyncTarget`` and the staged types.
 ``stage_sync`` saves nothing.
 
 ``StagedChange`` is what every staged change of a deck holds, and all that
@@ -61,7 +60,6 @@ from fab_sideboard_companion.importers import build_deck
 from fab_sideboard_companion.importers.fabrary.deck import (
     FORMAT_TITLES,
     FormatChoice,
-    SplitNoteKind,
 )
 from fab_sideboard_companion.store.models import (
     decode_choice,
@@ -90,10 +88,6 @@ if TYPE_CHECKING:
     from fab_sideboard_companion.store.models import Deck
     from fab_sideboard_companion.store.repo import LeftOutCard, StoredDeckList
 
-KEPT_SPLIT_NOTES = frozenset(
-    {SplitNoteKind.UNUSED_SIDEBOARD, SplitNoteKind.SIZE_MISMATCH}
-)
-"""Split notes a sync review shows beside the diff (the diff's boundary rule)."""
 SPLIT_MODE_TITLES = {
     PdfSplitMode.INFER: "Infer from Fabrary's matchups",
     PdfSplitMode.KEEP: "Keep my saved split",
@@ -202,8 +196,8 @@ class ExportFacts:
     """What an export brought beside the decklist; a pending review keeps it.
 
     ``deck_link`` is the export's link. ``pdf_has_matchups`` is whether a
-    decklist registration pdf has any (False without one). ``split_notes`` keeps
-    only ``KEPT_SPLIT_NOTES``; ``warnings`` are the import's. ``unsided`` is the
+    decklist registration pdf has any (False without one). ``split_notes`` and
+    ``warnings`` are the import's. ``unsided`` is the
     import's ``UnsidedReport`` (read it with ``unsided.current_report``).
     """
 
@@ -426,8 +420,7 @@ def stage_sync(
     ``fmt`` is ignored when no choice is open.
 
     A sync never changes a deck's hero: an existing ``target`` with another
-    hero than the export's is refused (``pick_target`` never offers such a
-    target).
+    hero than the export's is refused.
 
     Raises:
         ImportFailedError: building the deck failed (only ``previous``-related
@@ -498,9 +491,7 @@ def stage_sync(
             deck_link=imported.deck_link,
             pdf_has_matchups=has_matchups,
             warnings=imported.warnings,
-            split_notes=tuple(
-                note for note in imported.split_notes if note.kind in KEPT_SPLIT_NOTES
-            ),
+            split_notes=imported.split_notes,
             unsided=imported.unsided,
         ),
         loadout=derive_default(

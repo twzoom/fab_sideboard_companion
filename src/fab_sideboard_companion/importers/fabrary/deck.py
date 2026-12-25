@@ -125,20 +125,14 @@ class SplitNoteKind(StrEnum):
     in; they look like main cards, so the user has to mark them."""
     SIZE_MISMATCH = "size_mismatch"
     """The matchup sizes don't give one default size that fits the split."""
-    NEW_CARD = "new_card"
-    """Card list txt sync: ``key`` was not in the previous decklist; it starts in main."""
-    COUNT_CHANGED = "count_changed"
-    """Card list txt sync: ``key``'s copies changed; sideboard copies are kept as far as
-    possible and the difference goes to (or comes from) main."""
 
 
 @dataclass(frozen=True, slots=True)
 class SplitNote:
     """Something about the inferred or carried-over split the user should check.
 
-    ``key`` is set for the per-card kinds, ``count`` is the copies concerned:
-    the gap for ``UNUSED_SIDEBOARD``, the new total for ``NEW_CARD`` and
-    ``COUNT_CHANGED``, 0 for ``SIZE_MISMATCH``.
+    ``count`` is the gap for ``UNUSED_SIDEBOARD``, 0 for ``SIZE_MISMATCH``.
+    Stored reviews hold ``key``, so it stays.
     """
 
     kind: SplitNoteKind
@@ -939,36 +933,22 @@ def _size_notes(
     return [SplitNote(SplitNoteKind.SIZE_MISMATCH, message)]
 
 
-def _copies(count: int) -> str:
-    return f"{count} copy" if count == 1 else f"{count} copies"
-
-
 def _carry_over(
     totals: Mapping[CardKey, int], previous: DeckList, database: CardDatabase
-) -> tuple[Counter[CardKey], list[SplitNote]]:
-    """Return the carried-over sideboard counts and notes on new/changed keys.
+) -> Counter[CardKey]:
+    """Return the carried-over sideboard counts.
 
     Added copies go to main; removed copies come out of the sideboard first,
     then main (owner decision).
     """
     before = previous.sideboard
     side: Counter[CardKey] = Counter()
-    notes: list[SplitNote] = []
-    for key, total in sorted(totals.items()):
+    for key, total in totals.items():
         if not database.get(key).sideboardable:
             continue
         was = previous.total_copies(key)
         side[key] = max(0, before[key] - max(0, was - total))
-        if not was:
-            message = f"{key}: new, {_copies(total)} in main"
-            notes.append(SplitNote(SplitNoteKind.NEW_CARD, message, key, total))
-        elif was != total:
-            message = (
-                f"{key}: {_copies(total)}, was {was}; {total - side[key]} in "
-                f"main, {side[key]} in the sideboard"
-            )
-            notes.append(SplitNote(SplitNoteKind.COUNT_CHANGED, message, key, total))
-    return +side, notes
+    return +side
 
 
 def _route(
@@ -1084,8 +1064,7 @@ def deck_from_exports(
     Split: with a PDF it is inferred from the matchups (``previous`` is not
     used); the matchup sizes cross-check it (``split_notes``). Without a PDF
     everything is main, or with ``previous`` (the target deck's last approved
-    decklist) its sideboard counts carry over and new or changed keys are
-    reported in ``split_notes``. ``keep_split`` (a deck whose PDF split mode
+    decklist) its sideboard counts carry over. ``keep_split`` (a deck whose PDF split mode
     is ``KEEP``) carries ``previous`` over with a PDF too: the matchup lines
     are still checked, so the same exports give the same warnings, but they
     don't set the split and give no size notes (they would judge a split the
@@ -1137,7 +1116,7 @@ def deck_from_exports(
             notes = _size_notes(matchups, totals, side, database)
             unsided = _unsided_report(matchups, totals, side, database)
     if previous is not None and (pdf is None or keep_split):
-        side, notes = _carry_over(totals, previous, database)
+        side = _carry_over(totals, previous, database)
     decklist = _route(hero.key, totals, side, database, warnings)
     return ImportedDeck(
         decklist=decklist,

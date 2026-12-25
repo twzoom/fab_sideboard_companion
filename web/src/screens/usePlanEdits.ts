@@ -21,7 +21,7 @@ import type {
   PlanOut,
   TurnOrder,
 } from "../client/types.gen";
-import { MUTATION, refreshAroundPlan, refreshMatchups } from "../deckQueries";
+import { AROUND_PLAN, invalidateDeck, MATCHUPS_TAB, MUTATION } from "../deckQueries";
 import { type ShareAgain, useShareAgain } from "./useShare";
 
 /** A plan as the API's queries and bodies name it. */
@@ -76,7 +76,7 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
       // The answer was the plan's new page: what it shows is the server's state.
       again.settle();
       // A swap can also make or end a pattern the suggestions on the plans show.
-      void refreshAroundPlan(queryClient, deckId);
+      void invalidateDeck(queryClient, deckId, AROUND_PLAN);
     },
   });
   const everywhere = useMutation({
@@ -90,7 +90,7 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
         await queryClient.invalidateQueries({ queryKey });
         return;
       }
-      await refreshMatchups(queryClient, deckId);
+      await invalidateDeck(queryClient, deckId, MATCHUPS_TAB);
       if (last()) again.settle();
     },
   });

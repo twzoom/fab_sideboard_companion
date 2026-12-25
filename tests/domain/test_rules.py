@@ -5,8 +5,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
+from hypothesis import given, strategies as st
 from pydantic import ValidationError
 
 from fab_sideboard_companion.domain.cards import SUPERTYPES, CardKey

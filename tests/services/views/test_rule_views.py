@@ -18,8 +18,7 @@ from fab_sideboard_companion.domain.rules import (
     TagTarget,
 )
 from fab_sideboard_companion.domain.tags import DeckTags
-from fab_sideboard_companion.services.views import rule_views as rv
-from fab_sideboard_companion.services.views import tag_views
+from fab_sideboard_companion.services.views import rule_views as rv, tag_views
 from tests.factories import cut, put, swap_lines, tag_swap
 
 if TYPE_CHECKING:

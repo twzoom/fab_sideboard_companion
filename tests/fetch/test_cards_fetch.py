@@ -13,7 +13,7 @@ import httpx
 import pytest
 from sqlalchemy.exc import OperationalError
 
-from fab_sideboard_companion.cards import overrides as overrides_module
+from fab_sideboard_companion.cards import overrides as overrides_module, schema
 from fab_sideboard_companion.cards.database import (
     CARD_FILE,
     HASH_FILE,
@@ -34,10 +34,11 @@ from fab_sideboard_companion.cards.products import (
     parse_product_cache,
 )
 from fab_sideboard_companion.cards.review import UnreviewedTerms
+from fab_sideboard_companion.cards.schema import RawCard, parse_raw_cards
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.fetch import cards_fetch as fetch_cards
+from fab_sideboard_companion.fetch import cards_fetch as fetch_cards, hero_art
 from fab_sideboard_companion.store import repo
 from fab_sideboard_companion.store.db import (
     get_engine,
@@ -158,14 +159,21 @@ class Sleeps:
 
 def _fetch(
     cards_dir: Path, get: FakeGet | None = None, today: dt.date = TODAY
-) -> tuple[str, int, UnreviewedTerms]:
+) -> fetch_cards.FetchResult:
     return fetch_cards.fetch(cards_dir, get or FakeGet(), today, Sleeps())
+
+
+def _result(database: CardDatabase | None = None) -> fetch_cards.FetchResult:
+    """Return what a fetch of ``database`` (default: no cards) gives."""
+    if database is None:
+        database = CardDatabase({}, version=VERSION)
+    return fetch_cards.FetchResult(VERSION, database, [], UnreviewedTerms())
 
 
 def test_fetch_writes_data_legality_hash_and_version(tmp_path: Path) -> None:
     get = FakeGet()
     sleeps = Sleeps()
-    version, count, _ = fetch_cards.fetch(tmp_path, get, TODAY, sleeps)
+    version, fetched, raws, _ = fetch_cards.fetch(tmp_path, get, TODAY, sleeps)
     assert get.urls == [fetch_cards.URL, POLICY_URL, PROMOS_URL, PRODUCTS_URL, PAGE_2]
     assert sleeps.seconds == [fetch_cards.PRODUCT_PAGE_DELAY]
     assert version == VERSION
@@ -174,12 +182,15 @@ def test_fetch_writes_data_legality_hash_and_version(tmp_path: Path) -> None:
     assert (tmp_path / VERSION / LEGALITY_FILE).read_bytes() == LEGALITY
     assert (tmp_path / VERSION / HASH_FILE).read_bytes() == SUMS
     assert installed_version(tmp_path) == VERSION
+    # What the later steps use is what loading the installed files gives.
     database = CardDatabase.load(VERSION, base_dir=tmp_path)
-    assert count == len(database) > 60
+    assert fetched.version == database.version
+    assert list(fetched) == list(database)
+    assert len(raws) > 60
 
 
 def test_fetch_writes_the_living_legend_lists(tmp_path: Path) -> None:
-    version, _, _ = _fetch(tmp_path)
+    version = _fetch(tmp_path).version
     policy = load_legality_data(tmp_path / version / LEGALITY_FILE).policy
     assert [entry.name for entry in policy.ll_banned] == [
         "Aether Bindings of the Third Age",
@@ -196,7 +207,7 @@ def test_fetch_writes_the_living_legend_lists(tmp_path: Path) -> None:
 
 def test_same_data_keeps_its_version(tmp_path: Path) -> None:
     _fetch(tmp_path)
-    version, _, _ = _fetch(tmp_path, today=dt.date(2026, 12, 1))
+    version = _fetch(tmp_path, today=dt.date(2026, 12, 1)).version
     assert version == VERSION
     assert [path.name for path in tmp_path.glob("vault-*")] == [VERSION]
 
@@ -204,7 +215,7 @@ def test_same_data_keeps_its_version(tmp_path: Path) -> None:
 def test_new_data_gets_a_new_version_and_keeps_the_old(tmp_path: Path) -> None:
     _fetch(tmp_path)
     newer = CONTENT + CONTENT.split(b"\n", 2)[1] + b"\n"  # one printing more
-    version, _, _ = _fetch(tmp_path, FakeGet(csv=newer), dt.date(2026, 12, 1))
+    version = _fetch(tmp_path, FakeGet(csv=newer), dt.date(2026, 12, 1)).version
     assert version.startswith("vault-2026-12-01-")
     assert version != VERSION.replace("2026-11-15", "2026-12-01")
     assert installed_version(tmp_path) == version
@@ -217,7 +228,7 @@ def test_a_new_ban_alone_gets_a_new_version(tmp_path: Path) -> None:
     banned = POLICY_HTML.replace(
         b"<li>Ball Lightning</li>", b"<li>Ball Lightning</li><li>Sink Below</li>", 1
     )
-    version, _, _ = _fetch(tmp_path, FakeGet(policy=banned))
+    version = _fetch(tmp_path, FakeGet(policy=banned)).version
     assert version != VERSION
     db = CardDatabase.load(version, base_dir=tmp_path)
     assert db.by_name("Sink Below")[0].banned[Format.CC]
@@ -230,7 +241,7 @@ def test_an_unrelated_new_product_keeps_the_version(tmp_path: Path) -> None:
     new = _entry("id-99", "Set 99", None, NEWEST)
     pages = _products_pages(new)
     get = FakeGet(products=pages[PRODUCTS_URL], products_2=pages[PAGE_2])
-    version, _, _ = _fetch(tmp_path, get, dt.date(2026, 12, 1))
+    version = _fetch(tmp_path, get, dt.date(2026, 12, 1)).version
     assert version == VERSION
     assert [path.name for path in tmp_path.glob("vault-*")] == [VERSION]
 
@@ -249,7 +260,7 @@ def test_a_product_without_a_date_makes_its_cards_unreleased(
     pages = _products_pages(undated) if listed else {}
     get = FakeGet(csv=renamed)
     get.pages |= pages
-    version, _, _ = _fetch(tmp_path, get)
+    version = _fetch(tmp_path, get).version
     legality = json.loads((tmp_path / version / LEGALITY_FILE).read_bytes())
     assert legality["release_dates"]["Dynasty II"] is None
     assert "Dynasty" not in legality["release_dates"]
@@ -267,7 +278,7 @@ def test_a_product_without_a_date_makes_its_cards_unreleased(
 def test_corrupt_earlier_copy_is_not_reused(tmp_path: Path) -> None:
     _fetch(tmp_path)
     (tmp_path / VERSION / CARD_FILE).write_bytes(CONTENT[:-5])
-    version, _, _ = _fetch(tmp_path)
+    version = _fetch(tmp_path).version
     assert version == VERSION
     assert (tmp_path / VERSION / CARD_FILE).read_bytes() == CONTENT
 
@@ -511,7 +522,7 @@ def test_conflicting_merged_dates_fall_back_to_full(
     _write_cache(tmp_path, [*products, stale])
     get = FakeGet()
     get.pages[CHANGED_URL] = _page(products[:2], len(products) + 1)
-    version, _, _ = _fetch(tmp_path, get)
+    version = _fetch(tmp_path, get).version
     assert _product_requests(get) == [CHANGED_URL, PRODUCTS_URL, PAGE_2]
     assert version == VERSION
     assert "two release dates" in capsys.readouterr().err
@@ -535,11 +546,11 @@ def test_update_with_cache_fetches_one_page(
     changed = FakeGet()
     changed.pages |= _two_pages(latest, CHANGED_URL, CHANGED_2)
     changed.pages |= _two_pages(latest, PRODUCTS_URL, PAGE_2)
-    version, _, _ = _fetch(cards_dir, changed)
+    version = _fetch(cards_dir, changed).version
     assert _product_requests(changed) == [CHANGED_URL]
     assert capsys.readouterr().err == ""
     full_dir = tmp_path / "full"
-    full_version, _, _ = _fetch(full_dir, changed)
+    full_version = _fetch(full_dir, changed).version
     assert version == full_version != VERSION
     legality = (cards_dir / version / LEGALITY_FILE).read_bytes()
     assert legality == (full_dir / version / LEGALITY_FILE).read_bytes()
@@ -574,7 +585,7 @@ def test_invalid_cache_falls_back_with_notice(
     else:
         path.write_text(content, encoding="utf-8")
     get = FakeGet()
-    version, _, _ = _fetch(tmp_path, get)
+    version = _fetch(tmp_path, get).version
     assert version == VERSION
     assert _product_requests(get) == [PRODUCTS_URL, PAGE_2]
     err = capsys.readouterr().err
@@ -615,7 +626,7 @@ def test_cache_write_error_is_a_notice(
         write(path, content)
 
     monkeypatch.setattr(fetch_cards, "_write_atomic", fail_on_cache)
-    version, _, _ = _fetch(tmp_path)
+    version = _fetch(tmp_path).version
     assert installed_version(tmp_path) == version == VERSION
     err = capsys.readouterr().err
     assert "notice: the products cache" in err
@@ -654,7 +665,7 @@ def _listing(name: str, date: str | None) -> FakeGet:
 def _refetch(cards_dir: Path, get: FakeGet, today: dt.date = TODAY) -> dict:
     """Fetch the whole list; return the installed legality data as JSON."""
     options = fetch_cards.FetchOptions(full_products=True)
-    version, _, _ = fetch_cards.fetch(cards_dir, get, today, Sleeps(), options)
+    version = fetch_cards.fetch(cards_dir, get, today, Sleeps(), options).version
     data = load_legality_data(cards_dir / version / LEGALITY_FILE)
     return data.model_dump(mode="json")
 
@@ -805,7 +816,7 @@ def test_download_wraps_connection_errors(monkeypatch: pytest.MonkeyPatch) -> No
 def test_main_reports_failure(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def fail(**_kwargs: object) -> tuple[str, int, UnreviewedTerms]:
+    def fail(**_kwargs: object) -> fetch_cards.FetchResult:
         msg = "boom"
         raise fetch_cards.FetchError(msg)
 
@@ -815,13 +826,13 @@ def test_main_reports_failure(
 
 
 def test_main_reports_version_and_card_count(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    card_db: CardDatabase,
 ) -> None:
-    monkeypatch.setattr(
-        fetch_cards, "fetch", lambda **_: (VERSION, 71, UnreviewedTerms())
-    )
+    monkeypatch.setattr(fetch_cards, "fetch", lambda **_: _result(card_db))
     assert fetch_cards.main([]) == 0
-    assert f"{VERSION}: 71 cards" in capsys.readouterr().out
+    assert f"{VERSION}: {len(card_db)} cards" in capsys.readouterr().out
 
 
 # --- Applying the data to the deck library ------------------------------------
@@ -836,7 +847,7 @@ def _library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Fetch the sample data and save one deck on it; return the database file."""
     cards_dir = tmp_path / "cards"
     monkeypatch.setattr(fetch_cards, "CARDS_DIR", cards_dir)
-    version, _, _ = _fetch(cards_dir)
+    version = _fetch(cards_dir).version
     cards = CardDatabase.load(version, cards_dir)
     db_file = tmp_path / "decks.db"
     open_library(db_file)
@@ -895,12 +906,37 @@ def test_fetch_applies_to_the_deck_library(
         assert repo.get_card_update_summary(session) is not None
 
 
+def test_an_update_parses_the_new_csv_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_file = _library(tmp_path, monkeypatch)
+    newer = CONTENT + CONTENT.split(b"\n", 2)[1] + b"\n"  # one printing more
+    get = FakeGet(csv=newer)
+    _replace_fetch(monkeypatch, tmp_path / "cards", get, dt.date(2026, 12, 1))
+    parsed: list[str] = []
+
+    def parse(text: str) -> list[RawCard]:
+        parsed.append(text)
+        return parse_raw_cards(text)
+
+    def offline(_url: str) -> bytes:
+        msg = "offline"
+        raise hero_art.ArtError(msg)
+
+    monkeypatch.setattr(schema, "parse_raw_cards", parse)
+    monkeypatch.setattr(fetch_cards, "parse_raw_cards", parse)
+    art = functools.partial(hero_art.fetch_hero_art, get=offline)
+    monkeypatch.setattr(fetch_cards, "fetch_hero_art", art)
+    assert fetch_cards.main(["--db", str(db_file)]) == 0
+    # The old version's own file is read too: the decks are compared with it.
+    texts = sorted((text.replace("\r\n", "\n") for text in parsed), key=len)
+    assert texts == [c.decode().replace("\r\n", "\n") for c in (CONTENT, newer)]
+
+
 def test_fetch_without_a_library_applies_nothing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(
-        fetch_cards, "fetch", lambda **_: (VERSION, 71, UnreviewedTerms())
-    )
+    monkeypatch.setattr(fetch_cards, "fetch", lambda **_: _result())
     assert fetch_cards.main([]) == 0
     path = resolve_db_path()
     assert f"No deck library at {path}; nothing to apply." in capsys.readouterr().out
@@ -936,7 +972,7 @@ def test_failed_fetch_keeps_data_and_decks(
 def test_fetch_os_error_exits_1_with_a_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def fail(**_kwargs: object) -> tuple[str, int, UnreviewedTerms]:
+    def fail(**_kwargs: object) -> fetch_cards.FetchResult:
         msg = "disk full"
         raise OSError(msg)
 
@@ -1002,9 +1038,7 @@ def test_apply_with_nothing_to_move_prints_already_on(
     with get_session(get_engine(db_file)) as session:
         repo.set_card_data_applied(session, VERSION)
         session.commit()
-    monkeypatch.setattr(
-        fetch_cards, "fetch", lambda **_: (VERSION, 71, UnreviewedTerms())
-    )
+    monkeypatch.setattr(fetch_cards, "fetch", lambda **_: _result())
     assert fetch_cards.main(["--db", str(db_file)]) == 0
     assert f"The decks are already on {VERSION}." in capsys.readouterr().out
 
@@ -1091,11 +1125,11 @@ def test_main_loads_overrides_once(monkeypatch: pytest.MonkeyPatch) -> None:
         loaded.append(LegalityOverrides.empty())
         return loaded[-1]
 
-    def fetch(*, options: object) -> tuple[str, int, UnreviewedTerms]:
+    def fetch(*, options: object) -> fetch_cards.FetchResult:
         assert isinstance(options, fetch_cards.FetchOptions)
         assert not options.full_products
         used.append(options.overrides)
-        return VERSION, 71, UnreviewedTerms()
+        return _result()
 
     def apply(*args: object) -> int:
         used.append(args[-1])
@@ -1116,13 +1150,13 @@ def _new_terms_csv(tmp_path: Path) -> bytes:
 
 def test_fetch_writes_and_removes_the_report(tmp_path: Path) -> None:
     cards_dir = tmp_path / "cards"
-    _, _, unreviewed = _fetch(cards_dir, FakeGet(csv=_new_terms_csv(tmp_path)))
+    unreviewed = _fetch(cards_dir, FakeGet(csv=_new_terms_csv(tmp_path))).unreviewed
     assert unreviewed.keywords == {"frobnicate": (NEW_TERMS_CARD,)}
     report = (cards_dir / fetch_cards.REPORT_FILE).read_text(encoding="utf-8")
     assert "frobnicate" in report
     assert "zorkword" in report
     assert "zzz-rarity" in report
-    _, _, unreviewed = _fetch(cards_dir)
+    unreviewed = _fetch(cards_dir).unreviewed
     assert not unreviewed
     assert not (cards_dir / fetch_cards.REPORT_FILE).exists()
 

@@ -49,67 +49,37 @@ class SheetField(StrEnum):
 type _FontSize = Annotated[float, Field(ge=MIN_FONT_PT, le=MAX_FONT_PT)]
 
 
-class _Layout(BaseModel):
-    """The saved part of ``PdfSettings`` (its JSON form); that class checks ranges.
+class _Shared(BaseModel):
+    """The settings every saved layout holds, whatever its age.
 
-    A new field goes into ``_LegacyLayout`` too, or old layouts stop loading.
     ``pitch`` and ``needs_attention`` have defaults: layouts saved before they
     were print settings load with them (owner decision: the old app-wide values
-    are not carried over).
+    are not carried over). A new field needs one too, or saved layouts stop loading.
     """
 
     model_config = MODEL_CONFIG
 
-    font_pt: float
-    columns: int
-    margin_mm: float
+    columns: Annotated[int, Field(ge=1, le=MAX_COLUMNS)]
+    margin_mm: Annotated[float, Field(ge=0, le=MAX_MARGIN_MM)]
     page_size: PageSize
     fields: frozenset[SheetField]
     footer: bool
     pitch: PdfPitch = PdfPitch.TEXT
     needs_attention: bool = True
 
-    @field_serializer("fields")
+    @field_serializer("fields", when_used="json")
     def _sorted_fields(self, fields: frozenset[SheetField]) -> list[SheetField]:
         return sorted(fields)
 
 
-class _LegacyLayout(BaseModel):
+class _LegacyLayout(_Shared):
     """A layout saved with a base and a minimum font size (before one font size)."""
 
-    model_config = MODEL_CONFIG
-
-    base_font_pt: float
+    base_font_pt: _FontSize
     min_font_pt: float
-    columns: int
-    margin_mm: float
-    page_size: PageSize
-    fields: frozenset[SheetField]
-    footer: bool
-    pitch: PdfPitch = PdfPitch.TEXT
-    needs_attention: bool = True
-
-    def current(self) -> _Layout:
-        """Return the layout today: the base size becomes the font size."""
-        kept = self.model_dump(exclude={"base_font_pt", "min_font_pt"})
-        return _Layout.model_validate(kept | {"font_pt": self.base_font_pt})
 
 
-def _legacy_layout(text: str, error: ValidationError) -> _Layout:
-    """Return the ``_LegacyLayout`` in ``text`` as it is today.
-
-    Raises:
-        ValidationError: ``error`` (today's form refused) when ``text`` is no
-            legacy layout either.
-
-    """
-    try:
-        return _LegacyLayout.model_validate_json(text).current()
-    except ValidationError:
-        raise error from None
-
-
-class PdfSettings(BaseModel):
+class PdfSettings(_Shared):
     """Layout settings of one PDF; every invalid value raises ``ValidationError``.
 
     ``font_pt`` is the body text size in points; ``margin_mm`` is the page
@@ -120,26 +90,23 @@ class PdfSettings(BaseModel):
     ``from_layout_json`` are the saved form of the layout: every field.
     """
 
-    model_config = MODEL_CONFIG
-
     font_pt: _FontSize
-    columns: Annotated[int, Field(ge=1, le=MAX_COLUMNS)]
-    margin_mm: Annotated[float, Field(ge=0, le=MAX_MARGIN_MM)]
-    page_size: PageSize = PageSize.LETTER
-    fields: frozenset[SheetField] = frozenset(SheetField)
-    pitch: PdfPitch = PdfPitch.TEXT
-    needs_attention: bool = True
-    footer: bool = True
 
     @classmethod
     def defaults(cls) -> Self:
         """Return the default settings."""
-        return cls(font_pt=8, columns=3, margin_mm=10)
+        return cls(
+            font_pt=8,
+            columns=3,
+            margin_mm=10,
+            page_size=PageSize.LETTER,
+            fields=frozenset(SheetField),
+            footer=True,
+        )
 
     def layout_json(self) -> str:
-        """Return the saved layout fields as JSON (``fields`` sorted)."""
-        saved = self.model_dump(include=set(_Layout.model_fields))
-        return _Layout.model_validate(saved).model_dump_json()
+        """Return the settings as JSON (``fields`` sorted)."""
+        return self.model_dump_json()
 
     @classmethod
     def from_layout_json(cls, text: str) -> Self:
@@ -155,10 +122,14 @@ class PdfSettings(BaseModel):
 
         """
         try:
-            layout = _Layout.model_validate_json(text)
+            return cls.model_validate_json(text)
         except ValidationError as error:
-            layout = _legacy_layout(text, error)
-        return cls.model_validate(dict(layout))
+            try:
+                legacy = _LegacyLayout.model_validate_json(text)
+            except ValidationError:
+                raise error from None
+        kept = legacy.model_dump(exclude={"base_font_pt", "min_font_pt"})
+        return cls(font_pt=legacy.base_font_pt, **kept)
 
 
 def load_layout(text: str | None) -> PdfSettings:

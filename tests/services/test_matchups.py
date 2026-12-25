@@ -4,6 +4,7 @@ import datetime as dt
 from typing import TYPE_CHECKING
 
 import pytest
+from sqlalchemy import event
 from sqlmodel import delete
 
 from fab_sideboard_companion import services
@@ -137,6 +138,33 @@ def test_sage_matchup_created_and_resolved(sage_library: services.core.Library) 
     assert page.result is not None
     assert page.flags is not None
     assert page.flags.open == ()
+
+
+def test_the_queries_do_not_grow_with_the_matchups(
+    clean_library: services.core.Library, clean_deck: int
+) -> None:
+    ran: list[object] = []
+    event.listen(
+        clean_library.engine, "before_cursor_execute", lambda *args: ran.append(args[2])
+    )
+
+    def queries() -> tuple[int, int]:
+        ran.clear()
+        assert services.matchup_page(clean_deck, pk(DORI_NAME)) is not None
+        page = len(ran)
+        assert services.matchups_tab(clean_deck) is not None
+        return page, len(ran) - page
+
+    create_matchup(clean_deck, DORI_NAME)
+    one = queries()
+    others = [
+        card.key.name
+        for card in clean_library.cards.heroes(Format.CC)
+        if card.key.name != DORI_NAME
+    ]
+    assert len(others) > 1
+    services.create_matchups(clean_deck, others)
+    assert queries() == one
 
 
 def test_matchup_page_unknown_hero_on_sage_deck_raises(

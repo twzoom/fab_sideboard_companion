@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
@@ -17,12 +18,19 @@ from fab_sideboard_companion.cards.database import (
     hash_file_content,
 )
 from fab_sideboard_companion.cards.review import UnreviewedTerms
-from fab_sideboard_companion.cards.schema import RawPrinting
+from fab_sideboard_companion.cards.schema import RawPrinting, load_raw_cards
 from fab_sideboard_companion.domain import hero_focus
 from fab_sideboard_companion.fetch import cards_fetch, hero_art
 from fab_sideboard_companion.fetch.hero_art import ArtError, ArtReport, NoAnswerError
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 FIXTURES = Path(__file__).parents[1] / "fixtures"
+_NOTHING = cards_fetch.FetchResult(
+    "vault-x", CardDatabase({}, version="vault-x"), [], UnreviewedTerms()
+)
+"""A fetch of no cards."""
 HOST = f"https://{hero_art.IMAGE_HOST}/media/cards/large/"
 
 
@@ -67,6 +75,15 @@ def _install(tmp_path: Path, *, blank_urls: bool = False) -> tuple[Path, str]:
     return tmp_path, version
 
 
+def _fetch_art(
+    cards_dir: Path, version: str, get: Callable[[str], bytes] | None = None
+) -> ArtReport:
+    raws = load_raw_cards(cards_dir / version / CARD_FILE)
+    return hero_art.fetch_hero_art(
+        cards_dir, CardDatabase.load(version, cards_dir), raws, get
+    )
+
+
 def _heroes(tmp_path: Path, version: str) -> list[str]:
     database = CardDatabase.load(version, tmp_path)
     return sorted(
@@ -99,7 +116,7 @@ def test_hero_without_url_is_reported(tmp_path: Path) -> None:
     def get(_url: str) -> bytes:
         raise AssertionError
 
-    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    report = _fetch_art(cards_dir, version, get)
     assert report.saved == 0
     assert [hero for hero, _ in report.failed] == heroes
     assert all("no image link" in reason for _, reason in report.failed)
@@ -224,7 +241,7 @@ def test_every_hero_gets_its_art(tmp_path: Path) -> None:
         asked.append(url)
         return _card_image()
 
-    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    report = _fetch_art(cards_dir, version, get)
     assert (report.saved, report.failed) == (len(heroes), ())
     assert list(report.heroes) == heroes
     files = sorted(path.name for path in (cards_dir / hero_art.ART_DIR).iterdir())
@@ -239,10 +256,10 @@ def test_existing_art_is_kept(tmp_path: Path) -> None:
     folder.mkdir()
     (folder / hero_art.art_file_name(heroes[0])).write_bytes(b"mine")
 
-    report = hero_art.fetch_hero_art(cards_dir, version, get=lambda _u: _card_image())
+    report = _fetch_art(cards_dir, version, lambda _u: _card_image())
     assert report.saved == len(heroes) - 1
     assert (folder / hero_art.art_file_name(heroes[0])).read_bytes() == b"mine"
-    again = hero_art.fetch_hero_art(cards_dir, version, get=lambda _u: _card_image())
+    again = _fetch_art(cards_dir, version, lambda _u: _card_image())
     assert (again.saved, again.failed) == (0, ())
 
 
@@ -259,7 +276,7 @@ def test_failed_download_is_not_fatal(tmp_path: Path) -> None:
             raise ArtError(msg)
         return _card_image()
 
-    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    report = _fetch_art(cards_dir, version, get)
     assert report.saved == len(heroes) - 1
     assert report.failed == ((heroes[0], "offline"),)
 
@@ -283,7 +300,7 @@ def test_a_host_that_does_not_answer_ends_the_run(
         hero_art, "image_client", lambda: clients.append(real()) or clients[-1]
     )
 
-    report = hero_art.fetch_hero_art(cards_dir, version)
+    report = _fetch_art(cards_dir, version)
 
     assert len(asked) == hero_art.MAX_UNANSWERED < len(heroes)
     assert [name for name, _ in report.failed] == heroes[: hero_art.MAX_UNANSWERED]
@@ -307,15 +324,9 @@ def test_single_downloads_without_an_answer_do_not_end_the_run(tmp_path: Path) -
             raise NoAnswerError(msg)
         return _card_image()
 
-    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    report = _fetch_art(cards_dir, version, get)
     assert calls == len(heroes)
     assert report.not_tried == 0
-
-
-def test_unreadable_card_data_is_a_report_not_an_error(tmp_path: Path) -> None:
-    report = hero_art.fetch_hero_art(tmp_path, "vault-2026-01-01-00000000")
-    assert report.saved == 0
-    assert report.failed[0][0] == "(all heroes)"
 
 
 def test_summary_lists_heroes_without_art() -> None:
@@ -339,9 +350,7 @@ def test_summary_lists_heroes_without_a_focal_point(
 def test_main_prints_the_art_summary_and_still_succeeds(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(
-        cards_fetch, "fetch", lambda **_: ("vault-x", 5, UnreviewedTerms())
-    )
+    monkeypatch.setattr(cards_fetch, "fetch", lambda **_: _NOTHING)
     monkeypatch.setattr(
         cards_fetch,
         "fetch_hero_art",
@@ -363,9 +372,7 @@ def test_main_updates_the_decks_before_the_art(monkeypatch: pytest.MonkeyPatch) 
         done.append("art")
         return ArtReport(0, (("Kano", "offline"),), not_tried=7)
 
-    monkeypatch.setattr(
-        cards_fetch, "fetch", lambda **_: ("vault-x", 5, UnreviewedTerms())
-    )
+    monkeypatch.setattr(cards_fetch, "fetch", lambda **_: _NOTHING)
     monkeypatch.setattr(cards_fetch, "apply_to_library", apply)
     monkeypatch.setattr(cards_fetch, "fetch_hero_art", art)
     assert cards_fetch.main([]) == not_applied

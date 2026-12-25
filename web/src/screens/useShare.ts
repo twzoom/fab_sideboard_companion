@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { matchupGridQueryKey } from "../client/@tanstack/react-query.gen";
 import { shareSwap } from "../client/sdk.gen";
 import type { CardOut, GridOut, PlanOut } from "../client/types.gen";
-import { MUTATION, refreshMatchups } from "../deckQueries";
+import { invalidateDeck, MATCHUPS_TAB, MUTATION } from "../deckQueries";
 import { cardId } from "./usePlanEdits";
 
 /** What one use of a swap in other matchups is told: which card, how many, which plans. */
@@ -43,7 +43,7 @@ export function useShare(deckId: number) {
       }).then((answer) => answer.data),
     onSuccess: (grid: GridOut) => {
       queryClient.setQueryData(matchupGridQueryKey({ path }), grid);
-      void refreshMatchups(queryClient, deckId);
+      void invalidateDeck(queryClient, deckId, MATCHUPS_TAB);
     },
   });
 }

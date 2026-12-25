@@ -578,34 +578,55 @@ def save_matchup(session: Session, deck: Deck, matchup: Matchup) -> None:
     _write_matchup(session, row, matchup, replace_sets=True)
 
 
-def _load_matchup(session: Session, row: MatchupRow) -> Matchup:
-    matchup_id = flushed_id(row)
-    disabled = session.exec(
-        select(DisabledRuleRow.rule_id).where(DisabledRuleRow.matchup_id == matchup_id)
-    ).all()
-    prints = session.exec(
-        select(AckFingerprintRow.fingerprint).where(
-            AckFingerprintRow.matchup_id == matchup_id
+def _by_matchup[T](rows: Iterable[tuple[int, T]]) -> dict[int, list[T]]:
+    found: dict[int, list[T]] = {}
+    for matchup_id, value in rows:
+        found.setdefault(matchup_id, []).append(value)
+    return found
+
+
+def _load_matchups(session: Session, rows: Sequence[MatchupRow]) -> list[Matchup]:
+    """Return the matchups of ``rows``: three queries, however many rows."""
+    ids = [flushed_id(row) for row in rows]
+    if not ids:
+        return []
+    disabled = _by_matchup(
+        session.exec(
+            select(DisabledRuleRow.matchup_id, DisabledRuleRow.rule_id).where(
+                col(DisabledRuleRow.matchup_id).in_(ids)
+            )
         )
-    ).all()
-    warnings = session.exec(
-        select(ImportWarningRow.message)
-        .where(ImportWarningRow.matchup_id == matchup_id)
-        .order_by(col(ImportWarningRow.position))
-    ).all()
-    return Matchup(
-        hero=CardKey(row.hero_name),
-        kind=PlanKind(row.kind),
-        variant_name=row.variant_name,
-        disabled_rule_ids=frozenset(disabled),
-        turn_order=row.turn_order,
-        note=row.note,
-        fat_deck=row.fat_deck,
-        acknowledged_fingerprints=frozenset(prints),
-        fabrary_name=row.fabrary_name,
-        archived=row.archived,
-        import_warnings=tuple(warnings),
     )
+    prints = _by_matchup(
+        session.exec(
+            select(AckFingerprintRow.matchup_id, AckFingerprintRow.fingerprint).where(
+                col(AckFingerprintRow.matchup_id).in_(ids)
+            )
+        )
+    )
+    warnings = _by_matchup(
+        session.exec(
+            select(ImportWarningRow.matchup_id, ImportWarningRow.message)
+            .where(col(ImportWarningRow.matchup_id).in_(ids))
+            .order_by(col(ImportWarningRow.position))
+        )
+    )
+    return [
+        Matchup(
+            hero=CardKey(row.hero_name),
+            kind=PlanKind(row.kind),
+            variant_name=row.variant_name,
+            disabled_rule_ids=frozenset(disabled.get(matchup_id, ())),
+            turn_order=row.turn_order,
+            note=row.note,
+            fat_deck=row.fat_deck,
+            acknowledged_fingerprints=frozenset(prints.get(matchup_id, ())),
+            fabrary_name=row.fabrary_name,
+            archived=row.archived,
+            import_warnings=tuple(warnings.get(matchup_id, ())),
+        )
+        for matchup_id, row in zip(ids, rows, strict=True)
+    ]
 
 
 def get_matchup(session: Session, deck: Deck, key: PlanKey) -> Matchup | None:
@@ -617,7 +638,7 @@ def get_matchup(session: Session, deck: Deck, key: PlanKey) -> Matchup | None:
 
     """
     row = _matchup_row(session, _deck_id(session, deck), key)
-    return None if row is None else _load_matchup(session, row)
+    return None if row is None else _load_matchups(session, [row])[0]
 
 
 def list_matchups(session: Session, deck: Deck) -> list[Matchup]:
@@ -629,8 +650,8 @@ def list_matchups(session: Session, deck: Deck) -> list[Matchup]:
 
     """
     deck_id = _deck_id(session, deck)
-    rows = session.exec(select(MatchupRow).where(MatchupRow.deck_id == deck_id))
-    return sorted((_load_matchup(session, row) for row in rows), key=_by_plan)
+    rows = session.exec(select(MatchupRow).where(MatchupRow.deck_id == deck_id)).all()
+    return sorted(_load_matchups(session, rows), key=_by_plan)
 
 
 def _by_plan(matchup: Matchup) -> PlanKey:

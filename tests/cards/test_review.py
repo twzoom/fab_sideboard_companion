@@ -12,8 +12,7 @@ from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.engine.tags import inferred_tags
 from tests.conftest import SAMPLE_CARDS, SAMPLE_LEGALITY
-from tests.factories import NEW_TERMS_CARD as CARD
-from tests.factories import csv_with_new_terms
+from tests.factories import NEW_TERMS_CARD as CARD, csv_with_new_terms
 
 if TYPE_CHECKING:
     from pathlib import Path

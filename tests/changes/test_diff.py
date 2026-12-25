@@ -7,8 +7,7 @@ from collections import Counter
 from typing import TYPE_CHECKING, cast
 
 import pytest
-from hypothesis import example, given, settings
-from hypothesis import strategies as st
+from hypothesis import example, given, settings, strategies as st
 
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.changes.diff import (

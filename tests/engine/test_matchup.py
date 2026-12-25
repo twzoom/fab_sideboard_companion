@@ -42,8 +42,8 @@ from fab_sideboard_companion.engine.validate import (
     MATCHUP_HERO_NOT_LEGAL,
     PITCH_SHIFT,
     hero_legality_flag,
-    hero_legality_reason,
 )
+from fab_sideboard_companion.formats.validate import legality_reason
 from tests.engine.helpers import AURORA, rule
 from tests.factories import (
     CLEAN_LOADOUT,
@@ -295,7 +295,7 @@ def test_illegal_hero_flagged(
     assert flag.message == f"Opponent hero {name} is {reason}"
     assert flag.subject == str(hero.key)
     assert flag == hero_legality_flag(hero, fmt)
-    assert hero_legality_reason(hero, fmt) == reason
+    assert legality_reason(hero, fmt) == reason
     acked = matchup.replace(acknowledged_fingerprints=frozenset({flag.fingerprint}))
     assert flag in open_flags(resolved, acked, ())
     assert matchup_status(resolved, acked, ()) is MatchupStatus.NEEDS_ATTENTION
@@ -313,7 +313,7 @@ def test_legal_hero_not_flagged(
     resolved, matchup = _resolve_against(db, fmt, hero)
     assert not list(resolved.config.flags)
     assert matchup_status(resolved, matchup, ()) is MatchupStatus.READY
-    assert hero_legality_reason(db.get(hero), fmt) is None
+    assert legality_reason(db.get(hero), fmt) is None
     assert hero_legality_flag(db.get(hero), fmt) is None
 
 

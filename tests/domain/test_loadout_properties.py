@@ -6,8 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
+from hypothesis import given, settings, strategies as st
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.hero_slots import slot_rules

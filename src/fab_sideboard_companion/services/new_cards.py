@@ -2,15 +2,18 @@
 
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import UnknownCardError
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.engine.deck_resolution import (
     LoadoutChoiceNeededError,
     resolve_deck,
 )
 from fab_sideboard_companion.engine.new_cards import new_card_matches
 from fab_sideboard_companion.services import core
-from fab_sideboard_companion.services.core import _cards, _session, _write_session
+from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
+    _cards,
+    _session,
+    _write_session,
+)
 from fab_sideboard_companion.services.pdf_export import _hero_namer
 from fab_sideboard_companion.services.views import new_card_views
 from fab_sideboard_companion.store import new_cards, plans, repo
@@ -49,12 +52,7 @@ def new_card_suggestions(
         try:
             inputs = load_inputs(session, deck_id, cards, matchups=only)
             results = resolve_deck(inputs, cards, today=core.today())
-        except (
-            LoadoutChoiceNeededError,
-            DeckListError,
-            UnknownCardError,
-            repo.NoDeckVersionError,
-        ):
+        except (LoadoutChoiceNeededError, *DECK_UNREADABLE):
             return ()
         namer = _hero_namer(session, deck.format, cards)
     views = (

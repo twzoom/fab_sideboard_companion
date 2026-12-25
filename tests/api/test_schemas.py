@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from fab_sideboard_companion.api import matchup_schemas as ms
-from fab_sideboard_companion.api import schemas
+from fab_sideboard_companion.api import matchup_schemas as ms, schemas
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.flags import Flag
 from fab_sideboard_companion.services.startup import AppStatus, StartupProblem

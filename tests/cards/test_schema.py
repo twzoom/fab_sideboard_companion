@@ -158,3 +158,13 @@ def test_non_utf8_file_fails(tmp_path: Path) -> None:
     path.write_bytes(_csv([_row("kano")]).encode("utf-8") + b"\xff\n")
     with pytest.raises(CardDataError, match="not UTF-8"):
         load_raw_cards(path)
+
+
+def test_a_line_break_in_a_cell_is_the_same_from_file_and_download(
+    tmp_path: Path,
+) -> None:
+    content = SAMPLE.read_bytes()
+    assert b"\r\n" in content
+    path = tmp_path / "cards.csv"
+    path.write_bytes(content)
+    assert parse_raw_cards(content.decode()) == load_raw_cards(path)

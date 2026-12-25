@@ -6,6 +6,7 @@ import { errorMessage } from "../api";
 import { matchupsQueryKey } from "../client/@tanstack/react-query.gen";
 import { archiveHeroes, createLivingLegendMatchups, createMatchups } from "../client/sdk.gen";
 import type { MatchupRowOut, MatchupsOut } from "../client/types.gen";
+import { invalidateDeck, PLAN_PAGES } from "../deckQueries";
 import { Face } from "../frame/Banner";
 import { ArchivedRows, CoveredRows, Section, UnreleasedRows } from "./ListSections";
 import classes from "./Matchups.module.css";
@@ -51,13 +52,7 @@ export function MatchupList({ deckId, tab, open }: Props) {
   const navigate = useNavigate();
   const path = { deck_id: deckId };
   /** The open plan may have been archived or lost a hero to pick: fetch its page again. */
-  const stalePages = () =>
-    void queryClient.invalidateQueries({
-      predicate: ({ queryKey }) => {
-        const key = queryKey[0] as { _id?: string; path?: { deck_id?: number } } | undefined;
-        return key?._id === "matchup" && key.path?.deck_id === deckId;
-      },
-    });
+  const stalePages = () => void invalidateDeck(queryClient, deckId, PLAN_PAGES);
   const needle = find.trim().toLowerCase();
   const matches = (...texts: string[]) =>
     needle === "" || texts.some((text) => text.toLowerCase().includes(needle));

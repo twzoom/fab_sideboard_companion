@@ -31,7 +31,7 @@ from fab_sideboard_companion.domain.targets import (
     targeted_tags,
 )
 from fab_sideboard_companion.engine.matching import covering_targets
-from fab_sideboard_companion.engine.validate import hero_legality_reason
+from fab_sideboard_companion.formats.validate import legality_reason
 from fab_sideboard_companion.store import plans
 
 if TYPE_CHECKING:
@@ -126,7 +126,7 @@ def sync_archive(
             card = cards.get(hero)
         except UnknownCardError:
             continue
-        illegal = hero_legality_reason(card, deck.format) is not None
+        illegal = legality_reason(card, deck.format) is not None
         if found == {illegal} or (illegal and not auto_archive):
             continue
         _move(session, deck, hero, archived=illegal)
@@ -149,7 +149,7 @@ def _move(session: Session, deck: Deck, hero: CardKey, *, archived: bool) -> Non
 def archive_reason(cards: CardDatabase, hero: CardKey, deck: Deck) -> str | None:
     """Return why ``hero``'s matchup is archived now (live), or ``None``."""
     try:
-        return hero_legality_reason(cards.get(hero), deck.format)
+        return legality_reason(cards.get(hero), deck.format)
     except UnknownCardError:
         return None
 

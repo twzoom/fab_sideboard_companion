@@ -3,12 +3,7 @@
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from fab_sideboard_companion.cards.database import (
-    CardDatabase,
-    UnknownCardError,
-)
 from fab_sideboard_companion.domain.cards import CardKey
-from fab_sideboard_companion.domain.decklist import DeckListError
 from fab_sideboard_companion.domain.tags import (
     TURN_ORDER_TAGS,
     opponent_tag_name,
@@ -16,7 +11,12 @@ from fab_sideboard_companion.domain.tags import (
 )
 from fab_sideboard_companion.domain.targets import targeted_tags
 from fab_sideboard_companion.engine.tags import inferred_tags
-from fab_sideboard_companion.services.core import _cards, _session, _write_session
+from fab_sideboard_companion.services.core import (
+    DECK_UNREADABLE,
+    _cards,
+    _session,
+    _write_session,
+)
 from fab_sideboard_companion.services.views import tag_views
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.resolution import (
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
     from sqlmodel import Session
 
+    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.store.models import Deck
 
@@ -51,7 +52,7 @@ def tags_view(deck_id: int) -> tag_views.TagsView | None:
         deck = repo.get_deck(session, deck_id)
         try:
             decklist = repo.load_latest(session, deck, cards).decklist
-        except DeckListError, UnknownCardError, repo.NoDeckVersionError:
+        except DECK_UNREADABLE:
             return None
         tags = current_tags(session, deck, decklist, cards)
         inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}

@@ -233,10 +233,12 @@ REPORT_FILE = "unreviewed_terms.txt"
 
 
 class FetchResult(NamedTuple):
-    """What ``fetch`` installed: the version, its card count and unreviewed terms."""
+    """What ``fetch`` installed, as parsed once: later steps never read the CSV again."""
 
     version: str
-    count: int
+    database: CardDatabase
+    """The cards of ``version``, as ``CardDatabase.load`` gives them."""
+    raws: list[RawCard]
     unreviewed: UnreviewedTerms
 
 
@@ -569,11 +571,16 @@ def read_overrides() -> LegalityOverrides:
 
 
 def verify(
-    raws: list[RawCard], legality: LegalityData, overrides: LegalityOverrides
+    raws: list[RawCard],
+    legality: LegalityData,
+    overrides: LegalityOverrides,
+    version: str,
 ) -> CardDatabase:
-    """Load the parsed data as a card database with legality and overrides."""
+    """Load the parsed data as the card database of ``version``, with overrides."""
     try:
-        return CardDatabase.from_raw(raws, legality, overrides=overrides)
+        return CardDatabase.from_raw(
+            raws, legality, version=version, overrides=overrides
+        )
     except (CardDataError, LegalityError) as error:
         msg = f"the card data does not load: {error}"
         raise FetchError(msg) from error
@@ -607,8 +614,8 @@ def fetch(
 ) -> FetchResult:
     """Download, check and install the card data; return what was installed.
 
-    The size is the number of cards in the database; ``unreviewed`` the terms
-    the owner has not reviewed yet, also written in full to ``REPORT_FILE``.
+    ``unreviewed`` are the terms the owner has not reviewed yet, also written in
+    full to ``REPORT_FILE``.
     ``today`` defaults to the local date; ``sleep`` waits between products
     pages. The products cache is written only when everything else succeeded.
     """
@@ -631,7 +638,12 @@ def fetch(
         None if options.full_products else cache,
     )
     _progress("Checking the card data")
-    database = verify(raws, legality, overrides)
+    files = {CARD_FILE: content, LEGALITY_FILE: dump_legality_data(legality)}
+    sums = hash_file_content(files)
+    digest = hashlib.sha256(sums).hexdigest()
+    existing = _existing_version(cards_dir, digest)
+    version = existing or card_data_version(today, digest)
+    database = verify(raws, legality, overrides, version)
     if legality.unlisted_products:
         _err(
             "fetch_cards: notice: the vault's products list doesn't name "
@@ -639,12 +651,7 @@ def fetch(
             "cards get no release date (unreleased, date unknown): "
             f"{', '.join(legality.unlisted_products)}\n"
         )
-    files = {CARD_FILE: content, LEGALITY_FILE: dump_legality_data(legality)}
-    sums = hash_file_content(files)
-    digest = hashlib.sha256(sums).hexdigest()
-    version = _existing_version(cards_dir, digest)
-    if version is None:
-        version = card_data_version(today, digest)
+    if existing is None:
         folder = cards_dir / version
         for name, data in files.items():
             _write_atomic(folder / name, data)
@@ -663,7 +670,7 @@ def fetch(
         )
     unreviewed = find_unreviewed(raws, database)
     _write_report(cards_dir / REPORT_FILE, unreviewed)
-    return FetchResult(version, len(database), unreviewed)
+    return FetchResult(version, database, raws, unreviewed)
 
 
 def art_summary(report: ArtReport) -> str:
@@ -722,22 +729,23 @@ def print_report(unreviewed: UnreviewedTerms) -> None:
 
 
 def apply_to_library(
-    version: str, cards_dir: Path, db_path: Path, overrides: LegalityOverrides
+    database: CardDatabase, cards_dir: Path, db_path: Path, overrides: LegalityOverrides
 ) -> int:
-    """Move the decks in ``db_path`` to ``version``; return a process exit code.
+    """Move the decks in ``db_path`` to ``database``; return a process exit code.
 
     A missing database file is never created.
     """
     if not db_path.is_file():
         _out(f"No deck library at {db_path}; nothing to apply.\n")
         return 0
+    version = database.version
     try:
         _progress("Updating your decks")
         open_library(db_path)
         with get_session(get_engine(db_path)) as session:
             summary = apply_card_data(
                 session,
-                CardDatabase.load(version, cards_dir, overrides=overrides),
+                database,
                 load_old=lambda old: CardDatabase.load(
                     old, cards_dir, overrides=overrides
                 ),
@@ -789,21 +797,21 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         overrides = read_overrides()
-        version, count, unreviewed = fetch(
+        version, database, raws, unreviewed = fetch(
             options=FetchOptions(overrides, full_products=args.full_products)
         )
     except (FetchError, OSError) as error:
         _err(f"fetch_cards: {error}\n")
         return 1
-    _out(f"{version}: {count} cards in {CARDS_DIR / version}\n")
+    _out(f"{version}: {len(database)} cards in {CARDS_DIR / version}\n")
     status = 0
     if not args.no_apply:
         db_path = resolve_db_path(args.db)
-        status = apply_to_library(version, CARDS_DIR, db_path, overrides)
+        status = apply_to_library(database, CARDS_DIR, db_path, overrides)
     print_report(unreviewed)
     # Last: the art is decoration, and a slow image host must not hold up the decks.
     _progress("Downloading the hero art")
-    _out(art_summary(fetch_hero_art(CARDS_DIR, version, overrides)))
+    _out(art_summary(fetch_hero_art(CARDS_DIR, database, raws)))
     return status
 
 

@@ -16,18 +16,14 @@ from fab_sideboard_companion.services.core import _cards, _session
 from fab_sideboard_companion.services.review_flow import (
     equipment_view,
     initial_worn,
+    leave_empty as _leave_empty,
     loadout_answer,
     same_worn,
     save_edit,
     split_counts,
     split_rows,
-    with_side_edits,
-)
-from fab_sideboard_companion.services.review_flow import (
-    leave_empty as _leave_empty,
-)
-from fab_sideboard_companion.services.review_flow import (
     toggle as _toggle,
+    with_side_edits,
 )
 from fab_sideboard_companion.services.views import deck_views
 from fab_sideboard_companion.services.views.models import (

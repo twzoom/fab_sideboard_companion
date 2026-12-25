@@ -38,7 +38,7 @@ and written in full to ``data/cards/unreviewed_terms.txt``.
 
 After a successful fetch the data is applied to every deck of the deck library
 (``--db PATH``, else the app's database; ``--no-apply`` skips it) and the update
-summary is printed. Exit status: 0, 1 when the fetch failed (nothing changed),
+summary is printed. The hero art (``fetch/hero_art.py``) comes last. Exit status: 0, 1 when the fetch failed (nothing changed),
 3 when the data was fetched but the decks were not updated. See
 ``docs/card_data.md``.
 """
@@ -679,6 +679,11 @@ def art_summary(report: ArtReport) -> str:
     if report.failed:
         lines.append(f"Hero art missing for {len(report.failed)} heroes:")
         lines.extend(f"  {hero}: {reason}" for hero, reason in report.failed)
+    if report.not_tried:
+        lines.append(
+            f"The image host does not answer: {report.not_tried} more heroes were "
+            "not tried. The next update fetches their art."
+        )
     unset = heroes_without_focus(report.heroes)
     if unset:
         shown = ", ".join(unset[:FOCUS_LIST_LIMIT])
@@ -790,14 +795,14 @@ def main(argv: list[str] | None = None) -> int:
         _err(f"fetch_cards: {error}\n")
         return 1
     _out(f"{version}: {count} cards in {CARDS_DIR / version}\n")
+    status = 0
+    if not args.no_apply:
+        db_path = resolve_db_path(args.db)
+        status = apply_to_library(version, CARDS_DIR, db_path, overrides)
+    print_report(unreviewed)
+    # Last: the art is decoration, and a slow image host must not hold up the decks.
     _progress("Downloading the hero art")
     _out(art_summary(fetch_hero_art(CARDS_DIR, version, overrides)))
-    if args.no_apply:
-        print_report(unreviewed)
-        return 0
-    db_path = resolve_db_path(args.db)
-    status = apply_to_library(version, CARDS_DIR, db_path, overrides)
-    print_report(unreviewed)
     return status
 
 

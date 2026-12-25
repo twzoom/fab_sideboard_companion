@@ -14,6 +14,7 @@ from fab_sideboard_companion.changes.card_update import (
     MovedDeck,
     NewFlag,
     NewHero,
+    _merge,
     apply_card_data,
     card_changes,
     dismiss_summary,
@@ -520,6 +521,55 @@ def test_second_apply_merges_the_pending_summary(
     assert merged.unflagged == ("Kano Silver",)
     assert merged.cards == card_changes(old, newer)
     assert pending_summary(session) == merged
+
+
+FLAG = NewFlag(level=FlagLevel.ERROR, message="e")
+
+
+@pytest.mark.parametrize("flagged_first", [True, False])
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        (((), ()), (("Kano",), ()), (("Kano",), ())),
+        ((("Kano",), ()), ((), ()), (("Kano",), ())),
+        ((("Kano",), ()), ((), ("Kano",)), ((), ())),
+        (((), ("Kano",)), (("Kano", "Zed"), ()), (("Zed",), ())),
+    ],
+    ids=["later only", "earlier only", "cancel", "cancel one"],
+)
+def test_merge_keeps_archived_and_restored_of_a_deck_flagged_once(
+    *,
+    flagged_first: bool,
+    first: tuple[tuple[str, ...], tuple[str, ...]],
+    second: tuple[tuple[str, ...], tuple[str, ...]],
+    expected: tuple[tuple[str, ...], tuple[str, ...]],
+) -> None:
+    def summary(
+        moves: tuple[tuple[str, ...], tuple[str, ...]], *, flagged: bool
+    ) -> CardUpdateSummary:
+        archived, restored = moves
+        base = CardUpdateSummary(from_version="a", to_version="b", cards=None)
+        if flagged:
+            deck = FlaggedDeck(
+                deck_id=1,
+                name="Deck",
+                flags=(FLAG,),
+                archived=archived,
+                restored=restored,
+            )
+            return base.model_copy(update={"flagged": (deck,)})
+        moved = MovedDeck(deck_id=1, name="Deck", archived=archived, restored=restored)
+        return base.model_copy(update={"unflagged_decks": (moved,)})
+
+    merged = _merge(
+        summary(first, flagged=flagged_first),
+        summary(second, flagged=not flagged_first),
+    )
+
+    (deck,) = merged.flagged
+    assert merged.unflagged_decks == ()
+    assert deck.flags == (FLAG,)
+    assert (deck.archived, deck.restored) == expected
 
 
 def test_second_apply_keeps_the_newer_comparison_without_the_first_data(

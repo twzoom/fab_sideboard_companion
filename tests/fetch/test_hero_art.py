@@ -20,7 +20,7 @@ from fab_sideboard_companion.cards.review import UnreviewedTerms
 from fab_sideboard_companion.cards.schema import RawPrinting
 from fab_sideboard_companion.domain import hero_focus
 from fab_sideboard_companion.fetch import cards_fetch, hero_art
-from fab_sideboard_companion.fetch.hero_art import ArtError, ArtReport
+from fab_sideboard_companion.fetch.hero_art import ArtError, ArtReport, NoAnswerError
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 HOST = f"https://{hero_art.IMAGE_HOST}/media/cards/large/"
@@ -137,15 +137,43 @@ def test_not_an_image_is_reported() -> None:
         hero_art.crop_art(b"<html>nope</html>")
 
 
+def test_damaged_png_is_reported() -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (546, 763)).save(out, "PNG")
+    data = out.getvalue()
+    at = data.index(b"IDAT")
+    # A chunk type that is no text: Pillow raises a SyntaxError for it.
+    with pytest.raises(ArtError, match="not a usable image"):
+        hero_art.crop_art(data[:at] + b"\x00\x01\x02\x03" + data[at + 4 :])
+
+
 def test_webp_is_available() -> None:
     assert features.check("webp")
 
 
+def _download(url: str) -> bytes:
+    with hero_art.image_client() as client:
+        return hero_art.download_image(url, client)
+
+
+@pytest.mark.parametrize("url", ["https://[broken/a.webp", "", "a.webp"])
+def test_malformed_address_is_refused(url: str) -> None:
+    with pytest.raises(ArtError, match="image host"):
+        _download(url)
+    printing = RawPrinting(rarity="common", product_name="P", image_url=url)
+    assert hero_art.pick_image_url([printing]) == (url or None)
+
+
+def test_address_httpx_refuses_is_reported() -> None:
+    with pytest.raises(ArtError, match="could not be downloaded"):
+        _download(f"{HOST}a\x00.webp")
+
+
 def test_foreign_host_refused() -> None:
     with pytest.raises(ArtError, match="image host"):
-        hero_art.download_image("https://example.com/a.webp")
+        _download("https://example.com/a.webp")
     with pytest.raises(ArtError, match="image host"):
-        hero_art.download_image(f"http://{hero_art.IMAGE_HOST}/a.webp")
+        _download(f"http://{hero_art.IMAGE_HOST}/a.webp")
 
 
 def _client(handler: httpx.MockTransport) -> type[httpx.Client]:
@@ -167,7 +195,7 @@ def test_redirect_not_followed(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(httpx, "Client", _client(httpx.MockTransport(handler)))
     with pytest.raises(ArtError, match="answered 302"):
-        hero_art.download_image(f"{HOST}a.webp")
+        _download(f"{HOST}a.webp")
     assert seen == [f"{HOST}a.webp"]
 
 
@@ -176,13 +204,13 @@ def test_oversized_download_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = httpx.MockTransport(lambda _request: httpx.Response(200, content=body))
     monkeypatch.setattr(httpx, "Client", _client(transport))
     with pytest.raises(ArtError, match="larger than"):
-        hero_art.download_image(f"{HOST}a.webp")
+        _download(f"{HOST}a.webp")
 
 
 def test_download_returns_the_body(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = httpx.MockTransport(lambda _r: httpx.Response(200, content=b"abc"))
     monkeypatch.setattr(httpx, "Client", _client(transport))
-    assert hero_art.download_image(f"{HOST}a.webp") == b"abc"
+    assert _download(f"{HOST}a.webp") == b"abc"
 
 
 def test_every_hero_gets_its_art(tmp_path: Path) -> None:
@@ -235,6 +263,54 @@ def test_failed_download_is_not_fatal(tmp_path: Path) -> None:
     assert report.failed == ((heroes[0], "offline"),)
 
 
+def test_a_host_that_does_not_answer_ends_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cards_dir, version = _install(tmp_path)
+    heroes = _heroes(cards_dir, version)
+    asked: list[str] = []
+    clients: list[httpx.Client] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        msg = "timed out"
+        raise httpx.ConnectTimeout(msg)
+
+    real = hero_art.image_client
+    monkeypatch.setattr(httpx, "Client", _client(httpx.MockTransport(handler)))
+    monkeypatch.setattr(
+        hero_art, "image_client", lambda: clients.append(real()) or clients[-1]
+    )
+
+    report = hero_art.fetch_hero_art(cards_dir, version)
+
+    assert len(asked) == hero_art.MAX_UNANSWERED < len(heroes)
+    assert [name for name, _ in report.failed] == heroes[: hero_art.MAX_UNANSWERED]
+    assert report.not_tried == len(heroes) - hero_art.MAX_UNANSWERED
+    assert len(clients) == 1  # one for the whole run
+    assert clients[0].is_closed
+    text = cards_fetch.art_summary(report)
+    assert f"{report.not_tried} more heroes were not tried" in text
+
+
+def test_single_downloads_without_an_answer_do_not_end_the_run(tmp_path: Path) -> None:
+    cards_dir, version = _install(tmp_path)
+    heroes = _heroes(cards_dir, version)
+    calls = 0
+
+    def get(_url: str) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls % hero_art.MAX_UNANSWERED:
+            msg = "timed out"
+            raise NoAnswerError(msg)
+        return _card_image()
+
+    report = hero_art.fetch_hero_art(cards_dir, version, get=get)
+    assert calls == len(heroes)
+    assert report.not_tried == 0
+
+
 def test_unreadable_card_data_is_a_report_not_an_error(tmp_path: Path) -> None:
     report = hero_art.fetch_hero_art(tmp_path, "vault-2026-01-01-00000000")
     assert report.saved == 0
@@ -272,3 +348,24 @@ def test_main_prints_the_art_summary_and_still_succeeds(
     )
     assert cards_fetch.main(["--no-apply"]) == 0
     assert "Kano: offline" in capsys.readouterr().out
+
+
+def test_main_updates_the_decks_before_the_art(monkeypatch: pytest.MonkeyPatch) -> None:
+    done: list[str] = []
+    not_applied = 3
+
+    def apply(*_args: object) -> int:
+        done.append("decks")
+        return not_applied
+
+    def art(*_args: object) -> ArtReport:
+        done.append("art")
+        return ArtReport(0, (("Kano", "offline"),), not_tried=7)
+
+    monkeypatch.setattr(
+        cards_fetch, "fetch", lambda **_: ("vault-x", 5, UnreviewedTerms())
+    )
+    monkeypatch.setattr(cards_fetch, "apply_to_library", apply)
+    monkeypatch.setattr(cards_fetch, "fetch_hero_art", art)
+    assert cards_fetch.main([]) == not_applied
+    assert done == ["decks", "art"]

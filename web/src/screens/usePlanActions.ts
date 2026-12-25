@@ -8,7 +8,8 @@ import {
   renameVariant,
 } from "../client/sdk.gen";
 import type { MatchupOut, MatchupsOut } from "../client/types.gen";
-import { MUTATION, type PlanRef } from "./usePlanEdits";
+import { MUTATION, refreshDeck } from "../deckQueries";
+import type { PlanRef } from "./usePlanEdits";
 
 /**
  * The actions that make, rename or delete a plan, or change many at once. They join the queue of
@@ -19,17 +20,10 @@ import { MUTATION, type PlanRef } from "./usePlanEdits";
 export function usePlanActions(deckId: number) {
   const queryClient = useQueryClient();
   const path = { deck_id: deckId };
-  const settle = () =>
-    queryClient.invalidateQueries({
-      predicate: ({ queryKey }) => {
-        const key = queryKey[0] as { path?: { deck_id?: number } } | undefined;
-        return key?.path?.deck_id === deckId;
-      },
-    });
   const options = {
     mutationKey: [MUTATION, deckId],
     scope: { id: `${MUTATION}-${deckId}` },
-    onSettled: settle,
+    onSettled: () => refreshDeck(queryClient, deckId),
   };
   const forget = (plan: PlanRef) =>
     queryClient.removeQueries({ queryKey: matchupQueryKey({ path, query: plan }) });

@@ -1,10 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import {
-  matchupQueryKey,
-  matchupsQueryKey,
-  sharedRulesQueryKey,
-} from "../client/@tanstack/react-query.gen";
+import { useRef, useState } from "react";
+import { matchupQueryKey } from "../client/@tanstack/react-query.gen";
 import {
   acknowledgeFlag,
   acknowledgePair,
@@ -19,11 +15,14 @@ import {
 import type {
   CardOut,
   FlagViewOut,
+  GridOut,
   MatchupOut,
   PlanKind,
   PlanOut,
   TurnOrder,
 } from "../client/types.gen";
+import { MUTATION, refreshAroundPlan, refreshMatchups } from "../deckQueries";
+import { type ShareAgain, useShareAgain } from "./useShare";
 
 /** A plan as the API's queries and bodies name it. */
 export interface PlanRef {
@@ -46,8 +45,6 @@ export function cardId(card: CardOut): string {
 
 type Call = () => Promise<{ data: MatchupOut }>;
 
-export const MUTATION = "plan-edit";
-
 /**
  * Every edit of one plan. The server does every rule and answers with the whole plan, which
  * goes into the cache as it is. Edits of a deck run one at a time, so a slow answer can't
@@ -62,6 +59,11 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
   const queryClient = useQueryClient();
   const path = { deck_id: deckId };
   const [counts, setCounts] = useState<Record<string, number>>({});
+  /** The number of the last edit of each card's copies. */
+  const newest = useRef(new Map<string, number>());
+  const again = useShareAgain(deckId);
+  /** Whether no other edit of the deck waits behind the one that just settled. */
+  const last = () => queryClient.isMutating({ mutationKey: [MUTATION, deckId] }) <= 1;
   const act = useMutation({
     mutationKey: [MUTATION, deckId],
     scope: { id: `${MUTATION}-${deckId}` },
@@ -70,13 +72,43 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
       queryClient.setQueryData(matchupQueryKey({ path, query: planRef(page.plan) }), page);
     },
     onSettled: () => {
-      if (queryClient.isMutating({ mutationKey: [MUTATION, deckId] }) <= 1) {
-        void queryClient.invalidateQueries({ queryKey: matchupsQueryKey({ path }) });
-        // A swap can make or end a pattern the suggestions on the plans show.
-        void queryClient.invalidateQueries({ queryKey: sharedRulesQueryKey({ path }) });
-      }
+      if (!last()) return;
+      // The answer was the plan's new page: what it shows is the server's state.
+      again.settle();
+      // A swap can also make or end a pattern the suggestions on the plans show.
+      void refreshAroundPlan(queryClient, deckId);
     },
   });
+  const everywhere = useMutation({
+    mutationKey: [MUTATION, deckId],
+    scope: { id: `${MUTATION}-${deckId}` },
+    mutationFn: (call: () => Promise<GridOut>) => call(),
+    // The answer is the grid. Awaited, so the count asked for stays until this plan's page shows it.
+    onSettled: async () => {
+      if (!last()) {
+        const queryKey = matchupQueryKey({ path, query: plan });
+        await queryClient.invalidateQueries({ queryKey });
+        return;
+      }
+      await refreshMatchups(queryClient, deckId);
+      if (last()) again.settle();
+    },
+  });
+
+  /**
+   * Show `count` until `save` is answered; a newer edit of the card stays, also when it asks for
+   * the same count.
+   */
+  function hold(card: CardOut, count: number, save: Promise<unknown>) {
+    const id = cardId(card);
+    const edit = (newest.current.get(id) ?? 0) + 1;
+    newest.current.set(id, edit);
+    setCounts((now) => ({ ...now, [id]: count }));
+    void save.finally(() => {
+      if (newest.current.get(id) !== edit) return;
+      setCounts(({ [id]: _saved, ...rest }) => rest);
+    });
+  }
 
   /** Run one edit; `undefined` when it failed (`error` says why). */
   function run(call: Call): Promise<MatchupOut | undefined> {
@@ -91,22 +123,22 @@ export function usePlanEdits(deckId: number, plan: PlanRef, report: (error: unkn
     report,
     /** The copy counts asked for and not yet saved, by `cardId`. */
     counts,
-    setCopies: (card: CardOut, count: number) => {
-      const id = cardId(card);
-      setCounts((now) => ({ ...now, [id]: count }));
-      void run(() =>
-        setPlanCopies({
-          path,
-          body: { ...body, card: card.name, pitch: card.pitch, count },
-          throwOnError: true,
-        }),
-      ).finally(() =>
-        setCounts((now) => {
-          if (now[id] !== count) return now;
-          const { [id]: _saved, ...rest } = now;
-          return rest;
-        }),
-      );
+    setCopies: (card: CardOut, count: number) =>
+      hold(
+        card,
+        count,
+        run(() =>
+          setPlanCopies({
+            path,
+            body: { ...body, card: card.name, pitch: card.pitch, count },
+            throwOnError: true,
+          }),
+        ),
+      ),
+    /** Set the copies in every plan that shares the swap; `count` is what this plan plays then. */
+    setEverywhere: (count: number, what: ShareAgain) => {
+      report(undefined);
+      hold(what.card, count, everywhere.mutateAsync(again.step(what)).catch(report));
     },
     setEquipment: (worn: CardOut, replacement: CardOut) =>
       run(() =>

@@ -237,3 +237,18 @@ test("a failed install says why", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Install PDF support" }));
   expect(await screen.findByText("The download failed.")).toBeVisible();
 });
+
+test("a later change of the statistics clears the error of an earlier one", async () => {
+  const { answers } = printAnswers(PRINT_VIEW, {
+    "/api/decks/1/pdf-stats": (request: Request) =>
+      request.method === "DELETE"
+        ? Response.json({ error: { code: "refused", message: "Not removed." } }, { status: 422 })
+        : PRINT_STATS,
+  });
+  openApp("/decks/1/print", answers);
+  await userEvent.click(await screen.findByRole("button", { name: "Remove attack" }));
+  expect(await screen.findByText("Not removed.")).toBeVisible();
+  await userEvent.click(screen.getByPlaceholderText("Add a statistic…"));
+  await userEvent.click(await screen.findByText("go again (kw:go-again) · 4 cards"));
+  await waitFor(() => expect(screen.queryByText("Not removed.")).toBeNull());
+});

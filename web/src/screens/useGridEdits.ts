@@ -2,8 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { setPlanCopies, setPlanEquipment } from "../client/sdk.gen";
 import type { CardOut } from "../client/types.gen";
-import { cardId, MUTATION, type PlanRef } from "./usePlanEdits";
-import { refreshMatchups } from "./useShare";
+import { MUTATION, refreshMatchups } from "../deckQueries";
+import { cardId, type PlanRef } from "./usePlanEdits";
+import { type ShareAgain, useShareAgain } from "./useShare";
 
 /** The key of a plan in the grid's own maps. */
 export function planId(plan: PlanRef): string {
@@ -20,28 +21,49 @@ function withCell<T>(cells: Cells<T>, row: string, plan: string, value: T | unde
   return Object.keys(next).length === 0 ? others : { ...others, [row]: next };
 }
 
+/** One edit of a cell: the same value asked for twice is two edits. */
+interface Edit<T> {
+  row: string;
+  plan: string;
+  value: T;
+}
+
 /**
  * What was asked for and is not in the fetched grid yet. A saved value stays until the grid is
  * fetched after it (`settle`): with more edits queued that is later than its own answer.
  */
 function usePending<T>() {
   const [values, setValues] = useState<Cells<T>>({});
-  const saved = useRef(new Map<string, { row: string; plan: string; value: T }>());
-  const change = (row: string, plan: string, from: T, to: T | undefined) =>
-    setValues((now) => (now[row]?.[plan] === from ? withCell(now, row, plan, to) : now));
+  const saved = useRef(new Map<string, Edit<T>>());
+  /** The edit each cell shows: only the end of that one may change the cell. */
+  const newest = useRef(new Map<string, Edit<T>>());
+  const id = ({ row, plan }: Edit<T>) => `${row}|${plan}`;
+  function show(edit: Edit<T>, value: T | undefined) {
+    setValues((now) => withCell(now, edit.row, edit.plan, value));
+  }
   return {
     values,
-    put: (row: string, plan: string, value: T) =>
-      setValues((now) => withCell(now, row, plan, value)),
-    save: (row: string, plan: string, value: T) => {
-      saved.current.set(`${row}|${plan}`, { row, plan, value });
+    put: (edit: Edit<T>) => {
+      newest.current.set(id(edit), edit);
+      show(edit, edit.value);
+    },
+    save: (edit: Edit<T>) => {
+      saved.current.set(id(edit), edit);
     },
     /** Go back from a refused value to the last saved one; a newer one of the cell stays. */
-    refuse: (row: string, plan: string, value: T) =>
-      change(row, plan, value, saved.current.get(`${row}|${plan}`)?.value),
+    refuse: (edit: Edit<T>) => {
+      if (newest.current.get(id(edit)) !== edit) return;
+      const before = saved.current.get(id(edit));
+      if (before === undefined) newest.current.delete(id(edit));
+      else newest.current.set(id(edit), before);
+      show(edit, before?.value);
+    },
     settle: () => {
-      for (const { row, plan, value } of saved.current.values())
-        change(row, plan, value, undefined);
+      for (const edit of saved.current.values()) {
+        if (newest.current.get(id(edit)) !== edit) continue;
+        newest.current.delete(id(edit));
+        show(edit, undefined);
+      }
       saved.current.clear();
     },
   };
@@ -60,6 +82,7 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
   const path = { deck_id: deckId };
   const counts = usePending<number>();
   const items = usePending<CardOut>();
+  const again = useShareAgain(deckId);
   const { mutate } = useMutation({
     mutationKey: [MUTATION, deckId],
     scope: { id: `${MUTATION}-${deckId}` },
@@ -70,25 +93,27 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
       await refreshMatchups(queryClient, deckId);
       counts.settle();
       items.settle();
+      // An edit made meanwhile may go on from the swap of the last one.
+      if (queryClient.isMutating({ mutationKey: [MUTATION, deckId] }) <= 1) again.settle();
     },
   });
 
   function run<T>(
     pending: ReturnType<typeof usePending<T>>,
-    cell: readonly [row: string, plan: string, value: T],
+    edit: Edit<T>,
     call: () => Promise<unknown>,
   ) {
     report(undefined);
-    pending.put(...cell);
+    pending.put(edit);
     mutate(async () => {
       try {
         await call();
       } catch (failed) {
-        pending.refuse(...cell);
+        pending.refuse(edit);
         report(failed);
         throw failed;
       }
-      pending.save(...cell);
+      pending.save(edit);
     });
   }
 
@@ -96,15 +121,18 @@ export function useGridEdits(deckId: number, report: (error: unknown) => void) {
     counts: counts.values,
     items: items.values,
     setCopies: (plan: PlanRef, card: CardOut, count: number) =>
-      run(counts, [cardId(card), planId(plan), count], () =>
+      run(counts, { row: cardId(card), plan: planId(plan), value: count }, () =>
         setPlanCopies({
           path,
           body: { plan, card: card.name, pitch: card.pitch, count },
           throwOnError: true,
         }),
       ),
+    /** Set the copies in every plan that shares the swap; `count` is what `plan` plays then. */
+    setEverywhere: (plan: PlanRef, count: number, what: ShareAgain) =>
+      run(counts, { row: cardId(what.card), plan: planId(plan), value: count }, again.step(what)),
     setEquipment: (plan: PlanRef, row: string, worn: CardOut, replacement: CardOut) =>
-      run(items, [row, planId(plan), replacement], () =>
+      run(items, { row, plan: planId(plan), value: replacement }, () =>
         setPlanEquipment({
           path,
           body: { plan, worn: worn.name, replacement: replacement.name },

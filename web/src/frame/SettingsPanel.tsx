@@ -8,7 +8,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage } from "../api";
 import {
   saveSettingsMutation,
@@ -19,6 +19,9 @@ import type { ColorWarningModel, SettingsModel } from "../client/types.gen";
 import { AliasesBlock } from "./AliasesBlock";
 import { CardDataBlock } from "./CardDataBlock";
 import type { CardUpdate } from "./useCardUpdate";
+
+/** The saves of the settings: they run in turn, so an older one never lands last. */
+const SAVES = "settings-save";
 
 type Color = "red" | "yellow" | "blue";
 const COLORS: { key: Color; label: string }[] = [
@@ -53,22 +56,34 @@ export function SettingsPanel({ opened, onClose, update }: Props) {
 
 function Settings() {
   const queryClient = useQueryClient();
-  const { data } = useQuery(settingsOptions());
-  const save = useMutation(saveSettingsMutation());
+  const { data: stored } = useQuery(settingsOptions());
+  // The settings with every change made here, until they are fetched after the last save: an
+  // answer that is older than a change never takes its place.
+  const [draft, setDraft] = useState<SettingsModel | null>(null);
+  const latest = useRef<SettingsModel | null>(null);
+  const data = draft ?? stored;
+  const save = useMutation({
+    ...saveSettingsMutation(),
+    mutationKey: [SAVES],
+    scope: { id: SAVES },
+  });
   const [problem, setProblem] = useState<string | null>(null);
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   if (data === undefined) return null;
 
   /**
    * Saves `patch` on the latest settings. The change shows at once (a quick second change
-   * builds on it); every query is refetched after the save, as the screens behind the panel
+   * builds on it); every query is refetched after the last save, as the screens behind the panel
    * show these settings (unreleased heroes, pitch notes), and after a refusal, to show
    * what is stored.
    */
   async function change(patch: Partial<SettingsModel>) {
-    const latest = queryClient.getQueryData<SettingsModel>(settingsQueryKey());
-    if (latest === undefined) return;
-    const next = { ...latest, ...patch };
+    const now = latest.current ?? data;
+    if (now === undefined) return;
+    const next = { ...now, ...patch };
+    latest.current = next;
+    setDraft(next);
+    // For a panel closed and opened again before the save is answered.
     queryClient.setQueryData(settingsQueryKey(), next);
     try {
       await save.mutateAsync({ body: next });
@@ -76,12 +91,16 @@ function Settings() {
     } catch (error) {
       setProblem(errorMessage(error));
     }
+    if (queryClient.isMutating({ mutationKey: [SAVES] }) > 0) return;
     await queryClient.invalidateQueries();
+    if (latest.current !== next) return;
+    latest.current = null;
+    setDraft(null);
   }
 
   function color(key: Color, patch: Partial<ColorWarningModel>) {
-    const latest = queryClient.getQueryData<SettingsModel>(settingsQueryKey());
-    if (latest !== undefined) void change({ [key]: { ...latest[key], ...patch } });
+    const now = latest.current ?? data;
+    if (now !== undefined) void change({ [key]: { ...now[key], ...patch } });
   }
 
   return (

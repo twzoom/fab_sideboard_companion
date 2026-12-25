@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { FlagViewOut, MatchupOut, MatchupsOut } from "../client/types.gen";
 import { ANSWERS, deckPage, IRA, openApp } from "../testing/app";
-import { line, page, plan, row, tab } from "../testing/matchups";
+import { gate } from "../testing/gate";
+import { line, page, plan, row, sharedSwap, tab } from "../testing/matchups";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const refused = (message: string) => json({ error: { code: "refused", message } }, 422);
@@ -513,7 +514,7 @@ test("a swap other matchups share asks here only or everywhere", async () => {
   open({
     ...answers,
     "/api/decks/1/matchup/copies": record("copies", () => shared),
-    "/api/decks/1/shared-swaps": record("share", () => ({})),
+    "/api/decks/1/shared-swaps": record("share", () => ({ swaps: [] })),
   });
   await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
   const dialog = await screen.findByRole("dialog");
@@ -817,4 +818,111 @@ test("no Acknowledge in all matchups when no other matchup has the warning", asy
   open(api({ Dorinthea: open1 }, list).answers);
   expect(await screen.findByRole("button", { name: "Acknowledge" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Acknowledge in all matchups" })).toBeNull();
+});
+
+test("fast steps after Everywhere all count", async () => {
+  const { state, share, held } = sharedSwap(-1, (swap) => ({ swaps: [swap] }));
+  const shown = () => {
+    const { id, change } = state.swap;
+    const red = line("Red card", { now: 3 + change, changed: true, shared: id });
+    return page("Dorinthea", { editor: { sideboard: [], main: [red], equipment: [] } });
+  };
+  open({
+    ...api().answers,
+    "/api/decks/1/matchup": shown,
+    "/api/decks/1/shared-swaps": share,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Remove one Red card" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Everywhere" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: "Remove one Red card" }));
+  await userEvent.click(screen.getByRole("button", { name: "Add one Red card" }));
+  // The first step asked for the same count as the third, which still waits after two answers.
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(state.changes).toEqual([-2, -3]));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await userEvent.click(screen.getByRole("button", { name: "Add one Red card" }));
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(state.changes).toEqual([-2, -3, -2, -1]));
+  expect(await screen.findByText("2 (−1)")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("fast steps of one plan all count, also back to a count asked for before", async () => {
+  const held = gate();
+  const sent: number[] = [];
+  let now = 3;
+  const shown = () =>
+    page("Dorinthea", {
+      editor: { sideboard: [], main: [line("Red card", { now })], equipment: [] },
+    });
+  let newCards = 0;
+  open({
+    ...api().answers,
+    "/api/decks/1/matchup": shown,
+    "/api/decks/1/matchup/new-cards": () => {
+      newCards += 1;
+      return { cards: [] };
+    },
+    "/api/decks/1/matchup/copies": async (request: Request) => {
+      const { count } = (await request.json()) as { count: number };
+      sent.push(count);
+      await held.hold();
+      now = count;
+      return shown();
+    },
+  });
+  const less = await screen.findByRole("button", { name: "Remove one Red card" });
+  const more = screen.getByRole("button", { name: "Add one Red card" });
+  await waitFor(() => expect(newCards).toBe(1));
+  await userEvent.click(less);
+  await userEvent.click(less);
+  await userEvent.click(more);
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(sent).toEqual([2, 1, 2]));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await userEvent.click(more);
+  await held.next();
+  await held.next();
+  await waitFor(() => expect(sent).toEqual([2, 1, 2, 3]));
+  // The new-card lines beside the plan are asked for again after the last edit.
+  await waitFor(() => expect(newCards).toBe(2));
+});
+
+test("an unsaved note stays with its deck when another deck opens", async () => {
+  const { answers } = api();
+  const saved: string[] = [];
+  const note = (deck: number) => async (request: Request) => {
+    const { text } = (await request.json()) as { text: string };
+    saved.push(`${deck}: ${text}`);
+    return page("Dorinthea", { note: text });
+  };
+  // Both decks were open before: the frame goes from one to the other without loading.
+  const { history } = open(
+    {
+      ...answers,
+      "/api/decks/1/matchup/note": note(1),
+      "/api/decks/2/matchups": tab(),
+      "/api/decks/2/matchup": page("Dorinthea", { note: "Of deck two" }),
+      "/api/decks/2/matchup/note": note(2),
+    },
+    "/decks/2/matchups",
+  );
+  await waitFor(async () => expect(await notesBox()).toHaveValue("Of deck two"));
+  history.push("/decks/1/matchups");
+  await screen.findByRole("heading", { name: "Fang aggro" });
+  await waitFor(async () => expect(await notesBox()).toHaveValue(""));
+  await userEvent.type(await notesBox(), "Mine");
+  history.push("/decks/2/matchups");
+  await screen.findByRole("heading", { name: "Blitz Ira" });
+  await waitFor(async () => expect(await notesBox()).toHaveValue("Of deck two"));
+  await waitFor(() => expect(saved).toEqual(["1: Mine"]));
+});
+
+test("the plans of a hero are a named group", async () => {
+  open(api().answers);
+  expect(await screen.findByRole("group", { name: "Plans of this hero" })).toBeVisible();
 });

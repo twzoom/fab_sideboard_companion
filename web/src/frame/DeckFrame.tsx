@@ -21,7 +21,8 @@ export function DeckFrame() {
   const { deckId } = useParams({ from: "/decks/$deckId" });
   // Fifteen digits stay exact in JavaScript and below the API's largest id.
   if (!/^[1-9]\d{0,14}$/.test(deckId)) return <NotFound />;
-  return <OpenDeck deckId={deckId} />;
+  // Another deck starts anew: unsaved text, answers and previews belong to the one they were made in.
+  return <OpenDeck key={deckId} deckId={deckId} />;
 }
 
 function OpenDeck({ deckId }: { deckId: string }) {

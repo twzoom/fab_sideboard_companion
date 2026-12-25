@@ -1,6 +1,7 @@
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { ANSWERS, openApp, STATUS } from "../testing/app";
 import { COPY_DB_BANNER, TEST_DB_BANNER } from "./DatabaseBanner";
 
@@ -117,5 +118,26 @@ describe("the app's state", () => {
     openApp("/decks");
     await screen.findByRole("heading", { name: "Decks" });
     await waitFor(() => expect(document.documentElement.dataset.busy).toBe("false"));
+  });
+});
+
+describe("offline", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  test("a browser that is offline still reads from and writes to the local app", async () => {
+    onlineManager.setOnline(false);
+    let deleted = false;
+    openApp("/decks", {
+      ...ANSWERS,
+      "/api/decks/1": () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      },
+    });
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Delete" }))[0] as HTMLElement,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Delete deck" }));
+    await waitFor(() => expect(deleted).toBe(true));
   });
 });

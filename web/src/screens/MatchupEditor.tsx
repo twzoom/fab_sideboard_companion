@@ -36,7 +36,6 @@ import { type Answer, SharedChoice } from "./SharedChoice";
 import { SuggestionHint } from "./SuggestionHint";
 import { rowKey } from "./useAttentionFilter";
 import { cardId, planRef, samePlan, usePlanEdits } from "./usePlanEdits";
-import { useShare } from "./useShare";
 
 /** The main deck rows shown before "Show all": the changed ones, then a few more. */
 const MAIN_ROWS = 8;
@@ -202,7 +201,7 @@ function Plans({ deckId, page, onAdd }: { deckId: number; page: MatchupOut; onAd
   const shown = page.plans.length > 1 || page.plans.some((plan) => plan.kind !== "plain");
   const badges = shown ? page.plans : [];
   return (
-    <Group gap={6} aria-label="Plans of this hero">
+    <Group gap={6} role="group" aria-label="Plans of this hero">
       {badges.map((plan) => {
         const here = planRef(plan);
         const open = here.kind === page.plan.kind && here.name === page.plan.name;
@@ -663,7 +662,6 @@ function CardRow({
   edits: Edits;
   disabled: boolean;
 }) {
-  const share = useShare(deckId);
   const [asked, setAsked] = useState<number | null>(null);
   // What was answered stays until the plan is left: the editor is opened again per plan.
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -675,9 +673,8 @@ function CardRow({
 
   function apply(next: number, how: Answer | null) {
     if (how === "everywhere" && next !== line.start) {
-      share
-        .mutateAsync({ card: line.key, swap: line.shared, change: next - line.start })
-        .catch(edits.report);
+      const change = next - line.start;
+      edits.setEverywhere(next, { card: line.key, swap: line.shared, change });
     } else {
       edits.setCopies(line.key, next);
     }

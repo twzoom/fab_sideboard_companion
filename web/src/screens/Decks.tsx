@@ -9,6 +9,7 @@ import {
   deleteDeckMutation,
 } from "../client/@tanstack/react-query.gen";
 import type { DeckSummaryOut } from "../client/types.gen";
+import { forgetDeck } from "../deckQueries";
 import { Banner } from "../frame/Banner";
 import decksDark from "../frame/decksBanner.jpg";
 import decksLight from "../frame/decksBannerLight.jpg";
@@ -82,7 +83,10 @@ function DeckRow({ deck }: { deck: DeckSummaryOut }) {
   const queryClient = useQueryClient();
   const remove = useMutation({
     ...deleteDeckMutation(),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: decksQueryKey() }),
+    onSuccess: () => {
+      forgetDeck(queryClient, deck.deck_id);
+      return queryClient.invalidateQueries({ queryKey: decksQueryKey() });
+    },
   });
   return (
     <div className={classes.deck}>

@@ -36,6 +36,10 @@ function GroupDialog({
   const [name, setName] = useState(start);
   const [picked, setPicked] = useState<string[]>([]);
   const [error, setError] = useState<unknown>(undefined);
+  function save() {
+    setError(undefined);
+    void onSubmit(name.trim(), picked).then(onClose, setError);
+  }
   const ready = name.trim() !== "" && (heroes === null || picked.length > 0);
   return (
     <Modal opened onClose={onClose} title={title}>
@@ -63,10 +67,7 @@ function GroupDialog({
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            disabled={!ready}
-            onClick={() => void onSubmit(name.trim(), picked).then(onClose, setError)}
-          >
+          <Button disabled={!ready} onClick={save}>
             Save
           </Button>
         </Group>
@@ -89,6 +90,10 @@ function GroupCard({
   onError: (error: unknown) => void;
 }) {
   const left = options.filter((hero) => !group.heroes.includes(hero));
+  function change(next: (heroes: string[]) => string[]) {
+    onError(undefined);
+    edits.changeGroup(group.name, next).catch(onError);
+  }
   return (
     <div className={classes.group}>
       <Group justify="space-between">
@@ -104,14 +109,7 @@ function GroupCard({
             <CloseButton
               size="xs"
               aria-label={`Take ${hero} out of ${group.name}`}
-              onClick={() =>
-                void edits
-                  .setGroupHeroes(
-                    group.name,
-                    group.heroes.filter((h) => h !== hero),
-                  )
-                  .catch(onError)
-              }
+              onClick={() => change((heroes) => heroes.filter((h) => h !== hero))}
             />
           </Group>
         ))}
@@ -125,8 +123,7 @@ function GroupCard({
         data={left}
         value={null}
         onChange={(hero) =>
-          hero !== null &&
-          void edits.setGroupHeroes(group.name, [...group.heroes, hero]).catch(onError)
+          hero !== null && change((heroes) => (heroes.includes(hero) ? heroes : [...heroes, hero]))
         }
       />
     </div>

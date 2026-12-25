@@ -10,6 +10,7 @@ import { MatchupList } from "./MatchupList";
 import classes from "./Matchups.module.css";
 import { NewCardFlags, NewCards } from "./NewCards";
 import { UpdateBanner } from "./UpdateBanner";
+import { rowKey } from "./useAttentionFilter";
 import { type PlanRef, planRef } from "./usePlanEdits";
 import { ViewToggle } from "./ViewToggle";
 
@@ -42,7 +43,7 @@ export function Matchups() {
       <div className={classes.banner}>
         <ImportBanner deckId={id} />
         <UpdateBanner deckId={id} />
-        <NewCards deckId={id} />
+        <NewCards deckId={id} plan={open === undefined ? "" : rowKey(open)} />
       </div>
       <div className={classes.viewToggle}>
         <ViewToggle deckId={id} value="one" />

@@ -10,6 +10,7 @@ import {
 } from "../client/@tanstack/react-query.gen";
 import { renameDeck, setSplitMode, setTurnOrder } from "../client/sdk.gen";
 import type { DeckOut, PdfSplitMode, TurnOrder } from "../client/types.gen";
+import { forgetDeck } from "../deckQueries";
 
 const TURN_ORDERS: { value: TurnOrder; label: string }[] = [
   { value: "no_preference", label: "No preference" },
@@ -36,9 +37,16 @@ export function DeckSettings({
   const navigate = useNavigate();
   const [name, setName] = useState(deck.name);
   const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<unknown>(undefined);
   const path = { deck_id: deck.deck_id };
   const changed = () => queryClient.invalidateQueries({ queryKey: deckQueryKey({ path }) });
+  /** The error shown is the last action's own. */
+  const told = {
+    onMutate: () => setError(undefined),
+    onError: (failed: unknown) => setError(failed),
+  };
   const rename = useMutation({
+    ...told,
     mutationFn: () => renameDeck({ path, body: { name }, throwOnError: true }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: decksQueryKey() });
@@ -46,23 +54,26 @@ export function DeckSettings({
     },
   });
   const turn = useMutation({
+    ...told,
     mutationFn: (turn_order: TurnOrder) =>
       setTurnOrder({ path, body: { turn_order }, throwOnError: true }),
     onSuccess: changed,
   });
   const split = useMutation({
+    ...told,
     mutationFn: (split_mode: PdfSplitMode) =>
       setSplitMode({ path, body: { split_mode }, throwOnError: true }),
     onSuccess: changed,
   });
   const remove = useMutation({
     ...deleteDeckMutation(),
+    ...told,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: decksQueryKey() });
       await navigate({ to: "/decks" });
+      forgetDeck(queryClient, deck.deck_id);
     },
   });
-  const failed = [rename, turn, split, remove].find((m) => m.isError)?.error;
   return (
     <Modal opened={opened} onClose={onClose} title="Deck settings">
       <form
@@ -109,9 +120,9 @@ export function DeckSettings({
           deck.link
         )}
       </Text>
-      {failed !== undefined && (
+      {error !== undefined && (
         <Text size="sm" c="red" role="alert" mb="sm">
-          {errorMessage(failed)}
+          {errorMessage(error)}
         </Text>
       )}
       {asking ? (

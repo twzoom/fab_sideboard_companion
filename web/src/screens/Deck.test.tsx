@@ -480,3 +480,40 @@ test("switching to another deck asks too", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(history.location.pathname).toBe("/decks/1/deck");
 });
+
+test("Back doesn't open a deck deleted in its settings", async () => {
+  let deleted = false;
+  const { history } = open({
+    "/api/decks/1": (request: Request) => {
+      if (request.method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      return deleted ? undefined : ANSWERS["/api/decks/1"];
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Deck settings" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Delete deck…" }));
+  await userEvent.click(screen.getByRole("button", { name: "Delete deck" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/decks"));
+  await screen.findByText("2 decks");
+  history.back();
+  expect(await screen.findByText("No such deck.")).toBeVisible();
+});
+
+test("a later change of the deck settings clears the error of an earlier one", async () => {
+  open({
+    "/api/decks/1/name": () =>
+      Response.json({ error: { code: "refused", message: "Name taken." } }, { status: 422 }),
+    "/api/decks/1/turn-order": {},
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Deck settings" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "!");
+  await userEvent.click(dialog.getByRole("button", { name: "Rename" }));
+  expect(await dialog.findByText("Name taken.")).toBeVisible();
+  await userEvent.click(dialog.getByRole("combobox", { name: "Turn order by default" }));
+  await userEvent.click(await screen.findByRole("option", { name: "Go second" }));
+  await waitFor(() => expect(dialog.queryByText("Name taken.")).toBeNull());
+  expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+});

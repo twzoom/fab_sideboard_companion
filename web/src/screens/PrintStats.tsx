@@ -1,5 +1,6 @@
 import { ActionIcon, Group, Select, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { errorMessage } from "../api";
 import { pdfStatsOptions, pdfStatsQueryKey } from "../client/@tanstack/react-query.gen";
 import { addPdfStat, movePdfStat, removePdfStat } from "../client/sdk.gen";
@@ -13,20 +14,28 @@ export function PrintStats({ deckId }: { deckId: number }) {
   const key = pdfStatsQueryKey({ path });
   const stats = useQuery(pdfStatsOptions({ path }));
   const shown = (data: StatsOut) => queryClient.setQueryData(key, data);
+  const [failed, setFailed] = useState<unknown>(undefined);
+  /** The error shown is the last action's own. */
+  const told = {
+    onMutate: () => setFailed(undefined),
+    onError: (error: unknown) => setFailed(error),
+  };
   const add = useMutation({
+    ...told,
     mutationFn: (tag: string) => addPdfStat({ path, body: { tag }, throwOnError: true }),
     onSuccess: ({ data }) => shown(data),
   });
   const move = useMutation({
+    ...told,
     mutationFn: (to: { tag: string; index: number }) =>
       movePdfStat({ path, body: to, throwOnError: true }),
     onSuccess: ({ data }) => shown(data),
   });
   const remove = useMutation({
+    ...told,
     mutationFn: (tag: string) => removePdfStat({ path, query: { tag }, throwOnError: true }),
     onSuccess: ({ data }) => shown(data),
   });
-  const failed = [add, move, remove].find((m) => m.isError)?.error;
   if (stats.data === undefined) {
     return stats.error === null ? null : (
       <Text size="sm" c="red" role="alert">
@@ -91,7 +100,7 @@ export function PrintStats({ deckId }: { deckId: number }) {
         onChange={(tag) => tag !== null && add.mutate(tag)}
         mt="xs"
       />
-      {failed != null && (
+      {failed !== undefined && (
         <Text size="sm" c="red" role="alert" mt="xs">
           {errorMessage(failed)}
         </Text>

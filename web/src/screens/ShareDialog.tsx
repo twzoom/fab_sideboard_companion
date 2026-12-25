@@ -100,7 +100,7 @@ export function ShareDialog({
               <Text size="sm" c="dimmed" mb={4}>
                 Or every hero that is:
               </Text>
-              <Group gap={6} aria-label="Groups of heroes">
+              <Group gap={6} role="group" aria-label="Groups of heroes">
                 {data.groups.map((group) => {
                   const ids = group.plans.map((plan) => planId(planRef(plan)));
                   const all = ids.every((id) => chosen.has(id));

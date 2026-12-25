@@ -4,7 +4,9 @@ import type {
   MatchupRowOut,
   MatchupsOut,
   PlanOut,
+  SharedSwapOut,
 } from "../client/types.gen";
+import { gate } from "./gate";
 
 /** Builders of the Matchups screen's answers, shared by its tests. */
 
@@ -106,3 +108,32 @@ export const page = (hero: string, extra: Partial<MatchupOut> = {}): MatchupOut 
   deck_target: 60,
   ...extra,
 });
+
+/**
+ * The server's shared swap of "Red card" (3 by default): another count is another swap with an id
+ * of its own, and a swap that was replaced is refused. `answer` makes the grid it answers with, and
+ * `held` keeps the answers back.
+ */
+export function sharedSwap(start: number, answer: (swap: SharedSwapOut) => unknown) {
+  const swap = (change: number): SharedSwapOut => ({
+    id: `swap${change}`,
+    card: { name: "Red card", pitch: 1 },
+    change,
+    heroes: ["Ira", "Fang"],
+    plans: [plan("Ira"), plan("Fang")],
+  });
+  const state = { swap: swap(start), changes: [] as number[] };
+  const held = gate();
+  const share = async (request: Request) => {
+    const { again, change } = (await request.json()) as { again: string; change: number };
+    await held.hold();
+    if (again !== state.swap.id) {
+      const message = "That swap is not shared any more";
+      return Response.json({ error: { code: "refused", message } }, { status: 422 });
+    }
+    state.changes.push(change);
+    state.swap = swap(change);
+    return answer(state.swap);
+  };
+  return { state, share, held };
+}

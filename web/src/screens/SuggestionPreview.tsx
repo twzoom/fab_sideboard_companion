@@ -109,6 +109,7 @@ export function SuggestionPreview({
   useEffect(() => {
     if (!asked) return;
     let live = true;
+    setError(undefined);
     previewOf(deckId, offer.key, offer.needs_name ? name : null).then(
       (found) => {
         if (!live) return;

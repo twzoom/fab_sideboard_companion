@@ -64,9 +64,9 @@
 }
 
 .out {
-  color: var(--mantine-color-red-4);
+  color: var(--app-bad);
 }
 
 .in {
-  color: var(--mantine-color-green-4);
+  color: var(--app-good);
 }

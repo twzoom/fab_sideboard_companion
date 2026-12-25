@@ -10,6 +10,7 @@ import type {
   SettingsModel,
 } from "../client/types.gen";
 import { ANSWERS, type Answers, openApp } from "../testing/app";
+import { gate } from "../testing/gate";
 
 const SETTINGS: SettingsModel = {
   show_unreleased: true,
@@ -294,4 +295,78 @@ test("the color scheme follows the system until chosen, and is remembered", asyn
   await userEvent.click(within(panel).getByText("Light"));
   expect(document.documentElement).toHaveAttribute("data-mantine-color-scheme", "light");
   expect(localStorage.getItem("mantine-color-scheme-value")).toBe("light");
+});
+
+test("a quick second change waits for the first save and is not lost", async () => {
+  let stored = SETTINGS;
+  const saves: SettingsModel[] = [];
+  const answer: (() => void)[] = [];
+  const { answers } = settingsAnswers({
+    "/api/settings": async (request: Request) => {
+      if (request.method !== "PUT") return stored;
+      const body = (await request.json()) as SettingsModel;
+      saves.push(body);
+      await new Promise<void>((resolve) => answer.push(resolve));
+      stored = body;
+      return body;
+    },
+  });
+  openApp("/decks", answers);
+  const panel = await openSettings();
+  const archive = await within(panel).findByRole("switch", { name: /Archive illegal/ });
+  const unreleased = within(panel).getByRole("switch", { name: /Show unreleased/ });
+  await userEvent.click(archive);
+  await userEvent.click(unreleased);
+  expect(saves).toEqual([{ ...SETTINGS, auto_archive: true }]);
+  answer[0]?.();
+  await waitFor(() => expect(saves).toHaveLength(2));
+  expect(saves[1]).toEqual({ ...SETTINGS, auto_archive: true, show_unreleased: false });
+  expect(unreleased).not.toBeChecked();
+  answer[1]?.();
+  await waitFor(() => expect(stored).toEqual(saves[1]));
+  expect(archive).toBeChecked();
+  expect(unreleased).not.toBeChecked();
+});
+
+test("a change made while the saved settings are fetched is kept", async () => {
+  let stored = SETTINGS;
+  const saves: SettingsModel[] = [];
+  const reads = gate();
+  const writes = gate();
+  const { answers } = settingsAnswers({
+    "/api/settings": async (request: Request) => {
+      if (request.method === "PUT") {
+        const body = (await request.json()) as SettingsModel;
+        saves.push(body);
+        if (saves.length > 1) await writes.hold();
+        stored = body;
+        return body;
+      }
+      const answer = stored;
+      if (saves.length > 0) await reads.hold();
+      return answer;
+    },
+  });
+  openApp("/decks", answers);
+  const panel = await openSettings();
+  const archive = await within(panel).findByRole("switch", { name: /Archive illegal/ });
+  const unreleased = within(panel).getByRole("switch", { name: /Show unreleased/ });
+  const pitch = within(panel).getByRole("switch", { name: /Note pitch count/ });
+  await userEvent.click(archive);
+  await waitFor(() => expect(stored.auto_archive).toBe(true));
+  // The settings are being fetched after the first save.
+  await userEvent.click(unreleased);
+  await reads.next();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(unreleased).not.toBeChecked();
+  await userEvent.click(pitch);
+  await writes.next();
+  await writes.next();
+  await waitFor(() => expect(saves).toHaveLength(3));
+  expect(saves[2]).toEqual({
+    ...SETTINGS,
+    auto_archive: true,
+    show_unreleased: false,
+    pitch_warning_enabled: false,
+  });
 });

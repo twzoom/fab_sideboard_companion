@@ -66,3 +66,27 @@ test("cancelling the question keeps the deck", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   expect(screen.getByText("Fang aggro")).toBeVisible();
 });
+
+test("Back doesn't open a deck deleted from the list", async () => {
+  let deleted = false;
+  const { history } = openApp("/decks/1/matchups", {
+    ...ANSWERS,
+    "/api/decks/1": (request: Request) => {
+      if (request.method === "DELETE") {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }
+      return deleted ? undefined : deckPage(FANG);
+    },
+  });
+  await screen.findByRole("heading", { name: "Fang aggro" });
+  history.push("/decks");
+  await userEvent.click(
+    (await screen.findAllByRole("button", { name: "Delete" }))[0] as HTMLElement,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Delete deck" }));
+  await waitFor(() => expect(deleted).toBe(true));
+  history.back();
+  expect(await screen.findByText("No such deck.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Fang aggro" })).toBeNull();
+});

@@ -8,9 +8,11 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
 )
 from fab_sideboard_companion.domain.tag_rename import (
+    names_card_tag,
+    rename_card_tag_in_rule,
     rename_opponent_tag_in_rule,
 )
-from tests.factories import put
+from tests.factories import cut_tag, put, put_tag
 
 RULE_ID = "01968a2e-4c1d-7a3b-9f00-0123456789aa"
 CARD = CardKey("Alpha")
@@ -24,6 +26,19 @@ def general(lines: tuple[Line, ...], tags: set[str]) -> Rule:
         lines=lines,
         priority=0,
     )
+
+
+def test_card_tag_rename_in_lines() -> None:
+    lines = (cut_tag("slow", 2, concentrate=True), put_tag("slow", 1), put(CARD))
+    rule = general(lines, {"slow"})
+    renamed = rename_card_tag_in_rule(rule, "slow", "late")
+    # The opponent tag of the same name is another vocabulary.
+    assert renamed == general(
+        (cut_tag("late", 2, concentrate=True), put_tag("late", 1), put(CARD)), {"slow"}
+    )
+    assert names_card_tag(renamed, "late")
+    assert not names_card_tag(renamed, "slow")
+    assert rename_card_tag_in_rule(rule, "Slow", "x") is rule
 
 
 def test_opponent_rename_in_condition() -> None:

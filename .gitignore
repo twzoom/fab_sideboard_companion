@@ -228,6 +228,9 @@ data/cards/VERSION
 /data/cards/products.json
 /data/cards/products.json.tmp
 /data/cards/unreviewed_terms.txt
+# The private scoring set and its salt; they belong outside the repo (docs/README.md)
+scoring-set/
+scoring-salt
 # Hand-edited legality overrides (local only; docs/card_data.md)
 /data/legality_overrides.toml
 # PyCharm: keep shared project files, ignore per-user state

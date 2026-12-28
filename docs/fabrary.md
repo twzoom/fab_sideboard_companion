@@ -108,6 +108,8 @@ by the owner), so the existing importer reads it.
 - Crawled decks are used for scoring and for fitting weights. A part is held back from the fitting; the split goes by
   deck author and hero, never deck by deck, so near-copies of one deck don't land on both sides.
 - Nothing committed holds deck links, ids, author names or personal data.
+- The decks go into the scoring set, a private folder outside the repo (`docs/README.md` "Scoring set"), which holds none
+  of these either.
 
 ## Test fixtures and privacy
 

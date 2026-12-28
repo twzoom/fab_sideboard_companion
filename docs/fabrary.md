@@ -7,7 +7,8 @@ deck id `01ARZ3NDEKTSV4RRFFQ69G5FAV`; real deck links are never recorded.
 ## Decisions (owner)
 
 - The tool imports Fabrary's **exports** only. It does not call Fabrary's API: a firewall rejects non-browser clients,
-  and getting around it would mean impersonating the website. No request to Fabrary for API access for now.
+  and getting around it would mean impersonating the website. No request to Fabrary for API access for now. The
+  planned crawl of public decks (below) keeps to this.
 - The deck's own id is its identity. The Fabrary link is optional metadata: stored when a card list txt carries it,
   never asked for, not unique. The txt's name is stored as the deck's Fabrary name; a sync never changes the own name.
 - Either export alone is enough; both together whose decklists differ stop the import. The target pick, the link rule
@@ -90,13 +91,30 @@ they are. Without matchups everything starts in main. A txt sync
 keeps the approved split (added copies go to main, removed ones leave the sideboard first; owner decision). **Main-deck
 size is free:** only resolved matchup decks are size-checked, never the default.
 
+## Crawling public decks
+
+Planned, not built; owner decisions. The suggested sideboard plans (`docs/spec.md`) are scored against real plans, which
+a crawl of other players' public decks collects. A public deck's decklist registration pdf carries its matchups (checked
+by the owner), so the existing importer reads it.
+
+- The crawl is a separate, slow tool, driven through the owner's own Chrome. It is no part of the installed app, runs on
+  its own and never while a player imports a deck.
+- It uses the pdf export only. The Fabrary API stays unused: the crawl sends it no request of its own and reads none of
+  the responses the opened pages get.
+- It keeps only decks whose inferred split is exact: the computed size of every matchup equals the size Fabrary prints
+  for it.
+- The exported pdf is never kept. Of page 1 only the hero and the cards are read; its personal data (name, GEM ID,
+  pronouns) is never stored.
+- Crawled decks are used for scoring and for fitting weights. A part is held back from the fitting; the split goes by
+  deck author and hero, never deck by deck, so near-copies of one deck don't land on both sides.
+- Nothing committed holds deck links, ids, author names or personal data.
+
 ## Test fixtures and privacy
 
 - Captures (HAR files, raw API JSON) contain user ids; they stay out of the repo.
 - Fixture card list txts get the placeholder deck id in their footer.
 - Fixture PDFs must have the name, GEM ID and pronouns removed (re-export with those profile fields blank, or redact)
   before they are committed.
-- Someone else's public deck exports without its sideboard, so its PDF has no matchups.
 - Provenance: `cindra_dots.pdf` is joined with pypdfium2 from pages 1-2 of the committed `cindra_overflow.pdf` and the
   matchup page of the owner's dot-style export (checked: page 1's header equals the redacted fixture's).
   `name_images.pdf` and `name_image_unknown.pdf` are synthetic sheets written by a scratch script (no /ID, their own

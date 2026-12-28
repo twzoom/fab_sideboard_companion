@@ -483,7 +483,7 @@ class DeckTags:
         return replace(self, combined=combined, rankings=rankings)
 
     def remove_combined(self, name: str) -> DeckTags:
-        """Return a copy without the combined tag ``name``.
+        """Return a copy without the combined tag ``name`` and its ranking.
 
         Raises:
             ValueError: ``name`` is no combined tag, or a formula names it.
@@ -493,7 +493,10 @@ class DeckTags:
         if naming := self._naming(name):
             msg = f"{name!r} is used by the formula of {', '.join(naming)}"
             raise ValueError(msg)
-        return replace(self, combined=self.combined - {gone})
+        kept = self.rankings
+        if name not in self.role_tag_names:
+            kept = frozenset(r for r in kept if r.tag != name)
+        return replace(self, combined=self.combined - {gone}, rankings=kept)
 
     # Opponent tags
 

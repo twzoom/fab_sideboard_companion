@@ -1,12 +1,14 @@
 """Tests for the engine, the session helper and opening a library file.
 
 ``fixtures/library_0023.sql`` is the schema of the libraries that exist from
-when migrations made them. It is frozen: never regenerate it, or these tests no
+when migrations made them, ``fixtures/library_combined_tags.sql`` the same with the
+table of combined tags. Both are frozen: never regenerate them, or these tests no
 longer show that existing files keep working.
 """
 
 import re
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -118,7 +120,9 @@ def test_relative_and_absolute_paths_share_one_engine(
     assert db.get_engine("rel.db") is db.get_engine(tmp_path / "rel.db")
 
 
-_EXISTING = Path(__file__).parents[1] / "fixtures" / "library_0023.sql"
+_FIXTURES = Path(__file__).parents[1] / "fixtures"
+_EXISTING = _FIXTURES / "library_0023.sql"
+_WITH_COMBINED_TAGS = _FIXTURES / "library_combined_tags.sql"
 
 
 def _script(path: Path, script: str) -> Path:
@@ -187,11 +191,84 @@ def test_a_failed_creation_can_be_repeated(
     assert _tables(target) - {"sqlite_sequence"} == _model_tables()
 
 
-def test_an_existing_library_opens_reads_and_writes(tmp_path: Path) -> None:
-    target = _existing(tmp_path / "old.db")
+def test_an_existing_library_gets_added_tables(tmp_path: Path) -> None:
+    target = _existing(tmp_path / "an old #1.db")  # the path is used in a URI
+    script = "INSERT INTO appsetting (name, value) VALUES ('kept', 'yes')"
+    _script(target, script)
+    had = _tables(target)
+    assert had.isdisjoint(db.ADDED_TABLES)
+    db.open_library(target)
+    assert _tables(target) == had | db.ADDED_TABLES
+    with closing(sqlite3.connect(target)) as connection:
+        assert connection.execute("SELECT name, value FROM appsetting").fetchall() == [
+            ("kept", "yes")
+        ]
+        assert not connection.execute("SELECT * FROM combinedtagrow").fetchall()
     before = target.read_bytes()
     db.open_library(target)
     assert target.read_bytes() == before
+
+
+def test_two_opens_at_once_add_the_tables_once(tmp_path: Path) -> None:
+    target = _existing(tmp_path / "old.db")
+    had = _tables(target)
+    with ThreadPoolExecutor(8) as pool:
+        for opened in [pool.submit(db.open_library, target) for _ in range(8)]:
+            opened.result()
+    assert _tables(target) == had | db.ADDED_TABLES
+
+
+def test_a_failed_update_can_be_repeated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _existing(tmp_path / "old.db")
+    had = _tables(target)
+    create_all = SQLModel.metadata.create_all
+
+    def fail(connection: sa.Connection, tables: list[sa.Table]) -> None:
+        create_all(connection, tables=tables)
+        msg = "disk full"
+        raise OSError(msg)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SQLModel.metadata, "create_all", fail)
+        with pytest.raises(db.LibraryFileError, match=r"updated once.*disk full"):
+            db.open_library(target)
+    assert _tables(target) == had
+    db.open_library(target)
+    assert _tables(target) == had | db.ADDED_TABLES
+
+
+def test_a_read_only_library_that_needs_an_update_is_refused(tmp_path: Path) -> None:
+    target = _existing(tmp_path / "old.db")
+    before = target.read_bytes()
+    target.chmod(0o444)
+    try:
+        with pytest.raises(db.LibraryFileError) as info:
+            db.open_library(target)
+    finally:
+        target.chmod(0o644)
+    assert "has to be updated once" in str(info.value)
+    assert "readonly" in info.value.reason
+    assert target.read_bytes() == before
+    db.open_library(target)
+    target.chmod(0o444)
+    try:
+        db.open_library(target)  # nothing to update: reading is enough
+    finally:
+        target.chmod(0o644)
+
+
+def test_a_vanished_library_is_not_created_half(tmp_path: Path) -> None:
+    gone = tmp_path / "gone.db"
+    with pytest.raises(OperationalError):
+        db._add_tables(gone)
+    assert not gone.exists()
+
+
+def test_an_existing_library_opens_reads_and_writes(tmp_path: Path) -> None:
+    target = _existing(tmp_path / "old.db")
+    db.open_library(target)
     with db.get_session(db.get_engine(target)) as session:
         deck = _new_deck("D")
         session.add(deck)
@@ -251,15 +328,16 @@ def test_a_library_with_removed_tables_works(
         ("CREATE TABLE deck (id INTEGER)", "it lacks"),
         ("CREATE TABLE marker (x)", "it lacks"),
         ("CREATE VIEW deck AS SELECT 1 AS id", "it lacks"),
+        ("CREATE VIEW combinedtagrow AS SELECT 1 AS id", "it lacks combinedtagrow"),
         ("", "not a database"),
     ],
-    ids=["column", "one app table", "unrelated", "view", "not a database"],
+    ids=["column", "one app table", "unrelated", "view", "added", "not a database"],
 )
 def test_other_files_are_refused_untouched(
     tmp_path: Path, script: str, missing: str
 ) -> None:
     target = tmp_path / "other.db"
-    if "DROP COLUMN" in script:
+    if "DROP COLUMN" in script or "combinedtagrow" in script:
         _existing(target)
     if script:
         _script(target, script)
@@ -271,6 +349,8 @@ def test_other_files_are_refused_untouched(
     message = str(info.value)
     assert str(target) in message
     assert missing in message
+    # The table the app would add isn't what is wrong with the file.
+    assert "combinedtagrow" in script or "combinedtagrow" not in message
     assert "\n" not in message
     assert target.read_bytes() == before
     assert list(tmp_path.iterdir()) == [target]
@@ -330,13 +410,16 @@ def _constraints(engine: Engine, table: str) -> dict[str, Any]:
     }
 
 
-def test_the_models_fit_an_existing_library(tmp_path: Path) -> None:
+@pytest.mark.parametrize("library", [_EXISTING, _WITH_COMBINED_TAGS])
+def test_the_models_fit_an_existing_library(tmp_path: Path, library: Path) -> None:
     """A failure means existing files need more than a model change.
 
     ``docs/README.md`` "Database" says what. Only the models' columns and the
     constraints on them count: a dropped table or nullable column may stay.
     """
-    old = db.get_engine(_existing(tmp_path / "old.db"))
+    target = _script(tmp_path / "old.db", library.read_text(encoding="utf-8"))
+    db.open_library(target)
+    old = db.get_engine(target)
     new = db.get_engine(tmp_path / "new.db")
     SQLModel.metadata.create_all(new)
     for table in SQLModel.metadata.sorted_tables:

@@ -167,6 +167,20 @@ def test_copy_when_no_database_code_changed(repo: Path, owner_db: Path) -> None:
     assert _digest(owner_db) == before
 
 
+def test_the_copy_of_an_old_library_is_updated_alone(
+    repo: Path, owner_db: Path
+) -> None:
+    with closing(sqlite3.connect(owner_db)) as connection:
+        connection.execute("DROP TABLE combinedtagrow")
+        connection.commit()
+    before = _digest(owner_db)
+    choice = review_db.review_choice(repo, owner_db)
+    assert choice.kind == review_db.COPY
+    with closing(sqlite3.connect(choice.path)) as connection:
+        assert connection.execute("SELECT * FROM combinedtagrow").fetchall() == []
+    assert _digest(owner_db) == before
+
+
 def test_choice_is_made_once(repo: Path, owner_db: Path) -> None:
     first = review_db.review_choice(repo, owner_db)
     (repo / STORE / "db.py").write_text("x = 2\n")  # no second git run

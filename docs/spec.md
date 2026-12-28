@@ -897,7 +897,7 @@ The UI both reads and edits the library (tags, rules, notes); the PDF renderer o
 | Piece     | Choice                                    | Why                                                                                                   |
 |-----------|-------------------------------------------|-------------------------------------------------------------------------------------------------------|
 | Language  | Python                                    | Your strongest language; fine for rule logic                                                          |
-| Storage   | SQLite                                    | One file, easy to back up, no server. Accessed through SQLModel; the models are the schema, with no migrations until a release needs them |
+| Storage   | SQLite                                    | One file, easy to back up, no server. Accessed through SQLModel; the models are the schema, with no migrations until a release needs them: opening an older library only adds tables that are new since |
 | UI        | React (TypeScript, Vite, Mantine) over FastAPI | A real app UI for one local user; the engine stays Python behind a small API                     |
 | PDF       | Jinja2 HTML templates + WeasyPrint        | Text flows across pages instead of being cut; layouts are editable CSS                                |
 | Import    | Fabrary text and decklist registration pdfs              | Fabrary's API rejects non-browser clients (see Fabrary integration)                                   |

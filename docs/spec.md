@@ -240,7 +240,7 @@ without art (not downloaded, or the update failed for it) shows its initials as 
 `docs/card_data.md` ("Hero art") says how it is fetched and cropped.
 
 A deck's pages draw this banner lower (104 px, owner decision) and hold the tabs, "Update from Fabrary" and "Download
-PDF" in it, beside the name; a long deck name is cut short, and a narrow window puts the tabs below the name.
+PDF" in it, beside the name; a long deck name is cut short, and a window under 1024 px puts the tabs below the name.
 
 The deck list shows each deck as the taller banner (165 px; one component, so a change to its look applies to both): rounded
 borders, the hero art, name, subtitle and the color bar (the main deck's cards by pitch 0 to 4,

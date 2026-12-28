@@ -132,9 +132,23 @@
   gap: 10px;
 }
 
+/* The buttons keep their labels; the name is what gives way. */
+.header[data-compact] > :global(button) {
+  flex: none;
+}
+
 .header[data-compact] > .identity {
-  flex: 0 1 250px;
+  flex: 0 1 auto;
   min-width: 130px;
+  max-width: 420px;
+}
+
+/* A short name keeps the tabs where a 250 px block puts them. */
+.header[data-compact] > .identity::after {
+  display: block;
+  width: 250px;
+  max-width: 100%;
+  content: "";
 }
 
 .header[data-compact] h1 {
@@ -227,7 +241,7 @@
   background-repeat: no-repeat;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 1023px) {
   .header[data-compact] {
     flex-wrap: wrap;
     height: auto;
@@ -236,6 +250,7 @@
 
   .header[data-compact] > .identity {
     flex-basis: 100%;
+    max-width: 100%;
   }
 
   .header[data-compact] .tabs {

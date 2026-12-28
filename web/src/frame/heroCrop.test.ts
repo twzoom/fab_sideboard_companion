@@ -11,6 +11,7 @@ import {
   bannerCrop,
   bannerTextStart,
   centerPercent,
+  DECK_BANNER_HEIGHT,
   PORTRAIT_ZOOM,
   portraitCrop,
 } from "./heroCrop";
@@ -70,6 +71,17 @@ describe("bannerCrop", () => {
     expect(overlap).toBeGreaterThanOrEqual(0.1);
     expect(overlap).toBeLessThanOrEqual(0.2);
     expect(BANNER_OVERLAP).toBeCloseTo(overlap, 1);
+  });
+
+  test("frames the art of a deck's lower banner the same, only smaller", () => {
+    const focus = { x: 0.6, y: 0.5 };
+    const scale = DECK_BANNER_HEIGHT / BANNER_HEIGHT;
+    const crop = bannerCrop(focus, DECK_BANNER_HEIGHT);
+    expect(crop.backgroundPosition).toBe(bannerCrop(focus).backgroundPosition);
+    expect(crop.backgroundSize).toBe(`auto ${Math.round(BANNER_ZOOM * DECK_BANNER_HEIGHT)}px`);
+    expect(crop.width).toBe(`${bannerArtWidth(DECK_BANNER_HEIGHT)}px`);
+    expect(bannerArtWidth(DECK_BANNER_HEIGHT) / bannerArtWidth()).toBeCloseTo(scale, 1);
+    expect(bannerTextStart(DECK_BANNER_HEIGHT)).toBeLessThan(bannerArtWidth(DECK_BANNER_HEIGHT));
   });
 
   test("never draws the art larger than its own pixels", () => {

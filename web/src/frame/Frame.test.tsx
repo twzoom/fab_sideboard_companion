@@ -66,6 +66,16 @@ describe("the deck's frame", () => {
     expect(screen.getByRole("img", { name: "0 pitch: 2, red: 3" })).toBeInTheDocument();
   });
 
+  test("the banner holds the tabs and the deck's buttons", async () => {
+    openApp("/decks/1/deck");
+    const heading = await screen.findByRole("heading", { name: "Fang aggro" });
+    const banner = heading.closest("header") as HTMLElement;
+    expect(within(banner).getByRole("navigation", { name: "Deck pages" })).toBeVisible();
+    expect(within(banner).getByRole("button", { name: "Update from Fabrary" })).toBeVisible();
+    expect(within(banner).getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
+    expect(heading).toHaveAttribute("title", "Fang aggro");
+  });
+
   test("switching decks keeps the tab", async () => {
     const { history } = openApp("/decks/1/matchups");
     await userEvent.click(await screen.findByRole("combobox", { name: "Switch deck" }));

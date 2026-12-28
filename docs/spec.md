@@ -808,7 +808,8 @@ against their arcane damage". The rule JSON and its version stay as they are.
 a reviewed table in `domain/`. These tags are inferred tags under a prefix of their own, recomputed on every card data
 update like the others. They are not the player's role tags: those are typed by hand and never written by the app.
 
-**Opponent profiles.** One shared file inside the app package holds a profile per format and hero:
+**Opponent profiles.** One shared file inside the app package (`domain/opponent_profiles.toml`, already built with its
+loader) holds a profile per format and hero:
 
 * its archetype tags (a hero may have two);
 * its styles, the most common one being the default;

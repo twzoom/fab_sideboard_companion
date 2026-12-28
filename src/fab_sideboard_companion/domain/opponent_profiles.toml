@@ -3,10 +3,12 @@
 # To add a hero: copy a [[hero]] block. `name` is the hero's exact card name,
 # `format` is "CC", "SAGE" or "LL" (one block per hero and format).
 # `archetypes` (one or two): aggro, midrange, control, fatigue, arcane, go-wide,
-# on-hit. `mechanics`, `weak_to`, `ignores` and `struggles_against` take card
-# tags as the app writes them inside (kw:go-again, class:wizard, type:attack,
-# token-makes:ponder). `punishable`: draws-two, attacks-three. Leave out what
-# you don't know.
+# on-hit.
+# `mechanics`: what the hero relies on. `weak_to`: disruption that hurts it.
+# `ignores`: disruption it doesn't mind. `struggles_against`: threats it has
+# trouble answering. These four take card tags as the app writes them inside
+# (kw:go-again, class:wizard, type:attack, token-makes:ponder).
+# `punishable`: draws-two, attacks-three. Leave out what you don't know.
 # To add a style: add a [[hero.style]] block under the hero with a name, one
 # archetype and a pace (slow, medium, fast). The first style is the default.
 # After a review, update `reviewed` (a date or a set name), then run
@@ -44,7 +46,6 @@ name = "Oscilio, Forked Continuum"
 format = "CC"
 archetypes = ["arcane", "midrange"]
 mechanics = ["type:instant", "token-makes:ponder"]
-ignores = ["kw:dominate"]
 punishable = ["draws-two"]
 
 [[hero.style]]
@@ -62,7 +63,7 @@ name = "Valda, Seismic Impact"
 format = "CC"
 archetypes = ["control"]
 mechanics = ["kw:crush", "token-makes:seismic-surge"]
-weak_to = ["kw:go-again"]
+struggles_against = ["kw:go-again"]
 
 [[hero.style]]
 name = "Crush control"

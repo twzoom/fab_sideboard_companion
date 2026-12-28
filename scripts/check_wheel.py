@@ -1,7 +1,7 @@
 """Check that a wheel holds what the installed app needs: ``check_wheel.py FILE.whl``.
 
 The installed app has no checkout: the built web app, the OCR model, the
-PDF template and the icons must all be inside the wheel, and the
+PDF template, the icons and the opponent profiles must all be inside the wheel, and the
 ``fab-sideboard`` command must be declared. Exit status 1 names what is
 missing. Used by the release and the pull request jobs and by the wheel test.
 """

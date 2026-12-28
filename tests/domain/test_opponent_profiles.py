@@ -83,6 +83,16 @@ def test_one_hero_may_be_listed_in_two_formats(tmp_path: Path) -> None:
         (_HERO.replace('["aggro"]', '["aggro", "aggro"]') + _STYLE, "listed twice"),
         ((_HERO + _STYLE) * 2, "listed twice: CC Some Hero"),
         (_HERO, "style"),
+        (
+            _HERO + _STYLE + _HERO.replace("Some", "Next") + _STYLE * 2,
+            r"hero 'Next Hero' \(CC\): .*listed twice: Main",
+        ),
+        (
+            _HERO + _STYLE + _HERO.replace("Some Hero", "Some Hero ") + _STYLE,
+            "listed twice: CC Some Hero",
+        ),
+        (_HERO.replace("Some Hero", " ") + _STYLE, "at least 1 character"),
+        (_HERO + 'mechanics = ["kw:Go-Again"]\n' + _STYLE, "not a card tag"),
         (_HERO + _STYLE * 2, "listed twice: Main"),
         (_HERO + 'mechanics = ["go-again"]\n' + _STYLE, "not a card tag"),
         (_HERO + 'mechanics = ["kw:go again"]\n' + _STYLE, "not a card tag"),

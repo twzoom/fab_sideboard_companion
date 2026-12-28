@@ -18,9 +18,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.domain.tags import PREFIXES
@@ -67,7 +74,13 @@ class OpponentProfileError(ValueError):
 
 def _card_tag(value: str) -> str:
     prefix, colon, slug = value.partition(":")
-    if prefix not in PREFIXES or not colon or not slug or slug.split() != [slug]:
+    if (
+        prefix not in PREFIXES
+        or not colon
+        or not slug
+        or slug.split() != [slug]
+        or value != value.lower()
+    ):
         msg = f"{value!r} is not a card tag (<prefix>:<value>, like kw:go-again)"
         raise ValueError(msg)
     return value
@@ -86,7 +99,9 @@ type CardTag = Annotated[str, AfterValidator(_card_tag)]
 
 type CardTags = Annotated[tuple[CardTag, ...], AfterValidator(_no_repeats)]
 
-_MODEL = ConfigDict(extra="forbid", frozen=True, str_min_length=1)
+_MODEL = ConfigDict(
+    extra="forbid", frozen=True, str_min_length=1, str_strip_whitespace=True
+)
 
 
 class Style(BaseModel):
@@ -174,6 +189,20 @@ class OpponentProfiles:
         return self.heroes.get((fmt, hero), _NO_PROFILE)
 
 
+def _problems(error: ValidationError, data: dict[str, Any]) -> str:
+    """Return one line per problem, naming the hero instead of its position."""
+    lines = []
+    for problem in error.errors():
+        where = [str(part) for part in problem["loc"]]
+        match problem["loc"]:
+            case ("hero", int(index), *_):
+                entry = data["hero"][index]
+                if isinstance(entry, dict) and "name" in entry:
+                    where[:2] = [f"hero {entry['name']!r} ({entry.get('format')})"]
+        lines.append(f"{'.'.join(where)}: {problem['msg']} ({problem['input']!r:.80})")
+    return "\n".join(lines)
+
+
 def load_opponent_profiles(path: Path = PROFILES_FILE) -> OpponentProfiles:
     """Read and validate a profile file (default: the shipped one).
 
@@ -184,10 +213,14 @@ def load_opponent_profiles(path: Path = PROFILES_FILE) -> OpponentProfiles:
     """
     try:
         data = tomllib.loads(path.read_bytes().decode("utf-8-sig"))
-        content = _File.model_validate(data)
     except (OSError, ValueError) as error:
         msg = f"the opponent profile file {path} can't be loaded: {error}"
         raise OpponentProfileError(msg) from error
+    try:
+        content = _File.model_validate(data)
+    except ValidationError as error:
+        msg = f"the opponent profile file {path} can't be loaded:\n"
+        raise OpponentProfileError(msg + _problems(error, data)) from error
     return OpponentProfiles(
         reviewed=content.reviewed,
         heroes=MappingProxyType(

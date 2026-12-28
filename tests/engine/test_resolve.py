@@ -9,6 +9,7 @@ from fab_sideboard_companion.domain.enums import FlagLevel
 from fab_sideboard_companion.domain.flags import fingerprint_of
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine.config import Configuration
 from fab_sideboard_companion.engine.resolve import (
@@ -112,6 +113,26 @@ def test_general_tag_swap_skips_silently(card_db: CardDatabase) -> None:
     # The hero cut takes one flare; the swap leaves the protected flare alone.
     assert final.match_deck == Counter({LIGHTNING: 2, FLARE: 1, OCEAN: 1})
     assert not final.flags
+
+
+def test_combined_tag_line(card_db: CardDatabase) -> None:
+    """A line on a combined tag picks its computed cards by its own ranking."""
+    tags = (
+        DeckTags()
+        .add_role_tag(FLARE, "slow")
+        .set_combined("Cuts", TagFormula(op="any", parts=("slow", "type:x")))
+        .sync_rankings(
+            {FLARE: frozenset(), LIGHTNING: frozenset({"type:x"}), OCEAN: frozenset()}
+        )
+    )
+    line = rule(cut_tag("Cuts"), put(OCEAN))
+    _, final = run(card_db, [line], tags=tags)
+    assert final.match_deck == Counter({LIGHTNING: 3, FLARE: 1, OCEAN: 1})
+    _, final = run(card_db, [line], tags=tags.move("Cuts", LIGHTNING, 0))
+    assert final.match_deck == Counter({LIGHTNING: 2, FLARE: 2, OCEAN: 1})
+    # A flag of a short line names the tag.
+    _, short = run(card_db, [rule(cut_tag("Cuts", 9))], tags=tags)
+    assert any("Cuts" in flag.message for flag in short.flags)
 
 
 def test_general_loadout_skips(card_db: CardDatabase) -> None:

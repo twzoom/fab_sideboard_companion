@@ -6,7 +6,8 @@ decklist by zone as ``DeckVersionCard`` rows. Nothing else stored points at a
 specific version, and the hero, name and format live on the deck only.
 
 A deck's sideboard plan (``store/plans.py`` reads and writes it) is its tags
-(``RoleTagRow``, ``CoreCardRow``, ``RankingRow``, ``OpponentTagRow``), its
+(``RoleTagRow``, ``CombinedTagRow``, ``CoreCardRow``, ``RankingRow``,
+``OpponentTagRow``), its
 match-deck statistic tags (``StatTagRow``), its
 rules (``RuleRow``, the whole rule as its JSON), its matchups (``MatchupRow``
 with ``DisabledRuleRow`` and ``AckFingerprintRow``) and its acknowledged
@@ -244,6 +245,20 @@ class RoleTagRow(SQLModel, table=True):
     name: str
     pitch: int
     tag: str
+
+
+class CombinedTagRow(SQLModel, table=True):
+    """One combined tag of a deck: ``formula_json`` is ``TagFormula.to_json()``.
+
+    Newer than the first libraries: ``store.db.ADDED_TABLES`` adds it to them.
+    """
+
+    __table_args__ = (sa.UniqueConstraint("deck_id", "tag", name="key"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    deck_id: int = Field(sa_column=_deck_id_column())
+    tag: str
+    formula_json: str = Field(sa_type=sa.Text)
 
 
 class CoreCardRow(SQLModel, table=True):

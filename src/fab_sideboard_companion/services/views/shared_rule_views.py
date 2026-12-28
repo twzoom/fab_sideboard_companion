@@ -119,7 +119,7 @@ def shared_rule_views(
 ) -> tuple[SharedRuleView, ...]:
     """Return the general rules in rule order, each with the matchups it reaches."""
     matchup_list = list(matchups)
-    roles = tags.role_tag_names
+    roles = tags.own_tag_names
     found = []
     for rule in sorted((r for r in rules if r.hero is None), key=_order):
         condition = rule.condition

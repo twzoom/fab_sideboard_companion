@@ -17,7 +17,8 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     RulePair,
 )
-from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
+from fab_sideboard_companion.domain.tag_formula import TagFormula
+from fab_sideboard_companion.domain.tags import CombinedTag, DeckTags, TagRanking
 from fab_sideboard_companion.store import new_cards, pending, repo
 from fab_sideboard_companion.store.db import (
     dispose_engines,
@@ -27,6 +28,7 @@ from fab_sideboard_companion.store.db import (
 )
 from fab_sideboard_companion.store.models import (
     AckFingerprintRow,
+    CombinedTagRow,
     CoreCardRow,
     DisabledRuleRow,
     ImportWarningRow,
@@ -46,6 +48,7 @@ from fab_sideboard_companion.store.plans import (
     add_hero_rule,
     add_rule_last,
     create_matchup,
+    delete_combined_tag,
     delete_matchup,
     delete_rule,
     get_matchup,
@@ -54,6 +57,7 @@ from fab_sideboard_companion.store.plans import (
     load_pair_acks,
     load_stat_tags,
     load_tags,
+    rename_combined_tag,
     rename_opponent_tag,
     rename_variant,
     reorder_rules,
@@ -66,7 +70,7 @@ from fab_sideboard_companion.store.plans import (
     withdraw_pair,
 )
 from fab_sideboard_companion.store.repo import delete_deck, get_deck
-from tests.factories import cut, put, tag_swap
+from tests.factories import cut, cut_tag, put, put_tag, tag_swap
 from tests.store.plans_helpers import (
     BALL_LIGHTNING,
     BATTERY_PACK,
@@ -128,6 +132,9 @@ def full_tags() -> DeckTags:
         role=frozenset({(SINGULARITY, "finisher"), (BALL_LIGHTNING, "anti-aggro")}),
         core=frozenset({BATTERY_PACK}),
         opponent=frozenset({(KANO, "control"), (KANO, "arcane"), (BRAVO, "aggro")}),
+        combined=frozenset(
+            {CombinedTag("Closers", TagFormula(op="any", parts=("finisher", "cost:0")))}
+        ),
         rankings=frozenset(
             {
                 TagRanking("pitch:1", (SINGULARITY, BALL_LIGHTNING)),
@@ -343,6 +350,111 @@ def test_save_tags_replaces_previous(session: Session, card_db: CardDatabase) ->
     assert load_tags(session, deck) == DeckTags()
 
 
+def test_a_stored_name_clash_still_loads(
+    session: Session, card_db: CardDatabase
+) -> None:
+    """An app version without combined tags can give a role tag the same name."""
+    deck = new_deck(session, card_db)
+    save_tags(session, deck, full_tags())
+    key = BATTERY_PACK
+    session.add(
+        RoleTagRow(
+            deck_id=deck_id(deck), name=key.name, pitch=key.pitch.value, tag="Closers"
+        )
+    )
+    session.commit()
+    tags = load_tags(session, deck)
+    assert "Closers" in tags.tags_for(key, frozenset())
+    assert "Closers" in tags.tags_for(SINGULARITY, frozenset())
+    save_tags(session, deck, tags.remove_role_tag(key, "Closers"))
+    assert load_tags(session, deck) == full_tags()
+
+
+def combined_deck(session: Session, db: CardDatabase) -> tuple[Deck, DeckTags]:
+    """Return a deck whose combined tag Closers a formula and a rule use."""
+    deck = new_deck(session, db)
+    tags = (
+        full_tags()
+        .set_combined("Late", TagFormula(op="all", parts=("Closers", "cost:3")))
+        .sync_rankings(
+            {SINGULARITY: frozenset(), BALL_LIGHTNING: frozenset({"cost:0"})}
+        )
+        .move("Closers", SINGULARITY, 0)
+    )
+    save_tags(session, deck, tags)
+    save_stat_tags(session, deck, ["core", "Closers", "finisher"])
+    lines = (cut_tag("Closers", 2, concentrate=True), put_tag("Closers"))
+    save_rule(session, deck, general_rule().replace(lines=lines))
+    save_rule(session, deck, hero_rule())
+    session.commit()
+    return deck, tags
+
+
+def test_rename_combined_tag_follows_everywhere(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck, tags = combined_deck(session, card_db)
+    renamed = rename_combined_tag(session, deck, tags, "Closers", " Enders ")
+    session.commit()
+    assert load_tags(session, deck) == renamed
+    assert renamed.combined_names == {"Enders", "Late"}
+    assert renamed.combined_tag("Late").formula.names() == {"Enders", "cost:3"}
+    assert renamed.ranking("Enders").order == (SINGULARITY, BALL_LIGHTNING)
+    assert load_stat_tags(session, deck) == ("core", "Enders", "finisher")
+    lines = {rule.id: rule.lines for rule in list_rules(session, deck)}
+    assert lines[RULE_A] == (
+        cut_tag("Enders", 2, concentrate=True),
+        put_tag("Enders"),
+    )
+    assert lines[RULE_B] == hero_rule().lines
+
+
+def test_rename_combined_tag_refused_writes_nothing(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck, tags = combined_deck(session, card_db)
+    # A rule still names a role tag that no card has any more.
+    save_rule(session, deck, general_rule(RULE_C).replace(lines=(put_tag("gone"),)))
+    before = list_rules(session, deck)
+    for new, match in (
+        ("gone", r"'gone' is still used by 1 rule \(Vs aggro\)"),
+        ("finisher", "already in use"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            rename_combined_tag(session, deck, tags, "Closers", new)
+    assert load_tags(session, deck) == tags
+    assert list_rules(session, deck) == before
+    assert load_stat_tags(session, deck) == ("core", "Closers", "finisher")
+
+
+def test_delete_combined_tag_in_use_is_refused(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck, tags = combined_deck(session, card_db)
+    with pytest.raises(ValueError, match="'Closers' is used by the formula of Late"):
+        delete_combined_tag(session, deck, tags, "Closers")
+    delete_combined_tag(session, deck, tags, "Late")
+    tags = load_tags(session, deck)
+    save_rule(session, deck, general_rule(RULE_C).replace(lines=(put_tag("Closers"),)))
+    with pytest.raises(ValueError, match=r"is used by 2 rules \(Vs aggro\)"):
+        delete_combined_tag(session, deck, tags, "Closers")
+    assert load_tags(session, deck) == tags
+
+
+def test_deleted_combined_tag_leaves_stats(
+    session: Session, card_db: CardDatabase
+) -> None:
+    deck, tags = combined_deck(session, card_db)
+    delete_combined_tag(session, deck, tags, "Late")
+    delete_rule(session, deck, RULE_A)
+    delete_combined_tag(session, deck, load_tags(session, deck), "Closers")
+    session.commit()
+    left = load_tags(session, deck)
+    assert left.combined == frozenset()
+    assert left.ranking("Closers").order == ()
+    assert load_stat_tags(session, deck) == ("core", "finisher")
+
+
 def test_save_tags_rejects_empty_ranking(
     session: Session, card_db: CardDatabase
 ) -> None:
@@ -417,7 +529,14 @@ def test_delete_deck_removes_plans(session: Session, card_db: CardDatabase) -> N
     delete_deck(session, gone)
     session.commit()
     keep_id = deck_id(keep)
-    for table in (RoleTagRow, CoreCardRow, RankingRow, OpponentTagRow, RuleRow):
+    for table in (
+        RoleTagRow,
+        CombinedTagRow,
+        CoreCardRow,
+        RankingRow,
+        OpponentTagRow,
+        RuleRow,
+    ):
         assert {row.deck_id for row in session.exec(select(table))} == {keep_id}
     matchups = session.exec(select(MatchupRow)).all()
     assert {m.deck_id for m in matchups} == {keep_id}

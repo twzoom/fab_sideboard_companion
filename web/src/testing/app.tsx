@@ -145,6 +145,12 @@ export const TAGS: TagsOut = {
       ],
     },
   ],
+  combined: [],
+  formula_options: [
+    { tag: "ally", kind: "role", label: "ally" },
+    { tag: "type:attack", kind: "inferred", label: "attack" },
+    { tag: "cost:0", kind: "inferred", label: "cost 0" },
+  ],
 };
 
 /**

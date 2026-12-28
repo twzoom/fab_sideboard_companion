@@ -20,6 +20,7 @@ from fab_sideboard_companion.domain.hero_names import HeroAliases, HeroNamer
 from fab_sideboard_companion.domain.icons import icon_for
 from fab_sideboard_companion.domain.loadout import Loadout
 from fab_sideboard_companion.domain.matchup import Matchup
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import CORE, GO_FIRST, DeckTags
 from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.config import Configuration
@@ -355,6 +356,17 @@ def test_stats_use_role_and_core_tags(stat_cards: CardDatabase) -> None:
         stat_cards, ("finisher", CORE), {GO_RED: 1, GO_BLUE: 1, PLAIN: 2}, tags=tags
     )
     assert counted(found) == [("finisher", 2, 50), (CORE, 3, 75)]
+
+
+def test_stats_use_combined_tags(stat_cards: CardDatabase) -> None:
+    formula = TagFormula(op="any", parts=("kw:go-again", "finisher"))
+    tags = DeckTags().add_role_tag(PLAIN, "finisher").set_combined("Good", formula)
+    found = stat_sheet(
+        stat_cards, ("Good",), {GO_RED: 1, GO_BLUE: 1, PLAIN: 2}, tags=tags
+    )
+    assert counted(found) == [("Good", 4, 100)]
+    found = stat_sheet(stat_cards, ("Good",), {GO_RED: 1, PLAIN: 3})
+    assert counted(found) == [("Good", 0, 0)]  # not a tag of this deck
 
 
 def test_stats_percent_of_fat_deck_size(stat_cards: CardDatabase) -> None:

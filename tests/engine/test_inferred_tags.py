@@ -7,6 +7,7 @@ import pytest
 from fab_sideboard_companion.cards.review import find_unreviewed
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import PREFIXES
 from fab_sideboard_companion.engine.tags import (
     DROPPED_TYPE_WORDS,
@@ -328,6 +329,24 @@ def test_real_keyword_ways(pinned_card_db: CardDatabase) -> None:
     harmony = next(c for c in pinned_card_db if c.key.name == "Ancestral Harmony")
     assert "kw:combo" not in inferred_tags(harmony)
     assert "combo" in harmony.reference_keywords
+
+
+@pytest.mark.slow
+def test_draconic_starters_formula(pinned_card_db: CardDatabase) -> None:
+    """The combined tag the feature is for finds what its words say."""
+    parts = (
+        "talent:draconic",
+        "type:attack",
+        "type:action",
+        "kw-unconditional:go-again",
+    )
+    formula = TagFormula(op="all", parts=parts)
+    starters = [c for c in pinned_card_db if formula.matches(inferred_tags(c))]
+    assert starters
+    for card in starters:
+        assert "draconic" in card.talents
+        assert {"attack", "action"} <= card.types
+        assert "go-again" in card.unconditional_keywords
 
 
 def test_token_tags() -> None:

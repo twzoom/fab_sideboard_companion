@@ -1,14 +1,16 @@
-"""Services: role and opponent tags."""
+"""Services: role, combined and opponent tags."""
 
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.tags import (
     TURN_ORDER_TAGS,
+    combined_tag_name,
+    is_inferred_name,
     opponent_tag_name,
     role_tag_name,
 )
-from fab_sideboard_companion.engine.tags import inferred_tags
+from fab_sideboard_companion.engine.deck_resolution import sync_tags
 from fab_sideboard_companion.services.core import (
     DECK_UNREADABLE,
     _cards,
@@ -27,6 +29,7 @@ if TYPE_CHECKING:
     from sqlmodel import Session
 
     from fab_sideboard_companion.cards.database import CardDatabase
+    from fab_sideboard_companion.domain.tag_formula import TagFormula
     from fab_sideboard_companion.domain.tags import DeckTags
     from fab_sideboard_companion.store.models import Deck
 
@@ -73,8 +76,7 @@ def _edit_tags(deck_id: int, change: Callable[[DeckTags], DeckTags]) -> None:
         deck = repo.get_deck(session, deck_id)
         decklist = repo.load_latest(session, deck, cards).decklist
         changed = change(current_tags(session, deck, decklist, cards))
-        inferred = {key: inferred_tags(cards.get(key)) for key in decklist.card_keys}
-        plans.save_tags(session, deck, changed.sync_rankings(inferred))
+        plans.save_tags(session, deck, sync_tags(changed, decklist, cards))
         session.commit()
 
 
@@ -83,7 +85,7 @@ def set_role_tags(deck_id: int, key: CardKey, names: Sequence[str]) -> None:
 
     Raises:
         ValueError, TypeError: a name is refused (blank, ``core``, looks like
-            an inferred tag); nothing is written.
+            an inferred tag, a combined tag's); nothing is written.
         DeckNotFoundError: the deck was deleted.
 
     """
@@ -118,6 +120,85 @@ def move_ranked(deck_id: int, tag: str, key: CardKey, index: int) -> None:
 
     """
     _edit_tags(deck_id, lambda t: t.move(tag, key, index))
+
+
+def _check_named(tags: DeckTags, formula: TagFormula, kept: frozenset[str]) -> None:
+    """Refuse a formula naming a tag of your own the deck doesn't have (a typo).
+
+    ``kept`` are the names the formula had before: a role tag taken off its last
+    card may stay.
+    """
+    own = tags.own_tag_names | kept
+    unknown = [n for n in sorted(formula.names() - own) if not is_inferred_name(n)]
+    if unknown:
+        msg = f"This deck has no tag {', '.join(map(repr, unknown))}"
+        raise ValueError(msg)
+
+
+def add_combined_tag(deck_id: int, name: str, formula: TagFormula) -> None:
+    """Create the combined tag ``name``; saved at once.
+
+    Raises:
+        ValueError: the name is refused or in use, or the formula names an
+            unknown tag or ``core``, or contains the tag itself; nothing is
+            written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+
+    def change(tags: DeckTags) -> DeckTags:
+        if combined_tag_name(name) in tags.combined_names:
+            msg = f"There is already a combined tag {combined_tag_name(name)!r}"
+            raise ValueError(msg)
+        changed = tags.set_combined(name, formula)
+        _check_named(changed, formula, frozenset())
+        return changed
+
+    _edit_tags(deck_id, change)
+
+
+def edit_combined_tag(
+    deck_id: int, name: str, new_name: str, formula: TagFormula
+) -> None:
+    """Give the combined tag ``name`` a name and a formula; saved at once.
+
+    A new name follows into formulas, rules, the ranking and the statistic list.
+
+    Raises:
+        ValueError: ``name`` is no combined tag, or as ``add_combined_tag``;
+            nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    cards = _cards()
+    with _write_session() as session:
+        deck = repo.get_deck(session, deck_id)
+        decklist = repo.load_latest(session, deck, cards).decklist
+        tags = current_tags(session, deck, decklist, cards)
+        kept = tags.combined_tag(name).formula.names()
+        # The formula first: a name it no longer uses is free for the tag.
+        tags = tags.set_combined(name, formula)
+        _check_named(tags, formula, kept)
+        tags = plans.rename_combined_tag(session, deck, tags, name, new_name)
+        plans.save_tags(session, deck, sync_tags(tags, decklist, cards))
+        session.commit()
+
+
+def delete_combined_tag(deck_id: int, name: str) -> None:
+    """Delete the combined tag ``name``; saved at once.
+
+    Raises:
+        ValueError: ``name`` is no combined tag, or a formula or a rule uses it
+            (the message says which); nothing is written.
+        DeckNotFoundError: the deck was deleted.
+
+    """
+    cards = _cards()
+    with _write_session() as session:
+        deck = repo.get_deck(session, deck_id)
+        tags = _synced(session, deck, cards)
+        plans.delete_combined_tag(session, deck, tags, name)
+        session.commit()
 
 
 def _hero_keys(names: Sequence[str]) -> set[CardKey]:

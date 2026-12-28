@@ -35,7 +35,10 @@ from fab_sideboard_companion.domain.rules import (
     RulePair,
     rule_order,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tag_rename import (
+    names_card_tag,
+    rename_card_tag_in_rule,
     rename_opponent_tag_in_rule,
 )
 from fab_sideboard_companion.domain.tag_stats import (
@@ -44,8 +47,10 @@ from fab_sideboard_companion.domain.tag_stats import (
     prune_stats,
 )
 from fab_sideboard_companion.domain.tags import (
+    CombinedTag,
     DeckTags,
     TagRanking,
+    combined_tag_name,
     opponent_tag_name,
 )
 from fab_sideboard_companion.domain.targets import Target, TargetKind, targeted_tags
@@ -57,6 +62,7 @@ from fab_sideboard_companion.store._session import (
 )
 from fab_sideboard_companion.store.models import (
     AckFingerprintRow,
+    CombinedTagRow,
     CoreCardRow,
     DisabledRuleRow,
     ImportWarningRow,
@@ -100,7 +106,7 @@ def _deck_id(session: Session, deck: Deck) -> int:
 
 
 def load_tags(session: Session, deck: Deck) -> DeckTags:
-    """Return the deck's role tags, core lock, opponent tags and rankings.
+    """Return the deck's role and combined tags, core lock, opponent tags, rankings.
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet, or a
@@ -118,6 +124,9 @@ def load_tags(session: Session, deck: Deck) -> DeckTags:
         .where(RankingRow.deck_id == deck_id)
         .order_by(col(RankingRow.tag), col(RankingRow.position))
     )
+    combined = session.exec(
+        select(CombinedTagRow).where(CombinedTagRow.deck_id == deck_id)
+    )
     orders: dict[str, list[CardKey]] = {}
     for row in ranked:
         orders.setdefault(row.tag, []).append(CardKey(row.name, Pitch(row.pitch)))
@@ -128,14 +137,17 @@ def load_tags(session: Session, deck: Deck) -> DeckTags:
         rankings=frozenset(
             TagRanking(tag, tuple(keys)) for tag, keys in orders.items()
         ),
+        combined=frozenset(
+            CombinedTag(r.tag, TagFormula.from_json(r.formula_json)) for r in combined
+        ),
     )
 
 
 def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
     """Replace everything ``load_tags`` returns for the deck with ``tags``; flush.
 
-    Rankings are stored in their order. Statistic entries that are role tags no
-    longer in use are dropped (``domain.tag_stats.prune_stats``); inferred tags
+    Rankings are stored in their order. Statistic entries that are role or combined
+    tags no longer there are dropped (``domain.tag_stats.prune_stats``); inferred tags
     and ``core`` stay.
 
     Raises:
@@ -148,12 +160,22 @@ def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
     if empty:
         msg = f"An empty ranking can't be stored (drop it instead): {empty}"
         raise ValueError(msg)
-    for table in (RoleTagRow, CoreCardRow, OpponentTagRow, RankingRow):
+    for table in (
+        RoleTagRow,
+        CombinedTagRow,
+        CoreCardRow,
+        OpponentTagRow,
+        RankingRow,
+    ):
         session.exec(delete(table).where(col(table.deck_id) == deck_id))
     touch_deck(deck)
     session.add_all(
         RoleTagRow(deck_id=deck_id, name=key.name, pitch=key.pitch.value, tag=tag)
         for key, tag in tags.role
+    )
+    session.add_all(
+        CombinedTagRow(deck_id=deck_id, tag=c.name, formula_json=c.formula.to_json())
+        for c in tags.combined
     )
     session.add_all(
         CoreCardRow(deck_id=deck_id, name=key.name, pitch=key.pitch.value)
@@ -176,7 +198,7 @@ def save_tags(session: Session, deck: Deck, tags: DeckTags) -> None:
     )
     session.flush()
     stats = load_stat_tags(session, deck)
-    kept = prune_stats(stats, tags.role_tag_names)
+    kept = prune_stats(stats, tags.own_tag_names)
     if kept != stats:
         save_stat_tags(session, deck, kept)
 
@@ -229,6 +251,65 @@ def rename_opponent_tag(session: Session, deck: Deck, old: str, new: str) -> Non
         session.flush()
 
 
+def _used_by_rules(session: Session, deck: Deck, tag: str) -> str | None:
+    """Return the rules with a line on the card tag ``tag``, in words, if any."""
+    rules = [rule for rule in list_rules(session, deck) if names_card_tag(rule, tag)]
+    if not rules:
+        return None
+    count = "1 rule" if len(rules) == 1 else f"{len(rules)} rules"
+    names = sorted({rule.name for rule in rules if rule.name})
+    return f"{count} ({', '.join(names)})" if names else count
+
+
+def rename_combined_tag(
+    session: Session, deck: Deck, tags: DeckTags, old: str, new: str
+) -> DeckTags:
+    """Save ``tags`` with combined tag ``old`` named ``new``; flush, return them.
+
+    ``tags`` are the deck's, rankings synced. The formulas, the ranking, the rule
+    lines and the statistic list follow. Nothing is written when it is refused.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet,
+            ``DeckTags.rename_combined`` refuses the names, or a rule still has a
+            line on ``new`` (the two would silently merge).
+
+    """
+    renamed = tags.rename_combined(old, new)
+    if renamed is tags:
+        return tags
+    new = combined_tag_name(new)
+    if used := _used_by_rules(session, deck, new):
+        msg = f"{new!r} is still used by {used}"
+        raise ValueError(msg)
+    # Read before ``save_tags``, which drops the old name from the list.
+    stats = load_stat_tags(session, deck)
+    save_tags(session, deck, renamed)
+    _rewrite_rules(session, deck, lambda r: rename_card_tag_in_rule(r, old, new))
+    if old in stats:
+        save_stat_tags(session, deck, [new if tag == old else tag for tag in stats])
+    return renamed
+
+
+def delete_combined_tag(
+    session: Session, deck: Deck, tags: DeckTags, name: str
+) -> None:
+    """Save ``tags`` (the deck's, rankings synced) without combined tag ``name``; flush.
+
+    The statistic list loses it too. Nothing is written when it is refused.
+
+    Raises:
+        ValueError: ``deck`` is not loaded in ``session`` or not saved yet,
+            ``name`` is no combined tag, or a formula or a rule uses it.
+
+    """
+    removed = tags.remove_combined(name)
+    if used := _used_by_rules(session, deck, name):
+        msg = f"{name!r} is used by {used}"
+        raise ValueError(msg)
+    save_tags(session, deck, removed)
+
+
 # --- Statistic tags -----------------------------------------------------------
 
 
@@ -254,16 +335,16 @@ def save_stat_tags(session: Session, deck: Deck, tags: Sequence[str]) -> None:
 
     Raises:
         ValueError: ``deck`` is not loaded in ``session`` or not saved yet,
-            ``check_stat_tags`` refuses the list, or a role entry is not a role
-            tag in use in the deck.
+            ``check_stat_tags`` refuses the list, or an entry is a role or
+            combined tag the deck doesn't have.
 
     """
     deck_id = _deck_id(session, deck)
     checked = check_stat_tags(tags)
-    roles = load_tags(session, deck).role_tag_names
-    unknown = [tag for tag in checked if is_role_stat(tag) and tag not in roles]
+    own = load_tags(session, deck).own_tag_names
+    unknown = [tag for tag in checked if is_role_stat(tag) and tag not in own]
     if unknown:
-        msg = f"Statistic tags that are not role tags in use: {unknown}"
+        msg = f"Statistic tags this deck doesn't have: {unknown}"
         raise ValueError(msg)
     session.exec(delete(StatTagRow).where(col(StatTagRow.deck_id) == deck_id))
     touch_deck(deck)

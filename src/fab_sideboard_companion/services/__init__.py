@@ -162,7 +162,10 @@ from fab_sideboard_companion.services.suggestions import (
     suggestion_entries as suggestion_entries,
 )
 from fab_sideboard_companion.services.tags import (
+    add_combined_tag as add_combined_tag,
     add_opponent_tag as add_opponent_tag,
+    delete_combined_tag as delete_combined_tag,
+    edit_combined_tag as edit_combined_tag,
     move_ranked as move_ranked,
     rename_opponent_tag as rename_opponent_tag,
     set_core as set_core,

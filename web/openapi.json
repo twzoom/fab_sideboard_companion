@@ -1170,6 +1170,226 @@
         }
       }
     },
+    "/api/decks/{deck_id}/tags/combined": {
+      "post": {
+        "summary": "Add Combined Tag",
+        "description": "Create a combined tag.",
+        "operationId": "add_combined_tag",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombinedTagIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Edit Combined Tag",
+        "description": "Rename a combined tag, everywhere it is used, and set its formula.",
+        "operationId": "edit_combined_tag",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CombinedTagEditIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Combined Tag",
+        "description": "Delete a combined tag no formula and no rule uses.",
+        "operationId": "delete_combined_tag",
+        "parameters": [
+          {
+            "name": "deck_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Deck Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The decks can't be used yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/decks/{deck_id}/tags/core": {
       "put": {
         "summary": "Set Card Core",
@@ -7709,6 +7929,73 @@
         "title": "ColorWarningModel",
         "description": "One color's pitch warning switch and threshold, in cards."
       },
+      "CombinedTagEditIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "new_name": {
+            "type": "string",
+            "title": "New Name"
+          },
+          "formula": {
+            "$ref": "#/components/schemas/TagFormula-Input"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "new_name",
+          "formula"
+        ],
+        "title": "CombinedTagEditIn",
+        "description": "Give the combined tag ``name`` a name (the same one keeps it) and a formula."
+      },
+      "CombinedTagIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "formula": {
+            "$ref": "#/components/schemas/TagFormula-Input"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "formula"
+        ],
+        "title": "CombinedTagIn",
+        "description": "Create a combined tag."
+      },
+      "CombinedTagOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "formula": {
+            "$ref": "#/components/schemas/TagFormula-Output"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/FormulaOptionOut"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "formula",
+          "missing"
+        ],
+        "title": "CombinedTagOut",
+        "description": "One combined tag; its cards are the ranking of its name (none: no card)."
+      },
       "ConfirmIn": {
         "properties": {
           "draft": {
@@ -8804,6 +9091,30 @@
         ],
         "title": "FormatNeededOut",
         "description": "The answer that asks for the format of a new deck."
+      },
+      "FormulaOptionOut": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "kind",
+          "label"
+        ],
+        "title": "FormulaOptionOut",
+        "description": "One tag a formula can name (``FormulaOption``); ``label`` is how it reads."
       },
       "GridColumnOut": {
         "properties": {
@@ -11657,6 +11968,78 @@
         "title": "SuggestionOut",
         "description": "An entry of the suggestions (``SuggestionEntry``).\n\n``text`` is shown with two offers; a lone one shows its own."
       },
+      "TagFormula-Input": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "all",
+              "any"
+            ],
+            "title": "Op"
+          },
+          "parts": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/TagFormula-Input"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "parts"
+        ],
+        "title": "TagFormula",
+        "description": "Tags and groups joined by one operator: ``all`` is AND, ``any`` is OR.\n\nNot ``strict`` (unlike ``rules.MODEL_CONFIG``): it is also an API body, and\nFastAPI validates parsed JSON, where the tuple arrives as a list."
+      },
+      "TagFormula-Output": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "all",
+              "any"
+            ],
+            "title": "Op"
+          },
+          "parts": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/TagFormula-Output"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Parts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "op",
+          "parts"
+        ],
+        "title": "TagFormula",
+        "description": "Tags and groups joined by one operator: ``all`` is AND, ``any`` is OR.\n\nNot ``strict`` (unlike ``rules.MODEL_CONFIG``): it is also an API body, and\nFastAPI validates parsed JSON, where the tuple arrives as a list."
+      },
       "TagsOut": {
         "properties": {
           "rows": {
@@ -11679,13 +12062,29 @@
             },
             "type": "array",
             "title": "Rankings"
+          },
+          "combined": {
+            "items": {
+              "$ref": "#/components/schemas/CombinedTagOut"
+            },
+            "type": "array",
+            "title": "Combined"
+          },
+          "formula_options": {
+            "items": {
+              "$ref": "#/components/schemas/FormulaOptionOut"
+            },
+            "type": "array",
+            "title": "Formula Options"
           }
         },
         "type": "object",
         "required": [
           "rows",
           "options",
-          "rankings"
+          "rankings",
+          "combined",
+          "formula_options"
         ],
         "title": "TagsOut",
         "description": "The deck's tags (``TagsView``): per card, the options and each tag's order."

@@ -12,6 +12,7 @@ from fab_sideboard_companion.domain.rules import (
     Line,
     Rule,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.domain.targets import name_target
 from fab_sideboard_companion.engine.matching import (
@@ -216,6 +217,20 @@ def test_protection_sides(card_db: CardDatabase) -> None:
         *swap_lines(CardKey("Anothos"), CardKey("Talishar, the Lost Prince")), hero=HERO
     )
     assert protected_set([weapons], tags, card_db).hands
+
+
+def test_combined_tag_is_protected(card_db: CardDatabase) -> None:
+    red = frozenset({"pitch:1"})
+    tags = (
+        DeckTags()
+        .add_role_tag(A, "slow")
+        .set_combined("Slow red", TagFormula(op="all", parts=("slow", "pitch:1")))
+        .sync_rankings({A: red, C: red, B: frozenset({"pitch:3"})})
+    )
+    tag_rule = _rule(*tag_swap("Slow red", "pitch:3", 1), hero=HERO)
+    result = protected_set([tag_rule], tags, card_db)
+    assert result.cuts == {A}
+    assert result.adds == {B}
 
 
 def test_target_rules(card_db: CardDatabase) -> None:

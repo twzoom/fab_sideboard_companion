@@ -33,6 +33,7 @@ from fab_sideboard_companion.domain.rules import (
     Rule,
     RulePair,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import DeckTags, TagRanking
 from fab_sideboard_companion.engine import matchup as engine_matchup
 from fab_sideboard_companion.engine.actions import NOT_FULLY_APPLIED
@@ -285,6 +286,33 @@ def test_result_carries_synced_tags(session: Session, cards: CardDatabase) -> No
     one = resolve_matchup(session, saved_id, PlanKey(BRAVO), cards, today=TODAY)
     assert one.tags == expected
     assert expected.rankings
+
+
+def test_combined_tag_follows_the_decklist(
+    session: Session, cards: CardDatabase
+) -> None:
+    """Only the formula is stored: cards join and leave without an edit."""
+    decklist = clean_decklist(cards)
+    deck = stored_deck(session, cards)
+    formula = TagFormula(op="all", parts=("pitch:1", "type:action"))
+    save_tags(session, deck, stored_tags().set_combined("Red actions", formula))
+
+    def ranked(current: DeckList) -> set[CardKey]:
+        tags = current_tags(session, deck, current, cards)
+        return set(tags.ranking("Red actions").order)
+
+    full = ranked(decklist)
+    assert RED_B in full
+    assert full == {
+        key
+        for key in decklist.card_keys
+        if formula.matches(inferred_tags(cards.get(key)))
+    }
+    main = {key: n for key, n in decklist.main.items() if key != RED_B}
+    without = DeckList(decklist.hero, cards, main=main)
+    assert ranked(without) == {k for k in without.card_keys if k in full}
+    assert RED_B not in ranked(without)
+    assert ranked(decklist) == full
 
 
 def test_resolve_matchup_one_hero(session: Session, cards: CardDatabase) -> None:

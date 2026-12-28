@@ -125,7 +125,7 @@ def _plan_names(plans: tuple[PlanKey, ...], namer: HeroNamer) -> str:
 def suggestion_text(
     suggestion: Suggestion, role_names: Collection[str] = ()
 ) -> tuple[Span, ...]:
-    """Return what the suggestion offers; ``role_names``: the deck's (``tag_label``)."""
+    """Return what the suggestion offers; ``role_names``: see ``tag_label``."""
     match suggestion:
         case SharedOpponentTag():
             return (
@@ -200,7 +200,7 @@ def suggestion_rows(
     namer: HeroNamer,
     role_names: Collection[str] = (),
 ) -> tuple[SuggestionRow, ...]:
-    """Return the suggestions as list rows; ``role_names``: the deck's role tags."""
+    """Return the suggestions as list rows; ``role_names``: see ``suggestion_text``."""
     return tuple(
         SuggestionRow(s, suggestion_text(s, role_names), _names(s.heroes, namer))
         for s in suggestions

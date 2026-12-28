@@ -7,7 +7,8 @@ every connection (SQLite has them off by default), which the ``ON DELETE
 CASCADE`` links of the deck tables rely on.
 
 The models are the schema: a new file is created from them, and there are no
-migrations (``docs/README.md`` "Database": what a schema change has to do).
+migrations. An existing file only gets the tables of ``ADDED_TABLES`` it lacks
+(``docs/README.md`` "Database": what a schema change has to do).
 """
 
 import os
@@ -15,24 +16,32 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from platformdirs import user_data_dir
 from sqlalchemy import event
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.pool import NullPool
 from sqlmodel import Session, create_engine
 
 from fab_sideboard_companion.store.models import Deck
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import PurePath
 
-    from sqlalchemy import Engine
+    from sqlalchemy import Connection, Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
     from sqlalchemy.pool import ConnectionPoolEntry
 
 DB_ENV_VAR = "FAB_SIDEBOARD_DB"
 APP_DIR_NAME = "fab-sideboard-companion"
 DB_FILE_NAME = "library.db"
+ADDED_TABLES = frozenset({"combinedtagrow"})
+"""Tables newer than the first libraries: opening an existing file adds them, empty.
+
+Only whole tables: a new column of an existing table needs its own step.
+"""
 _ENGINES: dict[Path, Engine] = {}
 _MAX_REASON_LENGTH = 200
 _MAX_LISTED = 3
@@ -145,15 +154,19 @@ def _read_schema(db_path: Path) -> dict[str, set[str]] | None:
     # A plain connection that only reads. Closing it can still checkpoint a
     # leftover WAL file; ``mode=ro`` could not recover a hot journal.
     with closing(sqlite3.connect(db_path)) as connection:
-        objects = connection.execute("SELECT type, name FROM sqlite_master").fetchall()
-        if not objects:
-            return None
-        query = "SELECT name FROM pragma_table_info(?)"
-        return {
-            name.lower(): {row[0].lower() for row in connection.execute(query, (name,))}
-            for kind, name in objects
-            if kind == "table"  # a view can't stand for a table
-        }
+        objects = connection.execute("SELECT 1 FROM sqlite_master").fetchone()
+        return _columns(connection) if objects else None
+
+
+def _columns(connection: sqlite3.Connection) -> dict[str, set[str]]:
+    """Return each table's columns (lower case)."""
+    # A view can't stand for a table.
+    tables = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    query = "SELECT name FROM pragma_table_info(?)"
+    return {
+        name.lower(): {row[0].lower() for row in connection.execute(query, (name,))}
+        for (name,) in tables.fetchall()
+    }
 
 
 def _create_tables(db_path: Path) -> None:
@@ -167,6 +180,56 @@ def _create_tables(db_path: Path) -> None:
             connection.commit()
     finally:
         engine.dispose()
+
+
+def _existing_file_uri(path: PurePath) -> str:
+    """Return the URI that opens the file for writing but never creates it.
+
+    Trap: not ``path.as_uri()``. For a network path that names the server as the
+    URI's host, which SQLite refuses; here the host stays empty.
+    """
+    text = path.as_posix()
+    root = "" if text.startswith("/") else "/"
+    return f"file://{root}{quote(text, safe='/:')}?mode=rw"
+
+
+def _add_tables(db_path: Path) -> list[str]:
+    """Add the ``ADDED_TABLES`` the file lacks; return what it still lacks.
+
+    All or nothing: when something else is missing too, nothing is written.
+    """
+    # Never creates the file: it can vanish after it was read.
+    uri = _existing_file_uri(db_path.absolute())
+    engine = create_engine(
+        "sqlite://",
+        creator=lambda: sqlite3.connect(uri, uri=True),
+        poolclass=NullPool,
+    )
+    try:
+        with engine.connect() as connection:
+            # The write lock first, then a new look: a second process waits, then
+            # finds the tables there.
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            missing = _missing(_connected_columns(connection))
+            if missing and ADDED_TABLES.issuperset(missing):
+                tables = [Deck.metadata.tables[name] for name in missing]
+                Deck.metadata.create_all(connection, tables=tables)
+                # ``create_all`` skips a table whose name a view has.
+                missing = _missing(_connected_columns(connection))
+                if not missing:
+                    connection.commit()
+            return missing
+    finally:
+        engine.dispose()
+
+
+def _connected_columns(connection: Connection) -> dict[str, set[str]]:
+    """Return ``_columns`` as this connection's transaction sees them."""
+    driver = connection.connection.driver_connection
+    if not isinstance(driver, sqlite3.Connection):
+        msg = f"expected a sqlite3 connection, got {driver!r}"
+        raise TypeError(msg)
+    return _columns(driver)
 
 
 def _missing(schema: dict[str, set[str]]) -> list[str]:
@@ -190,12 +253,14 @@ def open_library(path: str | Path | None = None) -> None:
 
     A missing file, or one that holds nothing at all (owner decision: an
     interrupted creation leaves one, and a second process can see one while the
-    first creates it), gets the models' tables. Any other file must have every
-    table and column of the models; extra ones are ignored. It is only read.
+    first creates it), gets the models' tables. A library that lacks only
+    ``ADDED_TABLES`` gets those (owner decision: no backup copy). Any other file
+    must have every table and column of the models; extra ones are ignored. It is
+    only read.
 
     Raises:
-        LibraryFileError: The file lacks a table or column (it is left
-            unchanged), or it can't be created or read.
+        LibraryFileError: The file lacks another table or column, or it can't be
+            created, read or given the added tables. It is left unchanged.
     """
     db_path = resolve_db_path(path)
     try:
@@ -208,7 +273,20 @@ def open_library(path: str | Path | None = None) -> None:
         msg = f"Opening the database {db_path} failed ({reason})."
         raise LibraryFileError(msg, reason) from error
     missing = _missing(schema)
+    if missing and ADDED_TABLES.issuperset(missing):
+        try:
+            missing = _add_tables(db_path)
+        except (OSError, sqlite3.Error, SQLAlchemyError) as error:
+            reason = _reason(error)
+            msg = (
+                f"The database {db_path} has to be updated once for this version of "
+                f"the app, and that failed ({reason}). It was left unchanged. Make "
+                f"sure the file can be written and no other program is using it."
+            )
+            raise LibraryFileError(msg, reason) from error
     if missing:
+        # Name what is wrong, not the tables the app would have added.
+        missing = [name for name in missing if name not in ADDED_TABLES] or missing
         listed = ", ".join(missing[:_MAX_LISTED])
         if len(missing) > _MAX_LISTED:
             listed += f", and {len(missing) - _MAX_LISTED} more"
@@ -222,6 +300,7 @@ def open_library(path: str | Path | None = None) -> None:
 
 
 __all__ = [
+    "ADDED_TABLES",
     "DB_ENV_VAR",
     "LibraryFileError",
     "default_db_path",

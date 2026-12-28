@@ -3,7 +3,7 @@
 The list is an ordered tuple of distinct, trimmed strings, in the user's own
 order. An entry's text alone decides its kind: ``core`` (exactly), inferred
 (starts with ``<prefix>:`` for a prefix in ``domain.tags.PREFIXES``), else a
-role tag. Arcane barrier and spellvoid (``TOTAL_STATS``) are loadout totals;
+role or combined tag. Arcane barrier and spellvoid (``TOTAL_STATS``) are loadout totals;
 their numbered forms are never offered.
 """
 
@@ -58,12 +58,12 @@ def _is_inferred(tag: str) -> bool:
 
 
 def is_role_stat(tag: str) -> bool:
-    """Return whether ``tag`` is a role tag: neither ``core`` nor inferred-shaped."""
+    """Return whether ``tag`` is a role or combined tag: not ``core`` or inferred."""
     return tag != CORE and not _is_inferred(tag)
 
 
 def stat_label(tag: str) -> str:
-    """Return the printed label of ``tag``; ``core`` and role tags are unchanged."""
+    """Return the printed label of ``tag``; ``core`` and your own tags are unchanged."""
     if not _is_inferred(tag):
         return tag
     prefix, _, value = tag.partition(":")
@@ -88,7 +88,7 @@ def tag_label(tag: str, role_names: Collection[str] = ()) -> str:
     """Return how the app shows ``tag``: its label (``stat_label``).
 
     An inferred tag whose label equals one of ``role_names`` (the deck's role
-    tags) adds its raw tag, ``red (pitch:1)``, so the two never read alike.
+    and combined tags) adds its raw tag, ``red (pitch:1)``, so the two never read alike.
     """
     shown = stat_label(tag)
     if shown != tag and shown in role_names:
@@ -172,8 +172,8 @@ def move_stat(tags: tuple[str, ...], tag: str, index: int) -> tuple[str, ...]:
 
 
 def prune_stats(tags: tuple[str, ...], role_names: frozenset[str]) -> tuple[str, ...]:
-    """Return ``tags`` without the role tags not in ``role_names``, order kept.
+    """Return ``tags`` without the role or combined tags not in ``role_names``.
 
-    ``core`` and inferred entries always stay.
+    ``core`` and inferred entries always stay; the order is kept.
     """
     return tuple(t for t in tags if not is_role_stat(t) or t in role_names)

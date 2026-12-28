@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.enums import (
     Pitch,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.services.startup import ProblemCode
 from fab_sideboard_companion.services.views.models import LoadoutPick, MatchupState
 
@@ -368,12 +369,30 @@ class RankingOut(BaseModel):
     rows: list[RankingRowOut]
 
 
+class FormulaOptionOut(_Out):
+    """One tag a formula can name (``FormulaOption``); ``label`` is how it reads."""
+
+    tag: str
+    kind: str
+    label: str
+
+
+class CombinedTagOut(_Out):
+    """One combined tag; its cards are the ranking of its name (none: no card)."""
+
+    name: str
+    formula: TagFormula
+    missing: list[FormulaOptionOut]
+
+
 class TagsOut(BaseModel):
     """The deck's tags (``TagsView``): per card, the options and each tag's order."""
 
     rows: list[CardTagRowOut]
     options: list[RankingOptionOut]
     rankings: list[RankingOut]
+    combined: list[CombinedTagOut]
+    formula_options: list[FormulaOptionOut]
 
 
 def tags_out(view: TagsView) -> TagsOut:
@@ -385,6 +404,10 @@ def tags_out(view: TagsView) -> TagsOut:
             RankingOut(tag=tag, rows=[RankingRowOut.model_validate(r) for r in rows])
             for tag, rows in sorted(view.rankings.items())
         ],
+        combined=[CombinedTagOut.model_validate(c) for c in view.combined],
+        formula_options=[
+            FormulaOptionOut.model_validate(o) for o in view.formula_options
+        ],
     )
 
 
@@ -394,6 +417,21 @@ class CardRolesIn(BaseModel):
     name: str
     pitch: Pitch
     tags: list[str]
+
+
+class CombinedTagIn(BaseModel):
+    """Create a combined tag."""
+
+    name: str
+    formula: TagFormula
+
+
+class CombinedTagEditIn(BaseModel):
+    """Give the combined tag ``name`` a name (the same one keeps it) and a formula."""
+
+    name: str
+    new_name: str
+    formula: TagFormula
 
 
 class CardCoreIn(BaseModel):

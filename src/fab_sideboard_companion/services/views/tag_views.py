@@ -1,4 +1,4 @@
-"""Pure builders of the Tags tab's views: card rows, rankings.
+"""Pure builders of the Tags tab's views: card rows, rankings, combined tags.
 
 ``services.tags_view`` reads the library and calls these; the screen only
 draws what they return. Counts follow the deck page: a card's Main count is
@@ -10,19 +10,21 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.tag_stats import tag_label
-from fab_sideboard_companion.domain.tags import CORE, PREFIXES
+from fab_sideboard_companion.domain.tags import CORE, PREFIXES, is_inferred_name
 lazy from fab_sideboard_companion.domain.cards import CardKey
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from fab_sideboard_companion.domain.decklist import DeckList
+    from fab_sideboard_companion.domain.tag_formula import TagFormula
     from fab_sideboard_companion.domain.tags import DeckTags
 
 KIND_LOCK = "lock"
 KIND_ROLE = "role"
+KIND_COMBINED = "combined"
 KIND_INFERRED = "inferred"
-_KIND_ORDER = {KIND_LOCK: 0, KIND_ROLE: 1, KIND_INFERRED: 2}
+_KIND_ORDER = {KIND_LOCK: 0, KIND_ROLE: 1, KIND_COMBINED: 2, KIND_INFERRED: 3}
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,7 @@ class RankingOption:
 
     @property
     def label(self) -> str:
-        """Return "tag label · role|inferred|lock · N cards"."""
+        """Return "tag label · role|combined|inferred|lock · N cards"."""
         noun = "card" if self.cards == 1 else "cards"
         return f"{self.shown or self.tag} · {self.kind} · {self.cards} {noun}"
 
@@ -64,12 +66,33 @@ class RankingRow:
 
 
 @dataclass(frozen=True)
+class FormulaOption:
+    """One tag a formula can name; ``label`` is how it reads (``tag_label``)."""
+
+    tag: str
+    kind: str
+    label: str
+
+
+@dataclass(frozen=True)
+class CombinedTagView:
+    """One combined tag; its cards are the ranking of ``name`` (none: no ranking)."""
+
+    name: str
+    formula: TagFormula
+    missing: tuple[FormulaOption, ...]
+    """The named tags that no card of the deck has."""
+
+
+@dataclass(frozen=True)
 class TagsView:
     """Everything the Tags tab shows for one deck."""
 
     rows: tuple[CardTagRow, ...]
     options: tuple[RankingOption, ...]
     rankings: Mapping[str, tuple[RankingRow, ...]]
+    combined: tuple[CombinedTagView, ...]
+    formula_options: tuple[FormulaOption, ...]
 
 
 def _counts(decklist: DeckList, key: CardKey) -> tuple[int, int]:
@@ -124,22 +147,67 @@ def _prefix_rank(tag: str) -> tuple[int, str]:
 
 
 def ranking_options(tags: DeckTags) -> tuple[RankingOption, ...]:
-    """Return the ranked tags: ``core`` first, role tags, then inferred ones.
+    """Return the ranked tags: ``core``, role tags, combined tags, inferred ones.
 
-    Role tags sort by name; inferred tags by ``PREFIXES`` order, then name.
+    Your own tags sort by name; inferred tags by ``PREFIXES`` order, then name.
     """
-    roles = tags.role_tag_names
+    own = tags.own_tag_names
     options = []
     for ranking in tags.rankings:
-        if ranking.tag == CORE:
-            kind = KIND_LOCK
-        elif ranking.tag in roles:
-            kind = KIND_ROLE
-        else:
-            kind = KIND_INFERRED
-        shown = tag_label(ranking.tag, roles)
+        kind = KIND_LOCK if ranking.tag == CORE else card_tag_kind(tags, ranking.tag)
+        shown = tag_label(ranking.tag, own)
         options.append(RankingOption(ranking.tag, kind, len(ranking.order), shown))
     return tuple(sorted(options, key=option_order))
+
+
+def card_tag_kind(tags: DeckTags, tag: str) -> str:
+    """Return the kind of a card tag but ``core``; one no card has can be a role tag."""
+    if tag in tags.combined_names:
+        return KIND_COMBINED
+    return KIND_INFERRED if is_inferred_name(tag) else KIND_ROLE
+
+
+def unranked_options(tags: DeckTags) -> tuple[RankingOption, ...]:
+    """Return your own tags that no card of the deck has now."""
+    ranked = {ranking.tag for ranking in tags.rankings}
+    return tuple(
+        RankingOption(name, card_tag_kind(tags, name), 0)
+        for name in sorted(tags.own_tag_names - ranked)
+    )
+
+
+def combined_views(tags: DeckTags) -> tuple[CombinedTagView, ...]:
+    """Return the combined tags by name."""
+    own = tags.own_tag_names
+    ranked = {ranking.tag for ranking in tags.rankings}
+
+    def option(tag: str) -> FormulaOption:
+        return FormulaOption(tag, card_tag_kind(tags, tag), tag_label(tag, own))
+
+    return tuple(
+        CombinedTagView(
+            name=combined.name,
+            formula=combined.formula,
+            missing=tuple(map(option, sorted(combined.formula.names() - ranked))),
+        )
+        for combined in sorted(tags.combined, key=lambda c: c.name)
+    )
+
+
+def formula_options(tags: DeckTags) -> tuple[FormulaOption, ...]:
+    """Return the tags a formula can name, in the order of ``ranking_options``.
+
+    Every tag a card of the deck has but ``core``, and your own tags without one.
+    """
+    own = tags.own_tag_names
+    options = sorted(
+        (*ranking_options(tags), *unranked_options(tags)), key=option_order
+    )
+    return tuple(
+        FormulaOption(option.tag, option.kind, tag_label(option.tag, own))
+        for option in options
+        if option.kind != KIND_LOCK
+    )
 
 
 def option_order(option: RankingOption) -> tuple[int, int, str]:
@@ -175,4 +243,6 @@ def build(decklist: DeckList, tags: DeckTags) -> TagsView:
         rows=card_tag_rows(decklist, tags),
         options=options,
         rankings={o.tag: ranking_rows(o.tag, decklist, tags) for o in options},
+        combined=combined_views(tags),
+        formula_options=formula_options(tags),
     )

@@ -21,6 +21,8 @@ from fab_sideboard_companion.api.schemas import (
     CardCoreIn,
     CardRolesIn,
     CheckIn,
+    CombinedTagEditIn,
+    CombinedTagIn,
     DeckOut,
     DeckSummaryOut,
     EditIn,
@@ -335,6 +337,36 @@ def deck_tags(deck_id: DeckId) -> TagsOut:
 def set_card_tags(deck_id: DeckId, body: CardRolesIn) -> Response:
     """Give a card exactly these role tags."""
     services.set_role_tags(deck_id, CardKey(body.name, body.pitch), body.tags)
+    return Response(status_code=204)
+
+
+# A name goes in the body or the query, never in the path: it may hold a "/".
+@decks_router.post(
+    "/decks/{deck_id}/tags/combined", operation_id="add_combined_tag", status_code=204
+)
+def add_combined_tag(deck_id: DeckId, body: CombinedTagIn) -> Response:
+    """Create a combined tag."""
+    services.add_combined_tag(deck_id, body.name, body.formula)
+    return Response(status_code=204)
+
+
+@decks_router.put(
+    "/decks/{deck_id}/tags/combined", operation_id="edit_combined_tag", status_code=204
+)
+def edit_combined_tag(deck_id: DeckId, body: CombinedTagEditIn) -> Response:
+    """Rename a combined tag, everywhere it is used, and set its formula."""
+    services.edit_combined_tag(deck_id, body.name, body.new_name, body.formula)
+    return Response(status_code=204)
+
+
+@decks_router.delete(
+    "/decks/{deck_id}/tags/combined",
+    operation_id="delete_combined_tag",
+    status_code=204,
+)
+def delete_combined_tag(deck_id: DeckId, name: str) -> Response:
+    """Delete a combined tag no formula and no rule uses."""
+    services.delete_combined_tag(deck_id, name)
     return Response(status_code=204)
 
 

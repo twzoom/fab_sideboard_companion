@@ -148,7 +148,9 @@ Decks live in one SQLite file, `library.db`, in the OS user data folder (on Wind
 `%LOCALAPPDATA%\fab-sideboard-companion\library.db`). Set `FAB_SIDEBOARD_DB` to another file to override it
 (`get_engine(path)` overrides both). `store.db.open_library()` creates a new file from the models (`store/models.py`);
 a file that holds nothing at all counts as new. Any other file opens when it has every table and column of the models
-(extra ones are ignored), else it is refused with `LibraryFileError` and left unchanged.
+(extra ones are ignored), else it is refused with `LibraryFileError` and left unchanged. The one exception: a library
+that lacks only tables of `store.db.ADDED_TABLES` gets those, empty, in one transaction (no backup copy). When it can't
+be written it is refused until that worked once.
 Code reads and writes decks and their versions through `store.repo` (functions take a session; the caller commits).
 Imports and syncs go through `changes`: the caller names a `sync_target.SyncTarget` (a saved deck or `NEW_DECK`), then
 `sync_stage.stage_sync` (nothing saved; returns a `StagedSync`; `fmt=` answers a `FormatNeededError`;
@@ -162,17 +164,22 @@ every deck, `pending_summary`/`dismiss_summary` hold it (the app drops an unflag
 
 There are no migrations: a change to the models must keep the files that exist working.
 
-- A new table or column: existing files lack it and are refused.
+- A new table: add its name to `ADDED_TABLES`, and freeze the new schema as a second fixture beside
+  `library_combined_tags.sql`.
+- A new column: existing files lack it and are refused.
 - A looser model (a column made nullable, a UNIQUE or CHECK constraint dropped or widened, a new enum value): the file
   opens, but writing the new values fails.
 - A stricter model, or a changed `ON DELETE`: existing files don't get it.
 
-Each of these needs a step that updates the files, or migrations again. A new `NOT NULL` column then needs a server
-default, or older versions of the app can't write to the updated file. A table or a nullable column can be removed from
-the models alone. A `NOT NULL` column without a default can't: inserts into existing files would fail, so keep writing
-it (`PendingReviewRow.at`). `test_the_models_fit_an_existing_library` (`tests/store/test_db.py`) guards the columns
-and constraints against the frozen schema of existing files. It can't see a changed JSON format (`RULE_JSON_VERSION`,
-stored review stages): convert those on load.
+Each of these but the new table needs a step that updates the files, or migrations again. A new `NOT NULL` column then
+needs a server default, or older versions of the app can't write to the updated file. A table or a nullable column can
+be removed from the models alone. A `NOT NULL` column without a default can't: inserts into existing files would fail,
+so keep writing it (`PendingReviewRow.at`). `test_the_models_fit_an_existing_library` (`tests/store/test_db.py`) guards
+the columns and constraints against the frozen schema of existing files. It can't see a changed JSON format
+(`RULE_JSON_VERSION`, stored review stages, `FORMULA_JSON_VERSION`): convert those on load.
+
+An older version of the app still opens a library with added tables. It keeps the combined tags' formulas, but its next
+tag edit or sync of a deck drops them from the statistic list and forgets the order of their cards.
 
 App-wide settings live in the same file (`appsetting` table, `store.repo`): whether
 unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the pitch count flag
@@ -180,7 +187,9 @@ unreleased heroes are listed (`get_`/`set_show_unreleased`, on by default), the 
 `domain.hero_names`) and the PDF layout (`get_`/`set_`/`delete_pdf_layout`, text from `PdfSettings.layout_json`).
 
 A deck's sideboard plan is read and written through `store.plans` (same conventions as `store.repo`), as domain
-values: `load_tags`/`save_tags` (`DeckTags`: role tags, core lock, rankings, opponent tags), `load_stat_tags`/
+values: `load_tags`/`save_tags` (`DeckTags`: role and combined tags, core lock, rankings, opponent tags; a combined tag
+is a `domain.tag_formula.TagFormula`, evaluated by `DeckTags.tags_for`), `rename_combined_tag` (formulas, ranking, rules
+and statistic list) and `delete_combined_tag` (refused while a formula or rule uses it), `load_stat_tags`/
 `save_stat_tags` (the match-deck statistic tags in order; helpers in `domain.tag_stats`), `save_rule`/
 `delete_rule`/`list_rules` (`Rule`, by priority), `add_rule_last`/`reorder_rules` (new rules go last; reorder
 rewrites `Rule.priority` of a whole scope), `rename_opponent_tag` (tags and rules in one

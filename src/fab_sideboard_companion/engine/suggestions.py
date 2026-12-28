@@ -28,7 +28,9 @@ Four patterns (owner decisions):
   removed tag line ``C`` and an added tag line ``A`` for ``T``, counting the
   smallest number of cut/added cards any of those heroes has. Both lines have
   the same count, also capped by the fewest ``A`` cards any of them adds. ``C``
-  is never ``core``; of several ``A`` the largest count wins (then the name).
+  is never ``core``; of several ``A`` the largest count wins, then a combined tag
+  (owner decision: it never holds more cards than the tags it joins with AND, so it
+  could only tie), then the name.
   Not offered when a general rule for ``T`` already has those tag lines.
 * ``MissingTag``: at least ``MIN_UNTAGGED_HEROES`` heroes bring a card in and no
   one opponent tag is on all of them. The tag name is left to the user. Not offered
@@ -321,16 +323,17 @@ def _shared_card_tag(
     tag: str,
     heroes: tuple[CardKey, ...],
     pairs: Mapping[CardKey, Mapping[tuple[str, str], int]],
+    combined: frozenset[str],
 ) -> list[Suggestion]:
     shared = set.intersection(*(set(pairs[h]) for h in heroes))
     counts = {pair: min(pairs[h][pair] for h in heroes) for pair in shared}
     existing = _general_tag_swaps(rules, tag)
     found: list[Suggestion] = []
     for cut_tag in sorted({cut for cut, _ in shared}):
-        # The largest count wins, then the add tag's name.
+        # The largest count wins, then a combined tag, then the add tag's name.
         count, add_tag = min(
             ((counts[pair], pair[1]) for pair in shared if pair[0] == cut_tag),
-            key=lambda choice: (-choice[0], choice[1]),
+            key=lambda choice: (-choice[0], choice[1] not in combined, choice[1]),
         )
         if any(
             cut == cut_tag and add == add_tag and n >= count for cut, add, n in existing
@@ -476,7 +479,9 @@ def suggest_rules(
         if len(heroes) < MIN_TAG_HEROES:
             continue
         shared_tag += _shared_opponent_tag(rule_list, tag, heroes, ins)
-        shared_card += _shared_card_tag(rule_list, tag, heroes, pairs)
+        shared_card += _shared_card_tag(
+            rule_list, tag, heroes, pairs, tags.combined_names
+        )
     outs = {hero: hero_outs(plans) for hero, plans in heroes_swaps.items()}
     repeated = _repeated_swaps(
         rule_list, matchups, {Side.ADD: ins, Side.REMOVE: outs}, shared_tag

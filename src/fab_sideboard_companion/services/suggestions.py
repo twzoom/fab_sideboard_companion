@@ -37,7 +37,7 @@ def suggestions(deck_id: int) -> tuple[suggestion_views.SuggestionRow, ...]:
         except DECK_UNREADABLE:
             return ()
         namer = _hero_namer(session, deck.format, cards)
-    return suggestion_views.suggestion_rows(found, namer, inputs.tags.role_tag_names)
+    return suggestion_views.suggestion_rows(found, namer, inputs.tags.own_tag_names)
 
 
 def suggestion_entries(

@@ -514,6 +514,36 @@ export type ColorWarningModel = {
 };
 
 /**
+ * CombinedTagEditIn
+ *
+ * Give the combined tag ``name`` a name (the same one keeps it) and a formula.
+ */
+export type CombinedTagEditIn = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * New Name
+     */
+    new_name: string;
+    formula: TagFormula;
+};
+
+/**
+ * CombinedTagIn
+ *
+ * Create a combined tag.
+ */
+export type CombinedTagIn = {
+    /**
+     * Name
+     */
+    name: string;
+    formula: TagFormula;
+};
+
+/**
  * ConfirmIn
  *
  * Confirm this draft.
@@ -3052,6 +3082,25 @@ export type SuggestionOut = {
 };
 
 /**
+ * TagFormula
+ *
+ * Tags and groups joined by one operator: ``all`` is AND, ``any`` is OR.
+ *
+ * Not ``strict`` (unlike ``rules.MODEL_CONFIG``): it is also an API body, and
+ * FastAPI validates parsed JSON, where the tuple arrives as a list.
+ */
+export type TagFormula = {
+    /**
+     * Op
+     */
+    op: 'all' | 'any';
+    /**
+     * Parts
+     */
+    parts: Array<string | TagFormula>;
+};
+
+/**
  * TagsOut
  *
  * The deck's tags (``TagsView``): per card, the options and each tag's order.
@@ -4032,6 +4081,137 @@ export type SetCardTagsResponses = {
 };
 
 export type SetCardTagsResponse = SetCardTagsResponses[keyof SetCardTagsResponses];
+
+export type DeleteCombinedTagData = {
+    body?: never;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query: {
+        /**
+         * Name
+         */
+        name: string;
+    };
+    url: '/api/decks/{deck_id}/tags/combined';
+};
+
+export type DeleteCombinedTagErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type DeleteCombinedTagError = DeleteCombinedTagErrors[keyof DeleteCombinedTagErrors];
+
+export type DeleteCombinedTagResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteCombinedTagResponse = DeleteCombinedTagResponses[keyof DeleteCombinedTagResponses];
+
+export type AddCombinedTagData = {
+    body: CombinedTagIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/tags/combined';
+};
+
+export type AddCombinedTagErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type AddCombinedTagError = AddCombinedTagErrors[keyof AddCombinedTagErrors];
+
+export type AddCombinedTagResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type AddCombinedTagResponse = AddCombinedTagResponses[keyof AddCombinedTagResponses];
+
+export type EditCombinedTagData = {
+    body: CombinedTagEditIn;
+    path: {
+        /**
+         * Deck Id
+         */
+        deck_id: number;
+    };
+    query?: never;
+    url: '/api/decks/{deck_id}/tags/combined';
+};
+
+export type EditCombinedTagErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorOut;
+    /**
+     * Invalid request
+     */
+    422: ErrorOut;
+    /**
+     * Internal error
+     */
+    500: ErrorOut;
+    /**
+     * The decks can't be used yet
+     */
+    503: ErrorOut;
+};
+
+export type EditCombinedTagError = EditCombinedTagErrors[keyof EditCombinedTagErrors];
+
+export type EditCombinedTagResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type EditCombinedTagResponse = EditCombinedTagResponses[keyof EditCombinedTagResponses];
 
 export type SetCardCoreData = {
     body: CardCoreIn;

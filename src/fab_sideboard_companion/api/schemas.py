@@ -18,6 +18,7 @@ from fab_sideboard_companion.domain.enums import (
     Pitch,
     TurnOrder,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.services.startup import ProblemCode
 from fab_sideboard_companion.services.views.models import LoadoutPick, MatchupState
 
@@ -394,6 +395,21 @@ class CardRolesIn(BaseModel):
     name: str
     pitch: Pitch
     tags: list[str]
+
+
+class CombinedTagIn(BaseModel):
+    """Create a combined tag."""
+
+    name: str
+    formula: TagFormula
+
+
+class CombinedTagEditIn(BaseModel):
+    """Give the combined tag ``name`` a name (the same one keeps it) and a formula."""
+
+    name: str
+    new_name: str
+    formula: TagFormula
 
 
 class CardCoreIn(BaseModel):

@@ -163,6 +163,89 @@ def test_tags_save_at_once(
     assert ranking["rows"][0]["key"]["name"] == "Sink Below"
 
 
+def _formula(*parts: str, op: str = "all") -> dict:
+    return {"op": op, "parts": list(parts)}
+
+
+def test_combined_tags_save_at_once(
+    client: TestClient, library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = _deck(text_export)
+    url = f"/api/decks/{deck_id}/tags/combined"
+    group = _formula("type:defense-reaction", "pitch:2", op="any")
+    made = client.post(
+        url,
+        json={
+            "name": " Red / DR ",
+            "formula": {"op": "all", "parts": ["pitch:1", group]},
+        },
+    )
+    nested = client.post(url, json={"name": "Outer", "formula": _formula("Red / DR")})
+    assert (made.status_code, nested.status_code) == (204, 204)
+
+    def cards(tag: str) -> list[str]:
+        tags = client.get(f"/api/decks/{deck_id}/tags").json()
+        found = [r["rows"] for r in tags["rankings"] if r["tag"] == tag]
+        return [row["key"]["name"] for rows in found for row in rows]
+
+    assert "Sink Below" in cards("Red / DR")
+    assert cards("Outer") == cards("Red / DR")
+    edited = client.put(
+        url,
+        json={"name": "Red / DR", "new_name": "Red", "formula": _formula("pitch:1")},
+    )
+    assert edited.status_code == 204
+    assert cards("Red / DR") == []
+    assert cards("Outer") == cards("Red") == cards("pitch:1")
+    for name in ("Outer", "Red"):
+        assert client.delete(url, params={"name": name}).status_code == 204
+    assert cards("Red") == []
+
+
+def test_combined_tag_refusals(
+    client: TestClient, library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = _deck(text_export)
+    url = f"/api/decks/{deck_id}/tags/combined"
+    client.put(f"/api/decks/{deck_id}/tags/roles", json={**SINK, "tags": ["slow"]})
+    client.post(url, json={"name": "A", "formula": _formula("slow")})
+    client.post(url, json={"name": "B", "formula": _formula("A")})
+    before = client.get(f"/api/decks/{deck_id}/tags").json()
+
+    def edit(name: str, new_name: str, *parts: str) -> dict:
+        return {"name": name, "new_name": new_name, "formula": _formula(*parts)}
+
+    refused = [
+        (
+            client.post(url, json={"name": "A", "formula": _formula("pitch:1")}),
+            "already",
+        ),
+        (client.post(url, json={"name": "slow", "formula": _formula("A")}), "role tag"),
+        (client.post(url, json={"name": "C", "formula": _formula("typo")}), "'typo'"),
+        (
+            client.post(url, json={"name": "C", "formula": _formula("core")}),
+            "core lock",
+        ),
+        (client.put(url, json=edit("A", "A", "B")), "can't contain itself"),
+        # The rename happens before the formula is refused: neither is kept.
+        (client.put(url, json=edit("A", "Z", "typo")), "'typo'"),
+        (client.put(url, json=edit("A", "B", "slow")), "already in use"),
+        (client.put(url, json=edit("nope", "C", "slow")), "not a combined tag"),
+        (client.delete(url, params={"name": "A"}), "used by the formula of B"),
+    ]
+    for answer, words in refused:
+        assert answer.status_code == 422, words
+        assert answer.json()["error"]["code"] == "refused"
+        assert words in answer.json()["error"]["message"]
+    empty = client.post(url, json={"name": "C", "formula": _formula()})
+    assert empty.json()["error"]["code"] == "invalid_request"
+    assert client.get(f"/api/decks/{deck_id}/tags").json() == before
+
+    # A role tag taken off its last card stays in the formula, and may be saved.
+    client.put(f"/api/decks/{deck_id}/tags/roles", json={**SINK, "tags": []})
+    assert client.put(url, json=edit("A", "A", "slow", "pitch:1")).status_code == 204
+
+
 def test_settings_one_field(
     client: TestClient, library: services.core.Library, text_export: Callable[..., str]
 ) -> None:

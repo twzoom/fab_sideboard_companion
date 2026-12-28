@@ -1,12 +1,11 @@
 """Tests for where the app keeps its files."""
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion import paths
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
 
 
@@ -56,3 +55,25 @@ def test_data_dir_home_variable_wins(tmp_path: Path) -> None:
     home = tmp_path / "isolated-home"
     assert paths.data_dir(package) == home / "data"
     assert paths.tools_dir(package) == home / ".tools"
+
+
+def test_scoring_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "isolated-home" / "data"
+    assert paths.scoring_dir() == home / "scoring-set"
+    monkeypatch.setenv(paths.SCORING_VARIABLE, str(tmp_path / "other"))
+    assert paths.scoring_dir() == tmp_path / "other"
+    assert paths.scoring_salt_file() == home / "scoring-salt"
+
+
+def test_scoring_dir_is_never_in_the_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(paths.HOME_VARIABLE)
+    monkeypatch.setattr(paths, "user_data_dir", lambda *_a, **_k: str(tmp_path / "u"))
+    assert paths.scoring_dir() == tmp_path / "u" / "scoring-set"
+    assert paths.scoring_salt_file() == tmp_path / "u" / "scoring-salt"
+
+
+def test_repo_ignores_a_scoring_set() -> None:
+    ignored = (Path(__file__).parents[1] / ".gitignore").read_text(encoding="utf-8")
+    assert {"scoring-set/", "scoring-salt"} <= set(ignored.splitlines())

@@ -571,7 +571,7 @@ def _pictured_hero(pdf: FabraryPdfExport, database: CardDatabase) -> Card:
         and normalize_name(card.key.name) == reading
     }
     if len(names) == 1:
-        return _hero(names.pop(), "page 1", database)
+        return hero_card(names.pop(), "page 1", database)
     reads = f"{what} that reads {pdf.hero_image_text!r}"
     if names:
         msg = f"{reads}, which matches several heroes ({_listed(names)}); {_TEXT_TOO}"
@@ -580,7 +580,13 @@ def _pictured_hero(pdf: FabraryPdfExport, database: CardDatabase) -> Card:
     raise FabraryDeckError([msg])
 
 
-def _hero(name: str, where: str, database: CardDatabase) -> Card:
+def hero_card(name: str, where: str, database: CardDatabase) -> Card:
+    """Return the hero card of a written name; ``where`` starts the errors.
+
+    Raises:
+        FabraryDeckError: an unknown name, or one that is no hero.
+
+    """
     try:
         versions = database.by_name(name)
     except UnknownCardError as error:
@@ -951,14 +957,18 @@ def _carry_over(
     return +side
 
 
-def _route(
+def route_counts(
     hero: CardKey,
     totals: Mapping[CardKey, int],
     side: Mapping[CardKey, int],
     database: CardDatabase,
     warnings: list[str],
 ) -> DeckList:
-    """Put each key into its zones by card data; drop what never counts."""
+    """Put each key into its zones by card data; drop what never counts.
+
+    ``side`` holds the copies of ``totals`` in the sideboard; ``warnings`` gets a
+    message per dropped card.
+    """
     zones: dict[str, Counter[CardKey]] = {
         name: Counter()
         for name in (
@@ -1015,12 +1025,12 @@ def _resolve(
     hero: Card | None = None
     try:
         if text is not None:
-            hero = _hero(text.hero, f"line {text.hero_line}", database)
+            hero = hero_card(text.hero, f"line {text.hero_line}", database)
         elif pdf is not None:
             hero = (
                 _pictured_hero(pdf, database)
                 if pdf.hero_image_box is not None
-                else _hero(pdf.hero, "page 1", database)
+                else hero_card(pdf.hero, "page 1", database)
             )
     except FabraryDeckError as error:
         errors.extend(error.errors)
@@ -1117,7 +1127,7 @@ def deck_from_exports(
             unsided = _unsided_report(matchups, totals, side, database)
     if previous is not None and (pdf is None or keep_split):
         side = _carry_over(totals, previous, database)
-    decklist = _route(hero.key, totals, side, database, warnings)
+    decklist = route_counts(hero.key, totals, side, database, warnings)
     return ImportedDeck(
         decklist=decklist,
         name=name,

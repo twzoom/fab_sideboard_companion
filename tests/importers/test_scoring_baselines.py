@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Format
 from fab_sideboard_companion.engine.plan_generator import (
     GeneratedPlan,
@@ -13,6 +14,7 @@ from fab_sideboard_companion.engine.plan_generator import (
 )
 from fab_sideboard_companion.importers.scoring.baselines import (
     MAX_SIMILAR,
+    RANDOM_FAMILY,
     SIMILAR_FAMILY,
     ChangeNothing,
     RandomSideboardCard,
@@ -54,6 +56,18 @@ def test_random_swaps_cards_of_one_kind(scoring_db: CardDatabase) -> None:
         assert not plan_problems(request, each)
         swaps.add((*line_counts(each.cards_in), *line_counts(each.cards_out)))
     assert swaps == {(STEELBLADE, SINK), (PARRY_BLADE, TALISHAR)}
+
+
+def test_random_without_a_sideboard_or_a_card_to_cut(scoring_db: CardDatabase) -> None:
+    hero = CardKey("Dorinthea Ironsong")
+    bare = DeckList(hero, scoring_db, main={SINK: 3})
+    request = PlanRequest(bare, Format.CC, GRAVY)
+    assert RandomSideboardCard().plan(request) == GeneratedPlan()
+    unarmed = DeckList(
+        hero, scoring_db, main={SINK: 3}, side_equipment={PARRY_BLADE: 1}
+    )
+    found = RandomSideboardCard().plan(PlanRequest(unarmed, Format.CC, GRAVY))
+    assert found == GeneratedPlan((PlanLine(PARRY_BLADE, 1, RANDOM_FAMILY),))
 
 
 def test_similar_does_what_most_decks_do(scoring_db: CardDatabase) -> None:

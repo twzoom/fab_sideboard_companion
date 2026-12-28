@@ -2,6 +2,7 @@
 
 import datetime as dt
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,11 @@ from fab_sideboard_companion import paths
 from fab_sideboard_companion.cards.database import CardDatabase, CardDataMissingError
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Format, Pitch
-from fab_sideboard_companion.importers.scoring.folder import add_deck, author_key
+from fab_sideboard_companion.importers.scoring.folder import (
+    MANIFEST_FILE,
+    add_deck,
+    author_key,
+)
 from fab_sideboard_companion.importers.scoring.reading import ReadDeck
 from fab_sideboard_companion.importers.scoring.schema import (
     CardCount,
@@ -85,7 +90,11 @@ def test_two_runs_write_the_same_reports(
     assert "precision / recall of cards in - / 0.0%" in out
     assert script.main([]) == 0
     assert _reports(scoring_set) == first
-    assert not any(b"Author" in text for text in first.values())
+    manifest = json.loads((scoring_set / MANIFEST_FILE).read_text(encoding="utf-8"))
+    keys = [entry["author_key"] for entry in manifest["decks"]]
+    assert all(keys)
+    for text in first.values():
+        assert not any(key.encode() in text for key in keys)
 
 
 def test_options_name_the_report(scoring_set: Path) -> None:

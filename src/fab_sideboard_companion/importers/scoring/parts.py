@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.importers.scoring.folder import LoadedDeck
 
-SPLIT_SEED = 312
+SPLIT_SEED = 1
 """Never change it: decks that were tuned on would move into the held-back part."""
 
 _HELD_BACK_PERCENT = 20

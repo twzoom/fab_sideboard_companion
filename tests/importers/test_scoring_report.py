@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.importers.scoring.baselines import BASELINES
-from fab_sideboard_companion.importers.scoring.parts import Part
+from fab_sideboard_companion.importers.scoring.parts import Part, part_of
 from fab_sideboard_companion.importers.scoring.report import build_report
 from fab_sideboard_companion.importers.scoring.schema import Split, SplitKind
 from fab_sideboard_companion.importers.scoring.score import score_set
@@ -23,12 +23,14 @@ AUTHOR = "0123456789abcdef"
 
 def test_report(scoring_db: CardDatabase) -> None:
     first, second, third = numbers_in(Part.TUNING, scoring_db, 3)
+    scored = loaded_deck(scoring_db, first, author_key=AUTHOR)
+    assert part_of(scored) is Part.TUNING
     guide = small_deck().model_copy(update={"split": Split(kind=SplitKind.STATED)})
     twin = deck_with(plan(steelblade=2, sink=1, main=2), main=2)
     decks = [
-        loaded_deck(scoring_db, first),
+        scored,
         loaded_deck(scoring_db, second, deck=twin),
-        loaded_deck(scoring_db, third, deck=guide, author_key=AUTHOR),
+        loaded_deck(scoring_db, third, deck=guide),
     ]
     text = build_report(
         "similar", score_set(decks, BASELINES["similar"]), card_data="vault-x"

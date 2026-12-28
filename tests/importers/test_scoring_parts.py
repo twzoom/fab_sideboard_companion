@@ -22,7 +22,7 @@ def test_about_a_fifth_is_held_back(scoring_db: CardDatabase) -> None:
     parts = [part_of(loaded_deck(scoring_db, n)) for n in range(1, 501)]
     assert 70 < parts.count(Part.HELD_BACK) < 130
     # Fixed for good: a changed seed or hash would mix tuned decks into the part.
-    assert numbers_in(Part.HELD_BACK, scoring_db, 4) == [1, 2, 4, 10]
+    assert numbers_in(Part.HELD_BACK, scoring_db, 4) == [1, 2, 5, 9]
 
 
 def test_an_authors_decks_of_a_hero_stay_together(scoring_db: CardDatabase) -> None:

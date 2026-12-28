@@ -97,7 +97,7 @@ def _missed(
             if swap.goes_in is goes_in:
                 counts[other(swap)] += swap.count
         ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-        return ", ".join(f"{count} {key}" for key, count in ranked) or "-"
+        return "; ".join(f"{count} {key}" for key, count in ranked) or "-"
 
     ranked = sorted(
         groups.items(), key=lambda item: (-sum(s.count for s in item[1]), item[0])

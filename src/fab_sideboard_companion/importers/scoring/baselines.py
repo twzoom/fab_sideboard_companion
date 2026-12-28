@@ -8,6 +8,7 @@ it is scored on.
 import hashlib
 from collections import Counter, defaultdict
 from fractions import Fraction
+from functools import cache
 from typing import TYPE_CHECKING, override
 
 from fab_sideboard_companion.engine.plan_generator import (
@@ -94,7 +95,9 @@ class RandomSideboardCard(PlanGenerator):
         )
 
 
+@cache
 def _cards_of(deck: DeckList) -> Counter[CardKey]:
+    """Return all copies of the deck; kept, so never change the result."""
     return deck.main + deck.default_loadout + deck.sideboard
 
 

@@ -252,6 +252,10 @@ applies acknowledgments (fingerprints; the fat-deck marker for the over-60 warni
 stacking only) and `matchup_status(...)` gives `MatchupStatus.READY` (no open flag; the note never matters) or
 `NEEDS_ATTENTION`.
 
+`domain.opponent_profiles`: `load_opponent_profiles()` reads the shipped `opponent_profiles.toml` (how to add a hero
+is at its top) and `.profile(fmt, hero_name)` returns a `HeroProfile`, empty for a hero without an entry. A bad file
+raises `OpponentProfileError`. Nothing in the app reads it yet.
+
 ## Running the app
 
 ```sh

@@ -60,6 +60,10 @@ command = ["npm", "--prefix", "web", "run", "check"]
 "justfile" = ["tests/scripts/test_justfile.py"]
 # The icon art is data of `domain/icons.py`.
 "src/fab_sideboard_companion/domain/icon_art/" = ["tests/domain/test_icons.py"]
+# The shipped opponent profiles are data of `domain/opponent_profiles.py`.
+"src/fab_sideboard_companion/domain/opponent_profiles.toml" = [
+    "tests/domain/test_opponent_profiles.py",
+]
 ".claude/settings.json" = ["tests/test_workflow_files.py"]
 # The façade guards read the API and the scripts as source.
 "scripts/" = ["tests/services/test_services_facade.py"]

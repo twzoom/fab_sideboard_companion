@@ -13,6 +13,7 @@ from pathlib import Path
 PACKAGE = "fab_sideboard_companion/"
 REQUIRED = (
     "api/webapp/index.html",
+    "domain/opponent_profiles.toml",
     "importers/fabrary/ocr/eng.traineddata",
     "importers/fabrary/ocr/model.sha256",
     "importers/fabrary/ocr/LICENSE",

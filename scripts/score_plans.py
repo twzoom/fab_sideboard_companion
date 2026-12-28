@@ -4,11 +4,11 @@
 
 It runs every baseline (or the named generators) over the decks of the scoring set
 (docs/README.md "Scoring set") and compares each matchup with the player's real plan.
-Each generator gets a Markdown report in the set's folder, ``report-<generator>.md``;
+Each generator gets a Markdown report in the set's folder, ``report-<generator>``;
 the terminal shows the overall scores. The default is the tuning part. Use
 ``--held-back`` only for final scores, never while tuning: its report is
-``report-<generator>-held-back.md``. Decks whose split isn't exact are left out;
-``--all-splits`` scores them too (``report-<generator>-all-splits.md``). It needs the downloaded card data.
+``report-<generator>-held-back``. Decks whose split isn't exact are left out;
+``--all-splits`` scores them too (``report-<generator>-all-splits``). It needs the downloaded card data.
 """
 
 import argparse
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
             all_splits=args.all_splits,
             roles=card_roles(database),
         )
-        file = folder / f"report-{name}{suffix}.md"
+        file = (folder / f"report-{name}{suffix}").with_suffix(".md")
         file.write_text(
             build_report(name, score, card_data=version), encoding="utf-8", newline="\n"
         )

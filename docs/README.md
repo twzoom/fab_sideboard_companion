@@ -261,7 +261,7 @@ the card data doesn't know) is reported in `problems`, and the others load.
 **Scoring generators.** A generator of sideboard plans is an `engine.plan_generator.PlanGenerator`: a deck, a format and
 an opponent in, a `GeneratedPlan` out, each line labeled with its rule family. `just score-plans` runs the baselines
 (`importers/scoring/baselines.py`: change nothing, a random sideboard card, what most similar decks do) over the set
-and writes a `report-<generator>.md` per generator into its folder; a new generator joins `BASELINES`. It needs the
+and writes a Markdown `report-<generator>` per generator into its folder; a new generator joins `BASELINES`. It needs the
 card data. A report has the precision and recall of the cards in and out (overall, per rule family, hero and matchup)
 and the player's swaps no family explains. Scores by card role follow once cards have role tags
 (`score.ROLE_PREFIXES`).

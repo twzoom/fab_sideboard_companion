@@ -76,7 +76,11 @@ def scoring_set(card_db: CardDatabase, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _reports(folder: Path) -> dict[str, bytes]:
-    return {file.name: file.read_bytes() for file in folder.glob("report-*.md")}
+    return {
+        file.stem: file.read_bytes()
+        for file in folder.glob("report-*")
+        if file.suffix == ".md"
+    }
 
 
 def test_two_runs_write_the_same_reports(
@@ -85,7 +89,7 @@ def test_two_runs_write_the_same_reports(
     assert script.main([]) == 0
     out = capsys.readouterr().out
     first = _reports(scoring_set)
-    assert set(first) == {f"report-{n}.md" for n in ("nothing", "random", "similar")}
+    assert set(first) == {f"report-{n}" for n in ("nothing", "random", "similar")}
     assert "nothing: " in out
     assert "precision / recall of cards in - / 0.0%" in out
     assert script.main([]) == 0
@@ -100,7 +104,7 @@ def test_two_runs_write_the_same_reports(
 def test_options_name_the_report(scoring_set: Path) -> None:
     options = ["--generator", "similar", "--held-back", "--all-splits"]
     assert script.main(options) == 0
-    assert set(_reports(scoring_set)) == {"report-similar-held-back-all-splits.md"}
+    assert set(_reports(scoring_set)) == {"report-similar-held-back-all-splits"}
 
 
 def test_missing_set_or_card_data(

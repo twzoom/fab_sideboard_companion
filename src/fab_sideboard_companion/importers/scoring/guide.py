@@ -90,7 +90,8 @@ class _Block:
 
     name: str
     line: int
-    turn_order: TurnOrder | None = None
+    turn_order: tuple[int, TurnOrder | None] | None = None
+    """The turn order line's number and preference, when there is one."""
     cards_in: _Cards = field(default_factory=_Cards)
     cards_out: _Cards = field(default_factory=_Cards)
 
@@ -123,7 +124,9 @@ class _Parser:
             self.open_list = None
             self.blocks.append(_Block(opponent["name"], number))
         elif word in TURN_ORDERS and self.blocks:
-            self.blocks[-1].turn_order = TURN_ORDERS[word].preference
+            if self.blocks[-1].turn_order is not None:
+                self.errors.append((number, "a second turn order line"))
+            self.blocks[-1].turn_order = (number, TURN_ORDERS[word].preference)
         elif card := _CARD.fullmatch(line):
             self._card(number, card)
         else:
@@ -213,6 +216,26 @@ def _check_lines(block: _Block, decklist: DeckList, parser: _Parser) -> None:
     )
 
 
+def _turn_order(block: _Block, opponent: Opponent, parser: _Parser) -> TurnOrder | None:
+    """Return the plan's turn order; two that disagree are an error."""
+    if block.turn_order is None:
+        return opponent.turn_order
+    number, typed = block.turn_order
+    if opponent.turn_order not in {None, typed}:
+        problem = f"the turn order is not the one of 'vs {block.name}'"
+        parser.errors.append((number, problem))
+    return typed
+
+
+def _size(block: _Block, decklist: DeckList, database: CardDatabase) -> int:
+    """Return how many deck cards the plan plays."""
+    moved = Counter(block.cards_in.counts)
+    moved.subtract(block.cards_out.counts)
+    return decklist.match_deck_count + sum(
+        delta for key, delta in moved.items() if database.get(key).counts_in_match_deck
+    )
+
+
 def _failure(parser: _Parser) -> ScoringImportError:
     return ScoringImportError(
         [
@@ -262,7 +285,7 @@ def read_guide(
     notes: list[str] = []
     decklist = route_counts(hero.key, main + side, side, database, notes)
     heroes, names = database.heroes(fmt), aliases or HeroAliases({})
-    opponents: list[Opponent] = []
+    plans: list[tuple[_Block, Opponent, TurnOrder | None]] = []
     for block in parser.blocks:
         _check_lines(block, decklist, parser)
         opponent = read_opponent(block.name, heroes, aliases=names, mirror=hero.key)
@@ -270,25 +293,26 @@ def read_guide(
             problem = f"{block.name!r} is no one opponent of the format"
             parser.errors.append((block.line, problem))
         else:
-            opponents.append(opponent)
+            plans.append((block, opponent, _turn_order(block, opponent, parser)))
+    if parser.errors:
+        raise _failure(parser)
+    sizes = [_size(block, decklist, database) for block in parser.blocks]
+    parser.errors.extend(
+        (block.line, "this plan has no deck cards")
+        for block, size in zip(parser.blocks, sizes, strict=True)
+        if size < 1
+    )
     if parser.errors:
         raise _failure(parser)
 
     matchups = []
-    for block, opponent in zip(parser.blocks, opponents, strict=True):
-        moved = Counter(block.cards_in.counts)
-        moved.subtract(block.cards_out.counts)
-        size = decklist.match_deck_count + sum(
-            delta
-            for key, delta in moved.items()
-            if database.get(key).counts_in_match_deck
-        )
+    for (block, opponent, turn_order), size in zip(plans, sizes, strict=True):
         if note := _size_note(size, block, fmt):
             notes.append(note)
         matchups.append(
             ScoringMatchup(
                 opponent=opponent.key,
-                turn_order=opponent.turn_order or block.turn_order,
+                turn_order=turn_order,
                 deck_size=size,
                 cards_in=card_list(block.cards_in.counts),
                 cards_out=card_list(block.cards_out.counts),

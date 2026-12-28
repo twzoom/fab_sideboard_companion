@@ -1,7 +1,7 @@
 """A scoring set on disk: add decks, load them back, make author keys.
 
 The folder (``paths.scoring_dir``) is private: it lies outside the repository,
-and its own ``.gitignore`` hides it wherever it is copied. A deck goes in only
+and the ``.gitignore`` it gets when it has none hides it wherever it is copied. A deck goes in only
 when it would load again, so every name in a file is a name of the card data.
 """
 
@@ -10,7 +10,7 @@ import hmac
 import re
 import secrets
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
 from pydantic import ValidationError
 
@@ -47,6 +47,14 @@ class ScoringSetError(ValueError):
         """Join the reason and the problems into the message."""
         self.problems = problems
         super().__init__("\n".join((reason, *(f"- {each}" for each in problems))))
+
+
+class _Facts(TypedDict):
+    """The manifest facts that don't come from the read deck."""
+
+    source: SourceKind
+    card_data: str
+    author_key: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +148,28 @@ def _next_number(folder: Path, manifest: Manifest) -> int:
     return 1 + max((int(match[1]) for match in found if match), default=0)
 
 
+def _entry(file: str, read: ReadDeck, **facts: Unpack[_Facts]) -> ManifestEntry:
+    """Return the deck's manifest entry.
+
+    Raises:
+        ScoringSetError: a wrong author key or card data version.
+
+    """
+    try:
+        return ManifestEntry(
+            file=file,
+            hero=read.hero,
+            format=read.format,
+            updated=read.updated,
+            **facts,
+        )
+    except ValidationError as error:
+        problems = schema_problems(error)
+    # Outside the handler, as in ``_read_manifest``: the key may be a name.
+    msg = "The deck can't be listed in the manifest."
+    raise ScoringSetError(msg, problems)
+
+
 def add_deck(
     database: CardDatabase,
     read: ReadDeck,
@@ -156,7 +186,8 @@ def add_deck(
 
     Raises:
         ScoringSetError: the card data has no version or doesn't know a name of
-            the deck, or the manifest is not valid (it is left as it is).
+            the deck, ``author_key`` is no key, or the manifest is not valid (it
+            is left as it is).
 
     """
     folder = folder or paths.scoring_dir()
@@ -167,11 +198,9 @@ def add_deck(
         manifest = _read_manifest(folder)
     except FileNotFoundError:
         manifest = Manifest(version=1, decks=())
-    entry = ManifestEntry(
-        file=f"deck-{_next_number(folder, manifest):04d}.json",
-        hero=read.hero,
-        format=read.format,
-        updated=read.updated,
+    entry = _entry(
+        f"deck-{_next_number(folder, manifest):04d}.json",
+        read,
         source=source,
         card_data=database.version,
         author_key=author_key,

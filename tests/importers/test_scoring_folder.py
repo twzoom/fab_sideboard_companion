@@ -1,6 +1,7 @@
 """Tests for the scoring set's folder: add, load, reports and author keys."""
 
 import json
+import traceback
 from typing import TYPE_CHECKING
 
 import pytest
@@ -57,6 +58,10 @@ def test_only_known_names_go_in(
         add_deck(scoring_db, read_deck(named), SourceKind.PDF, folder=tmp_path)
     with pytest.raises(ScoringSetError, match="with a version"):
         add_deck(card_db, read_deck(), SourceKind.PDF, folder=tmp_path)
+    name = "Jane Doe"  # a traceback shows the code line of the call
+    with pytest.raises(ScoringSetError, match="author_key") as raised:
+        add_deck(scoring_db, read_deck(), SourceKind.PDF, author_key=name)
+    assert name not in "".join(traceback.format_exception(raised.value))
     assert not list(tmp_path.iterdir())
 
 

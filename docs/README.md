@@ -219,9 +219,10 @@ warnings (`Matchup.import_warnings`); every imported matchup keeps its Fabrary n
 ## Scoring set (`importers/scoring/`)
 
 A private folder of real decks and their plans, which the suggested sideboard plans (`docs/spec.md`) are scored on. It is
-`scoring-set` in the OS user data folder, also in a checkout; `FAB_SIDEBOARD_SCORING` names another folder. Its own
-`.gitignore` keeps git away from it. `manifest.json` lists the decks (hero, format, date, source, card data version);
-each has a `deck-NNNN.json` with its zones, how its split was found and its matchups (`schema.py`).
+`scoring-set` in the OS user data folder, also in a checkout; `FAB_SIDEBOARD_SCORING` names another folder (one of
+its own, not the user data folder or a repo). A new set gets a `.gitignore` that keeps git away from it.
+`manifest.json` lists the decks (hero, format, date, source, card data version); each has a `deck-NNNN.json` with its
+zones, how its split was found and its matchups (`schema.py`).
 
 No file ever holds a deck link or id, a deck, author or matchup name, a note or a registration pdf's personal data. A
 matchup whose name isn't clearly one opponent is left out. Decks of one author may share an `author_key`, a hash whose

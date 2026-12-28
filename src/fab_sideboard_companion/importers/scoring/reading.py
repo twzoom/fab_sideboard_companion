@@ -27,11 +27,16 @@ _TURN_ORDERS = {PlanKind.FIRST: TurnOrder.FIRST, PlanKind.SECOND: TurnOrder.SECO
 
 
 class ScoringImportError(ValueError):
-    """A deck can't go into the scoring set; ``problems`` lists every reason."""
+    """A deck can't go into the scoring set; ``problems`` lists every reason.
 
-    def __init__(self, problems: Sequence[str]) -> None:
+    ``notes`` are as in ``ReadDeck``: they may name people, so they are not in
+    the message, which a caller may log. A typed guide's problems quote its text.
+    """
+
+    def __init__(self, problems: Sequence[str], notes: Sequence[str] = ()) -> None:
         """Join the problems into the message."""
         self.problems = tuple(problems)
+        self.notes = tuple(notes)
         super().__init__("\n".join(problems))
 
 
@@ -80,8 +85,8 @@ def read_opponent(
 
     A hero of ``heroes``, a class or a talent, read as in the matchup import
     (``read_plan``; ``mirror`` is the deck's own hero), else a word of
-    ``ARCHETYPES`` ("Aggro???": Fabrary prints an icon as question marks). The
-    name of a custom plan is dropped: it may name a person.
+    ``ARCHETYPES`` and nothing else ("Aggro???": Fabrary prints an icon as question
+    marks). The name of a custom plan is dropped: it may name a person.
     """
     plan = read_plan(name, heroes, aliases=aliases, mirror=mirror)
     if plan is not None:

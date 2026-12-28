@@ -78,13 +78,13 @@ def read_exports(
     """Read a deck from a parsed registration pdf (``importers.parse_exports``).
 
     A card list txt parsed along with it settles the names and the format the
-    pdf leaves open; ``fmt`` settles only the format. ``updated`` is when the
+    pdf leaves open; ``fmt`` settles the format of a pdf alone. ``updated`` is when the
     deck was last changed. A matchup whose name isn't clearly one opponent
     (``read_opponent``) is left out with a note, after it was used for the split.
 
     Raises:
         ScoringImportError: no pdf, a format left open, or no matchup that can
-            be read.
+            be read (the error's ``notes`` say why).
         ImportFailedError: as ``build_deck``.
 
     """
@@ -119,7 +119,7 @@ def read_exports(
             )
         )
     if not matchups:
-        raise ScoringImportError([*notes, "No matchup of the pdf can be read."])
+        raise ScoringImportError(["No matchup of the pdf can be read."], notes)
     return ReadDeck(
         hero=decklist.hero,
         format=built.format,

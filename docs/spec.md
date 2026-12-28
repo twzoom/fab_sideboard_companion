@@ -865,8 +865,8 @@ spelling wins, then the one on the most heroes, then the first by name. The play
   load, so existing library files need a step for it.
 
 **Data.** The playbook is scored, and its weights fitted, on real plans from public Fabrary decks
-(`docs/fabrary.md` "Crawling public decks"), on the owner's own decks and on published guides. They are kept in a
-private scoring set (`docs/README.md` "Scoring set").
+(`docs/fabrary.md` "Crawling public decks"), on the owner's own decks, on volunteered registration
+pdfs and on published guides. They are kept in a private scoring set (`docs/README.md` "Scoring set").
 
 ## Meta shifts
 

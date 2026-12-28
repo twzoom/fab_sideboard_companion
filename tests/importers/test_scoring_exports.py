@@ -181,8 +181,10 @@ def test_exports_that_cannot_be_read(scoring_db: CardDatabase) -> None:
     with pytest.raises(ScoringImportError, match="registration pdf is needed"):
         read_exports(scoring_db, text_only, updated=UPDATED)
     for parsed in (_parsed(), _parsed(_matchup("Jane Doe", 4, {}))):
-        with pytest.raises(ScoringImportError, match="No matchup of the pdf"):
+        with pytest.raises(ScoringImportError, match="No matchup of the pdf") as raised:
             read_exports(scoring_db, parsed, updated=UPDATED)
+        assert "Jane" not in str(raised.value)
+    assert "Jane" in raised.value.notes[0]
 
 
 @pytest.mark.slow

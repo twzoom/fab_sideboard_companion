@@ -95,6 +95,9 @@ def test_read_guide(scoring_db: CardDatabase, tmp_path: Path) -> None:
         ("+2x", "+3x", "line 15: 3x Glistening Steelblade (yellow), but the sideboar"),
         ("-1x Sink", "-4x Sink", "line 17: 4x Sink Below (red), but the main deck ha"),
         ("VS Aggro\n", "VS Aggro\nBy Jane Doe\n", "line 21: can't read"),
+        ("Go second", "Go second\nGo first", "line 15: a second turn order line"),
+        ("Shipwrecked Looter", "Shipwrecked Looter 1st", "line 14: the turn order"),
+        ("VS Aggro\n", "VS Aggro\n-3x Sink Below (red)", "line 20: this plan has no"),
     ],
 )
 def test_guide_errors(

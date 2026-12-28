@@ -173,10 +173,10 @@ There are no migrations: a change to the models must keep the files that exist w
 
 Each of these but the new table needs a step that updates the files, or migrations again. A new `NOT NULL` column then
 needs a server default, or older versions of the app can't write to the updated file. A table or a nullable column can
-be removed from the models alone. A `NOT NULL` column without a default can't: inserts into existing files would fail, so keep writing
-it (`PendingReviewRow.at`). `test_the_models_fit_an_existing_library` (`tests/store/test_db.py`) guards the columns
-and constraints against the frozen schema of existing files. It can't see a changed JSON format (`RULE_JSON_VERSION`,
-stored review stages, `FORMULA_JSON_VERSION`): convert those on load.
+be removed from the models alone. A `NOT NULL` column without a default can't: inserts into existing files would fail,
+so keep writing it (`PendingReviewRow.at`). `test_the_models_fit_an_existing_library` (`tests/store/test_db.py`) guards
+the columns and constraints against the frozen schema of existing files. It can't see a changed JSON format
+(`RULE_JSON_VERSION`, stored review stages, `FORMULA_JSON_VERSION`): convert those on load.
 
 An older version of the app still opens a library with added tables. It keeps the combined tags' formulas, but its next
 tag edit or sync of a deck drops them from the statistic list and forgets the order of their cards.

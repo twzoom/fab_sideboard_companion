@@ -227,7 +227,7 @@ def test_combined_tag_refusals(
             "core lock",
         ),
         (client.put(url, json=edit("A", "A", "B")), "can't contain itself"),
-        # The rename happens before the formula is refused: neither is kept.
+        # Neither the new name nor the formula is kept.
         (client.put(url, json=edit("A", "Z", "typo")), "'typo'"),
         (client.put(url, json=edit("A", "B", "slow")), "already in use"),
         (client.put(url, json=edit("nope", "C", "slow")), "not a combined tag"),
@@ -250,6 +250,8 @@ def test_combined_tag_refusals(
     ]
     assert shown[0]["missing"] == [{"tag": "slow", "kind": "role", "label": "slow"}]
     assert client.put(url, json=edit("A", "A", "slow", "pitch:1")).status_code == 204
+    # The name it frees can be its own new one.
+    assert client.put(url, json=edit("A", "slow", "pitch:1")).status_code == 204
 
 
 def test_settings_one_field(

@@ -416,8 +416,8 @@ class CardTarget(BaseModel):
 class TagTarget(BaseModel):
     """A line's target: cards that match a tag, picked by the tag's ranking.
 
-    Tags are inferred (``kw:go-again``) or role tags, matched exactly as
-    typed. ``concentrate`` (remove lines only) cuts every copy of the top card
+    Tags are inferred (``kw:go-again``), role or combined tags, matched exactly
+    as typed. ``concentrate`` (remove lines only) cuts every copy of the top card
     before moving on (spec "How tag swaps pick cards").
     """
 

@@ -1,8 +1,8 @@
 """Rewrite a rule when an opponent tag or a combined tag is renamed.
 
 Pure functions on ``Rule`` values; ``DeckTags.rename_opponent_tag`` and
-``rename_combined`` do the tags, ``store/plans.py`` applies both in one transaction. An untouched rule is
-returned as the same object.
+``rename_combined`` do the tags, ``store/plans.py`` applies both in one
+transaction. An untouched rule is returned as the same object.
 """
 
 from fab_sideboard_companion.domain.cards import CardKey

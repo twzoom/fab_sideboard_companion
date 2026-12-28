@@ -303,6 +303,57 @@ test("a combined tag is built from tags and a group", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+test("tags are typed one after the other; two equal groups can't be saved", async () => {
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "+ New combined tag" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "X");
+  const add = dialog.getByRole("combobox", { name: "Add a tag" });
+  await userEvent.type(add, "att");
+  await userEvent.click(await screen.findByRole("option", { name: "attack" }));
+  expect(add).toHaveValue("");
+  await userEvent.type(add, "all");
+  await userEvent.click(await screen.findByRole("option", { name: "ally" }));
+  expect(dialog.getByRole("region", { name: "Formula" })).toHaveTextContent("attack AND ally");
+  for (const at of [0, 1]) {
+    await userEvent.click(dialog.getByRole("button", { name: "+ Group" }));
+    const box = dialog.getAllByRole("combobox", { name: "Add a tag to the group" })[at];
+    await userEvent.click(box as HTMLElement);
+    await userEvent.click(await screen.findByRole("option", { name: "cost 0" }));
+  }
+  expect(dialog.getByText(/Two groups are the same/)).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("a save that ends late doesn't close the next dialog", async () => {
+  let finish = () => {};
+  const waiting = new Promise<Response>((resolve) => {
+    finish = () => resolve(noContent());
+  });
+  let lists = 0;
+  open({
+    "/api/decks/1/tags": () => {
+      lists += 1;
+      return json(COMBINED);
+    },
+    "/api/decks/1/tags/combined": () => waiting,
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Edit Openers" }));
+  const first = within(await screen.findByRole("dialog"));
+  await userEvent.click(first.getByRole("button", { name: "Save" }));
+  await userEvent.click(first.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await userEvent.click(screen.getByRole("button", { name: "+ New combined tag" }));
+  const name = within(await screen.findByRole("dialog")).getByRole("textbox", { name: "Name" });
+  await userEvent.type(name, "Next");
+  finish();
+  await waitFor(() => expect(lists).toBe(2));
+  // The list is there again, so the first save is over.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(name).toBeVisible();
+  expect(name).toHaveValue("Next");
+});
+
 test("a combined tag is renamed and its formula changed, a gone tag kept", async () => {
   const edited = recorder();
   open({ "/api/decks/1/tags": COMBINED, "/api/decks/1/tags/combined": edited.handler });

@@ -2,6 +2,7 @@
 
 import dataclasses
 import pickle
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
@@ -518,6 +519,9 @@ def test_stored_name_clash_is_the_union_until_fixed() -> None:
     assert clash.set_combined("x", both("u")).combined_tag("x").formula == both("u")
     renamed = clash.rename_combined("x", "y")
     assert renamed.own_tag_names == {"x", "y"}
+    ranked = replace(clash, rankings=frozenset({TagRanking("x", (B, A))}))
+    renamed = ranked.rename_combined("x", "y")
+    assert renamed.ranking("x").order == renamed.ranking("y").order == (B, A)
 
 
 def test_rename_combined_follows_in_formulas_and_ranking() -> None:

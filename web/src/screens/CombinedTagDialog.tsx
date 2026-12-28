@@ -46,6 +46,37 @@ function picks(options: FormulaOptionOut[], used: Part[]) {
   })).filter(({ items }) => items.length > 0);
 }
 
+/** The field that adds a tag; empty again after each one, so the next can be typed at once. */
+function AddTag({
+  label,
+  data,
+  onAdd,
+}: {
+  label: string;
+  data: ReturnType<typeof picks>;
+  onAdd: (tag: string) => void;
+}) {
+  // Mantine keeps the typed text while the value stays `null`.
+  const [search, setSearch] = useState("");
+  return (
+    <Select
+      aria-label={label}
+      placeholder="+ Tag"
+      flex={1}
+      searchable
+      searchValue={search}
+      onSearchChange={setSearch}
+      data={data}
+      value={null}
+      onChange={(tag) => {
+        if (tag === null) return;
+        onAdd(tag);
+        setSearch("");
+      }}
+    />
+  );
+}
+
 /** The rows of a formula, or of one group in it (`inGroup`: it can't hold another one). */
 function Parts({
   formula,
@@ -117,14 +148,10 @@ function Parts({
       })}
       {parts.length < MAX_PARTS && (
         <Group gap={8} wrap="nowrap">
-          <Select
-            aria-label={inGroup ? "Add a tag to the group" : "Add a tag"}
-            placeholder="+ Tag"
-            flex={1}
-            searchable
+          <AddTag
+            label={inGroup ? "Add a tag to the group" : "Add a tag"}
             data={picks(options, parts)}
-            value={null}
-            onChange={(tag) => tag !== null && set([...parts, tag])}
+            onAdd={(tag) => set([...parts, tag])}
           />
           {!inGroup && (
             <Button
@@ -144,6 +171,11 @@ function Parts({
 const isFilled = (formula: TagFormula): boolean =>
   formula.parts.length > 0 &&
   formula.parts.every((part) => typeof part === "string" || isFilled(part));
+
+/** The API refuses a group that is listed twice. */
+function hasTwins({ parts }: TagFormula): boolean {
+  return new Set(parts.map((part) => JSON.stringify(part))).size < parts.length;
+}
 
 /** Make a combined tag, or change or delete `tag`. */
 export function CombinedTagDialog({
@@ -167,15 +199,17 @@ export function CombinedTagDialog({
       // Its name and cards show in the statistics, the shared rules and the matchups too.
       await invalidateDeck(queryClient, deckId);
     },
-    onSuccess: onClose,
   });
+  // Given per call: skipped once this dialog is gone, so it never closes the next one.
+  const submit = (call: () => Promise<unknown>) => send.mutate(call, { onSuccess: onClose });
+  const twins = isFilled(formula) && hasTwins(formula);
   // A tag no card has any more can stay in this formula, but not join another one.
   const options = [
     ...tags.formula_options.filter((o) => o.tag !== tag?.name),
     ...(tag?.missing.filter((m) => !tags.formula_options.some((o) => o.tag === m.tag)) ?? []),
   ];
   const save = () =>
-    send.mutate(() =>
+    submit(() =>
       tag === null
         ? addCombinedTag({ path, body: { name, formula }, throwOnError: true })
         : editCombinedTag({
@@ -194,7 +228,12 @@ export function CombinedTagDialog({
           onChange={(event) => setName(event.currentTarget.value)}
         />
         <Parts formula={formula} options={options} onChange={setFormula} />
-        {isFilled(formula) && (
+        {twins && (
+          <Text size="sm" c="var(--app-warn)">
+            Two groups are the same: change or remove one.
+          </Text>
+        )}
+        {isFilled(formula) && !twins && (
           <section aria-label="Formula" className={`${classes.formula} ${classes.readBack}`}>
             <FormulaText formula={formula} labels={tagLabels(tags)} />
           </section>
@@ -211,7 +250,7 @@ export function CombinedTagDialog({
               color="red"
               disabled={send.isPending}
               onClick={() =>
-                send.mutate(() =>
+                submit(() =>
                   deleteCombinedTag({ path, query: { name: tag.name }, throwOnError: true }),
                 )
               }
@@ -224,7 +263,7 @@ export function CombinedTagDialog({
               Cancel
             </Button>
             <Button
-              disabled={name.trim() === "" || !isFilled(formula) || send.isPending}
+              disabled={name.trim() === "" || !isFilled(formula) || twins || send.isPending}
               onClick={save}
             >
               Save

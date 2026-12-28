@@ -137,7 +137,7 @@ def variant_options(
 ) -> VariantOptions:
     """Return the dialog's choices; ``used`` and ``rules`` are the hero's.
 
-    ``role_names`` are the deck's role tags (``rule_label``).
+    ``role_names`` are the deck's role and combined tags (``rule_label``).
     """
     taken = {matchup.kind for matchup in used} - {PlanKind.CUSTOM}
     return VariantOptions(

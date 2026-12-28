@@ -85,7 +85,7 @@ def set_role_tags(deck_id: int, key: CardKey, names: Sequence[str]) -> None:
 
     Raises:
         ValueError, TypeError: a name is refused (blank, ``core``, looks like
-            an inferred tag); nothing is written.
+            an inferred tag, a combined tag's); nothing is written.
         DeckNotFoundError: the deck was deleted.
 
     """
@@ -176,9 +176,10 @@ def edit_combined_tag(
         decklist = repo.load_latest(session, deck, cards).decklist
         tags = current_tags(session, deck, decklist, cards)
         kept = tags.combined_tag(name).formula.names()
-        tags = plans.rename_combined_tag(session, deck, tags, name, new_name)
-        tags = tags.set_combined(new_name, formula)
+        # The formula first: a name it no longer uses is free for the tag.
+        tags = tags.set_combined(name, formula)
         _check_named(tags, formula, kept)
+        tags = plans.rename_combined_tag(session, deck, tags, name, new_name)
         plans.save_tags(session, deck, sync_tags(tags, decklist, cards))
         session.commit()
 

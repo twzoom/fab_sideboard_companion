@@ -8,8 +8,12 @@ from fab_sideboard_companion import services
 from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.rules import HeroScope, Rule
+from fab_sideboard_companion.domain.tag_formula import TagFormula
+from fab_sideboard_companion.domain.tags import CombinedTag, DeckTags
 from fab_sideboard_companion.store import plans, repo
 from fab_sideboard_companion.store.db import get_session
+from tests.factories import cut_tag
 from tests.services.services_helpers import (
     DORI_NAME,
     DORINTHEA,
@@ -46,6 +50,47 @@ def test_tag_writers_round_trip(
     assert view is not None
     assert "slow" not in {o.tag for o in view.options}
     assert "core" not in {o.tag for o in view.options}
+
+
+def test_edited_combined_tag_follows_in_rules_and_statistics(
+    library: services.core.Library, text_export: Callable[..., str]
+) -> None:
+    deck_id = import_new(text_export())
+    red = TagFormula(op="all", parts=("pitch:1",))
+    services.add_combined_tag(deck_id, "Red", red)
+    rule = Rule(
+        id="01968a2e-4c1d-7a3b-9f00-0123456789aa",
+        scope=HeroScope(hero=CardKey(KAYO_NAME)),
+        lines=(cut_tag("Red"),),
+        priority=0,
+    )
+    with get_session(library.engine) as session:
+        deck = repo.get_deck(session, deck_id)
+        plans.save_rule(session, deck, rule)
+        plans.save_stat_tags(session, deck, ["core", "Red"])
+        session.commit()
+
+    def stored() -> tuple[object, ...]:
+        with get_session(library.engine) as session:
+            deck = repo.get_deck(session, deck_id)
+            (found,) = plans.list_rules(session, deck)
+            tags = plans.load_tags(session, deck)
+            return found.lines, plans.load_stat_tags(session, deck), tags
+
+    before = stored()
+    typo = TagFormula(op="all", parts=("typo",))
+    with pytest.raises(ValueError, match="'typo'"):
+        services.edit_combined_tag(deck_id, "Red", "Attacks", typo)
+    assert stored() == before
+    attack = TagFormula(op="any", parts=("pitch:1", "type:attack"))
+    services.edit_combined_tag(deck_id, "Red", "Attacks", attack)
+    lines, stats, tags = stored()
+    assert (lines, stats) == ((cut_tag("Attacks"),), ("core", "Attacks"))
+    assert isinstance(tags, DeckTags)
+    assert tags.combined == {CombinedTag("Attacks", attack)}
+    assert SINK in tags.ranking("Attacks")
+    with pytest.raises(ValueError, match="used by 1 rule"):
+        services.delete_combined_tag(deck_id, "Attacks")
 
 
 def test_move_ranked_round_trips(

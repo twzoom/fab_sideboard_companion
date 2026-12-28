@@ -477,7 +477,9 @@ class DeckTags:
             CombinedTag(new if c.name == old else c.name, c.formula.renamed(old, new))
             for c in self.combined
         )
-        rankings = frozenset(r for r in self.rankings if r.tag not in {old, new})
+        # A role tag of the same name keeps its order.
+        gone = {new} if old in self.role_tag_names else {old, new}
+        rankings = frozenset(r for r in self.rankings if r.tag not in gone)
         if order := self.ranking(old).order:
             rankings |= {TagRanking(new, order)}
         return replace(self, combined=combined, rankings=rankings)

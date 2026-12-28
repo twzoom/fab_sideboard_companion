@@ -16,6 +16,7 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from platformdirs import user_data_dir
 from sqlalchemy import event
@@ -27,6 +28,7 @@ from fab_sideboard_companion.store.models import Deck
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import PurePath
 
     from sqlalchemy import Connection, Engine
     from sqlalchemy.engine.interfaces import DBAPIConnection
@@ -180,13 +182,24 @@ def _create_tables(db_path: Path) -> None:
         engine.dispose()
 
 
+def _existing_file_uri(path: PurePath) -> str:
+    """Return the URI that opens the file for writing but never creates it.
+
+    Trap: not ``path.as_uri()``. For a network path that names the server as the
+    URI's host, which SQLite refuses; here the host stays empty.
+    """
+    text = path.as_posix()
+    root = "" if text.startswith("/") else "/"
+    return f"file://{root}{quote(text, safe='/:')}?mode=rw"
+
+
 def _add_tables(db_path: Path) -> list[str]:
     """Add the ``ADDED_TABLES`` the file lacks; return what it still lacks.
 
     All or nothing: when something else is missing too, nothing is written.
     """
     # Never creates the file: it can vanish after it was read.
-    uri = f"{db_path.resolve().as_uri()}?mode=rw"
+    uri = _existing_file_uri(db_path.absolute())
     engine = create_engine(
         "sqlite://",
         creator=lambda: sqlite3.connect(uri, uri=True),

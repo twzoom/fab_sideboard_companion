@@ -10,7 +10,7 @@ import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -257,6 +257,20 @@ def test_a_read_only_library_that_needs_an_update_is_refused(tmp_path: Path) -> 
         db.open_library(target)  # nothing to update: reading is enough
     finally:
         target.chmod(0o644)
+
+
+@pytest.mark.parametrize(
+    ("path", "uri"),
+    [
+        (PureWindowsPath(r"C:\my decks\a #1.db"), "file:///C:/my%20decks/a%20%231.db"),
+        (PureWindowsPath(r"\\server\share\a.db"), "file:////server/share/a.db"),
+        (PurePosixPath("/home/me/a?.db"), "file:///home/me/a%3F.db"),
+    ],
+    ids=["drive", "network", "posix"],
+)
+def test_the_uri_has_no_host(path: PurePath, uri: str) -> None:
+    """SQLite refuses a URI with one, so a library on a share could not be updated."""
+    assert db._existing_file_uri(path) == f"{uri}?mode=rw"
 
 
 def test_a_vanished_library_is_not_created_half(tmp_path: Path) -> None:

@@ -66,7 +66,7 @@ describe("the deck banner", () => {
 });
 
 describe("the deck list's banners", () => {
-  test("are the deck page's banner: art where the hero has some, plain elsewhere", async () => {
+  test("are the full-height banner: art where the hero has some, plain elsewhere", async () => {
     openApp("/decks", { ...ANSWERS, "/api/heroes/art": ART });
     await screen.findByRole("heading", { name: "Fang aggro" });
     await waitFor(() => expect(banners()).toHaveLength(1));

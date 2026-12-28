@@ -248,6 +248,10 @@
     padding-top: 8px;
   }
 
+  .header[data-compact] > :global(button) {
+    margin-bottom: 4px;
+  }
+
   .header[data-compact] > .identity {
     flex-basis: 100%;
     max-width: 100%;

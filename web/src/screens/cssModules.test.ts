@@ -23,3 +23,20 @@ test("no top-level class is defined twice in a CSS module", () => {
   }
   expect(twice).toEqual([]);
 });
+
+/** A class a CSS module lacks is just `undefined` in the page: no type check notices. */
+test("every class read from a CSS module is defined in it", () => {
+  const src = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const missing: string[] = [];
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" });
+  for (const file of files.filter((f) => f.endsWith(".tsx"))) {
+    const code = readFileSync(join(src, file), "utf8");
+    for (const [, name, path = ""] of code.matchAll(/^import (\w+) from "(.+\.module\.css)";/gm)) {
+      const css = readFileSync(join(src, dirname(file), path), "utf8");
+      for (const [, used] of code.matchAll(new RegExp(`\\b${name}\\.([a-zA-Z_]\\w*)`, "g"))) {
+        if (!new RegExp(`\\.${used}(?![\\w-])`).test(css)) missing.push(`${file}: ${used}`);
+      }
+    }
+  }
+  expect(missing).toEqual([]);
+});

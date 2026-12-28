@@ -13,7 +13,7 @@ export interface Focus {
  */
 export const PORTRAIT_ZOOM = 2.4;
 
-/** The banner's height in px (`.header` in `Frame.module.css` reads it as `--banner-height`). */
+/** The full banner's height in px, as the deck and decks lists draw it (`.header` in `Frame.module.css` reads it as `--banner-height`). */
 export const BANNER_HEIGHT = 165;
 
 /** The height of the banner on a deck's pages, which also holds its tabs (owner decision). */

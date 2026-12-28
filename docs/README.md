@@ -216,6 +216,48 @@ its rule in the caller's transaction: a name with no single plan gets a name tar
 no hero yet). Errors are `MatchupImportError` (`.problems`). Lines that don't fit import as far as possible with
 warnings (`Matchup.import_warnings`); every imported matchup keeps its Fabrary name (`Matchup.fabrary_name`).
 
+## Scoring set (`importers/scoring/`)
+
+A private folder of real decks and their plans, which the suggested sideboard plans (`docs/spec.md`) are scored on. It is
+`scoring-set` in the OS user data folder, also in a checkout; `FAB_SIDEBOARD_SCORING` names another folder (one of
+its own, not the user data folder or a repo). A new set gets a `.gitignore` that keeps git away from it.
+`manifest.json` lists the decks (hero, format, date, source, card data version); each has a `deck-NNNN.json` with its
+zones, how its split was found and its matchups (`schema.py`).
+
+No file ever holds a deck link or id, a deck, author or matchup name, a note or a registration pdf's personal data. A
+matchup whose name isn't clearly one opponent is left out. Decks of one author may share an `author_key`, a hash whose
+salt is `scoring-salt` in the user data folder, outside the set.
+
+```python
+import datetime as dt
+from pathlib import Path
+
+from fab_sideboard_companion.cards.database import CardDatabase, installed_version
+from fab_sideboard_companion.importers import parse_exports
+from fab_sideboard_companion.importers.scoring.exports import read_exports
+from fab_sideboard_companion.importers.scoring.folder import add_deck, load_set
+from fab_sideboard_companion.importers.scoring.guide import read_guide
+from fab_sideboard_companion.importers.scoring.schema import SourceKind
+
+cards = CardDatabase.load(installed_version())
+exports = parse_exports(cards, pdf=Path("deck.pdf"))
+# Add fmt=Format.CC when the pdf leaves the format open.
+deck = read_exports(cards, exports, updated=dt.date(2026, 1, 5))
+add_deck(cards, deck, SourceKind.OWN)
+# The text format is described in guide.py.
+guide = read_guide(cards, Path("guide.txt").read_text(encoding="utf-8"))
+add_deck(cards, guide, SourceKind.GUIDE)
+
+loaded = load_set(cards)
+# The notes may name people: never store or log them.
+print(deck.notes, guide.notes, loaded.problems)
+for each in loaded.decks:
+    print(each.entry, each.decklist, each.deck.split, *each.deck.matchups, sep="\n")
+```
+
+Save it as a file outside the repo and run it with `uv run python <file>`. A deck that can't be loaded (such as a name
+the card data doesn't know) is reported in `problems`, and the others load.
+
 ## Rules engine (`engine/`)
 
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,

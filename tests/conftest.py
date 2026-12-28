@@ -20,7 +20,7 @@ from fab_sideboard_companion.cards.database import (
 )
 from fab_sideboard_companion.cards.schema import load_raw_cards
 from fab_sideboard_companion.domain.enums import Format
-from fab_sideboard_companion.paths import HOME_VARIABLE
+from fab_sideboard_companion.paths import HOME_VARIABLE, SCORING_VARIABLE
 from fab_sideboard_companion.store import throwaway_db
 from fab_sideboard_companion.store.db import DB_ENV_VAR, dispose_engines
 from fab_sideboard_companion.store.models import Deck
@@ -200,10 +200,12 @@ def _isolated_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the app's root folder at an empty tmp folder.
 
-    Only ``paths`` calls read it (``tools_dir``); the card data and override
-    constants are fixed at import, and tests patch those names.
+    Only ``paths`` calls read it (``tools_dir``, ``scoring_dir``); the card data and override
+    constants are fixed at import, and tests patch those names. The scoring set
+    follows it once its own variable is gone.
     """
     monkeypatch.setenv(HOME_VARIABLE, str(tmp_path / "isolated-home"))
+    monkeypatch.delenv(SCORING_VARIABLE, raising=False)
 
 
 @pytest.fixture

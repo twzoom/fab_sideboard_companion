@@ -14,6 +14,7 @@ from fab_sideboard_companion.importers.fabrary.pdf import (
     FabraryPdfExport,
     parse_pdf_export,
 )
+from tests.factories import cc_legal_heroes
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,6 +40,25 @@ def pdf_export() -> PdfExport:
         return parsed[path]
 
     return parse
+
+
+@pytest.fixture(scope="session")
+def scoring_db(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards with a version, and with heroes to plan against.
+
+    A scoring set needs a version. Dorinthea, Gravy Bones, Kano (a Wizard) and
+    Emperor (Royal) are CC legal.
+    """
+    legal = cc_legal_heroes(
+        card_db,
+        "Dorinthea Ironsong",
+        "Gravy Bones, Shipwrecked Looter",
+        "Kano",
+        "Emperor, Dracai of Aesir",
+    )
+    return CardDatabase(
+        {card.key: card for card in legal}, version="vault-2026-01-02-0123abcd"
+    )
 
 
 @pytest.fixture(scope="session")

@@ -84,6 +84,10 @@ update *args:
 render-pdfs *args:
     uv run --extra pdf python scripts/render_sample_pdfs.py {{ args }}
 
+# Score the plan generators on the private scoring set (--generator NAME, --held-back, --all-splits).
+score-plans *args:
+    uv run python scripts/score_plans.py {{ args }}
+
 # Windows: install the Pango libraries for PDF rendering (--dir PATH, --force).
 setup-pango *args:
     uv run python scripts/setup_pango.py {{ args }}

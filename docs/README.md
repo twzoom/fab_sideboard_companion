@@ -258,6 +258,19 @@ for each in loaded.decks:
 Save it as a file outside the repo and run it with `uv run python <file>`. A deck that can't be loaded (such as a name
 the card data doesn't know) is reported in `problems`, and the others load.
 
+**Scoring generators.** A generator of sideboard plans is an `engine.plan_generator.PlanGenerator`: a deck, a format and
+an opponent in, a `GeneratedPlan` out, each line labeled with its rule family. `just score-plans` runs the baselines
+(`importers/scoring/baselines.py`: change nothing, a random sideboard card, what most similar decks do) over the set
+and writes a `report-<generator>.md` per generator into its folder; a new generator joins `BASELINES`. It needs the
+card data. A report has the precision and recall of the cards in and out (overall, per rule family, hero and matchup)
+and the player's swaps no family explains. Scores by card role follow once cards have role tags
+(`score.ROLE_PREFIXES`).
+
+Decks whose split isn't exact are left out and counted (`--all-splits` uses them). About a fifth of the set is held back
+(`parts.py`): all decks of one author and hero are in the same part, and it doesn't change as decks are added. Tune only
+on the default report; `--held-back` is for final scores. A generator that learns from decks gets only those of
+the tuning part, never the scored deck or its author's other decks of the hero.
+
 ## Rules engine (`engine/`)
 
 `engine.config`: `Configuration(match_deck, loadout, flags)` (immutable, hashable; change it with `with_match_deck`,

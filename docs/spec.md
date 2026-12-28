@@ -870,7 +870,9 @@ spelling wins, then the one on the most heroes, then the first by name. The play
 
 **Data.** The playbook is scored, and its weights fitted, on real plans from public Fabrary decks
 (`docs/fabrary.md` "Crawling public decks"), on the owner's own decks, on volunteered registration
-pdfs and on published guides. They are kept in a private scoring set (`docs/README.md` "Scoring set").
+pdfs and on published guides. They are kept in a private scoring set (`docs/README.md` "Scoring set"), a fifth of it
+held back for final scores. `just score-plans` scores a generator on it and three baselines to beat: change nothing, a
+random sideboard card, and what most similar decks do.
 
 ## Meta shifts
 

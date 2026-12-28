@@ -2,7 +2,7 @@ import { createBrowserHistory } from "@tanstack/react-router";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
-import type { DeckOut, EditOut } from "../client/types.gen";
+import type { DeckOut, EditOut, TagsOut } from "../client/types.gen";
 import { forgetScrollPositions, savedScroll } from "../frame/scrollMemory";
 import { ANSWERS, deckPage, editPage, FANG, openApp, TAGS } from "../testing/app";
 
@@ -234,6 +234,110 @@ test("a tag opens its card order; the ends can't move out", async () => {
   await waitFor(() =>
     expect(order.seen).toEqual([{ tag: "ally", name: "Red card", pitch: 1, index: 1 }]),
   );
+});
+
+/** Two combined tags: one with cards, and one made of it and a tag no card has now. */
+const COMBINED: TagsOut = {
+  ...TAGS,
+  options: [
+    ...TAGS.options,
+    { tag: "Openers", kind: "combined", cards: 2, label: "Openers · combined · 2 cards" },
+  ],
+  rankings: [...TAGS.rankings, { tag: "Openers", rows: TAGS.rankings[0]?.rows ?? [] }],
+  combined: [
+    {
+      name: "Late",
+      formula: { op: "any", parts: ["gone", { op: "all", parts: ["Openers", "cost:0"] }] },
+      missing: [{ tag: "gone", kind: "role", label: "gone" }],
+    },
+    { name: "Openers", formula: { op: "all", parts: ["ally", "type:attack"] }, missing: [] },
+  ],
+  formula_options: [
+    ...TAGS.formula_options,
+    { tag: "Late", kind: "combined", label: "Late" },
+    { tag: "Openers", kind: "combined", label: "Openers" },
+  ],
+};
+
+test("combined tags show their formula, their cards and a tag no card has", async () => {
+  open({ "/api/decks/1/tags": COMBINED });
+  const section = within(await screen.findByRole("region", { name: "Combined tags" }));
+  expect(section.getByText("Openers", { selector: "p" })).toBeVisible();
+  const box = await screen.findByRole("region", { name: "Combined tags" });
+  expect(box).toHaveTextContent("ally AND attack");
+  expect(box).toHaveTextContent("Red card (red), Other (yellow)");
+  expect(box).toHaveTextContent("gone OR (Openers AND cost 0)");
+  expect(box).toHaveTextContent("No card has the tag gone now.");
+  expect(section.getByRole("button", { name: "Order of Late" })).toBeDisabled();
+  // It is not listed a second time with the other tags.
+  expect(screen.queryByRole("button", { name: /Openers · combined/ })).toBeNull();
+  await userEvent.click(section.getByRole("button", { name: "Order of Openers" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByRole("button", { name: "Move Red card down" })).toBeEnabled();
+});
+
+test("a combined tag is built from tags and a group", async () => {
+  const added = recorder();
+  open({ "/api/decks/1/tags/combined": added.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "+ New combined tag" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const save = dialog.getByRole("button", { name: "Save" });
+  const pick = async (box: string, tag: string) => {
+    await userEvent.click(dialog.getByRole("combobox", { name: box }));
+    await userEvent.click(await screen.findByRole("option", { name: tag }));
+  };
+  await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Starters");
+  expect(save).toBeDisabled();
+  await pick("Add a tag", "attack");
+  expect(save).toBeEnabled();
+  await userEvent.click(dialog.getByRole("button", { name: "+ Group" }));
+  expect(save).toBeDisabled(); // an empty group matches nothing
+  await pick("Add a tag to the group", "ally");
+  await pick("Add a tag to the group", "cost 0");
+  expect(dialog.getByRole("region", { name: "Formula" })).toHaveTextContent(
+    "attack AND (ally OR cost 0)",
+  );
+  await userEvent.click(save);
+  const formula = { op: "all", parts: ["type:attack", { op: "any", parts: ["ally", "cost:0"] }] };
+  await waitFor(() => expect(added.seen).toEqual([{ name: "Starters", formula }]));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("a combined tag is renamed and its formula changed, a gone tag kept", async () => {
+  const edited = recorder();
+  open({ "/api/decks/1/tags": COMBINED, "/api/decks/1/tags/combined": edited.handler });
+  await userEvent.click(await screen.findByRole("button", { name: "Edit Late" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  await userEvent.clear(name);
+  await userEvent.type(name, "Later");
+  // The tag can't be picked for itself, nor one that is in the list already.
+  await userEvent.click(dialog.getByRole("combobox", { name: "Add a tag" }));
+  await screen.findByRole("option", { name: "attack" });
+  expect(screen.queryByRole("option", { name: "Late" })).toBeNull();
+  expect(screen.queryByRole("option", { name: "gone" })).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(dialog.getByRole("button", { name: "Remove cost 0" }));
+  await userEvent.click(dialog.getAllByRole("radio", { name: "all of" })[0] as HTMLElement);
+  await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+  const formula = { op: "all", parts: ["gone", { op: "all", parts: ["Openers"] }] };
+  await waitFor(() => expect(edited.seen).toEqual([{ name: "Late", new_name: "Later", formula }]));
+});
+
+test("a refused delete says why and keeps the dialog", async () => {
+  const asked: string[] = [];
+  open({
+    "/api/decks/1/tags": COMBINED,
+    "/api/decks/1/tags/combined": (request: Request) => {
+      asked.push(`${request.method} ${new URL(request.url).searchParams.get("name")}`);
+      return json({ error: { code: "refused", message: "Used by the formula of Late" } }, 422);
+    },
+  });
+  await userEvent.click(await screen.findByRole("button", { name: "Edit Openers" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await userEvent.click(dialog.getByRole("button", { name: "Delete" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Used by the formula of Late");
+  expect(asked).toEqual(["DELETE Openers"]);
 });
 
 test("deck settings: rename, the link shown read only, delete asks first", async () => {

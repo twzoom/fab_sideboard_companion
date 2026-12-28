@@ -243,6 +243,12 @@ def test_combined_tag_refusals(
 
     # A role tag taken off its last card stays in the formula, and may be saved.
     client.put(f"/api/decks/{deck_id}/tags/roles", json={**SINK, "tags": []})
+    shown = client.get(f"/api/decks/{deck_id}/tags").json()["combined"]
+    assert [(c["name"], c["formula"]) for c in shown] == [
+        ("A", _formula("slow")),
+        ("B", _formula("A")),
+    ]
+    assert shown[0]["missing"] == [{"tag": "slow", "kind": "role", "label": "slow"}]
     assert client.put(url, json=edit("A", "A", "slow", "pitch:1")).status_code == 204
 
 

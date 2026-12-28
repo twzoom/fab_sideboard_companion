@@ -86,10 +86,12 @@ def test_combined_tag_shows_missing_tags(db: CardDatabase) -> None:
         .sync_rankings(inferred(db, dl))
     )
     view = tag_views.build(dl, tags)
-    assert [(c.name, c.text, c.missing) for c in view.combined] == [
-        ("Slow red", "red AND (slow OR gone)", ("gone",)),
-        ("empty", "gone", ("gone",)),
+    gone = tag_views.FormulaOption("gone", "role", "gone")
+    assert [(c.name, c.missing) for c in view.combined] == [
+        ("Slow red", (gone,)),
+        ("empty", (gone,)),
     ]
+    assert view.combined[0].formula.names() == {"pitch:1", "slow", "gone"}
     assert [row.key for row in view.rankings["Slow red"]] == [SINK]
     assert "empty" not in view.rankings
     assert [(o.tag, o.kind) for o in view.options][:3] == [

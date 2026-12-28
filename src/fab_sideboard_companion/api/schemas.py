@@ -369,12 +369,30 @@ class RankingOut(BaseModel):
     rows: list[RankingRowOut]
 
 
+class FormulaOptionOut(_Out):
+    """One tag a formula can name (``FormulaOption``); ``label`` is how it reads."""
+
+    tag: str
+    kind: str
+    label: str
+
+
+class CombinedTagOut(_Out):
+    """One combined tag; its cards are the ranking of its name (none: no card)."""
+
+    name: str
+    formula: TagFormula
+    missing: list[FormulaOptionOut]
+
+
 class TagsOut(BaseModel):
     """The deck's tags (``TagsView``): per card, the options and each tag's order."""
 
     rows: list[CardTagRowOut]
     options: list[RankingOptionOut]
     rankings: list[RankingOut]
+    combined: list[CombinedTagOut]
+    formula_options: list[FormulaOptionOut]
 
 
 def tags_out(view: TagsView) -> TagsOut:
@@ -385,6 +403,10 @@ def tags_out(view: TagsView) -> TagsOut:
         rankings=[
             RankingOut(tag=tag, rows=[RankingRowOut.model_validate(r) for r in rows])
             for tag, rows in sorted(view.rankings.items())
+        ],
+        combined=[CombinedTagOut.model_validate(c) for c in view.combined],
+        formula_options=[
+            FormulaOptionOut.model_validate(o) for o in view.formula_options
         ],
     )
 

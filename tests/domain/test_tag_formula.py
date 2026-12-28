@@ -83,11 +83,9 @@ def test_refused_formulas(parts: tuple[Any, ...], match: str) -> None:
         TagFormula(op="all", parts=parts)
 
 
-def test_names_and_text() -> None:
+def test_names_include_groups() -> None:
     formula = both("a", either("b", "a "))
     assert formula.names() == {"a", "b"}
-    assert formula.text() == "a AND (b OR a)"
-    assert formula.text(str.upper) == "A AND (B OR A)"
 
 
 def test_renamed() -> None:

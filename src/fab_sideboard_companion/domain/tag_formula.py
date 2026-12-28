@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Set as AbstractSet
+    from collections.abc import Set as AbstractSet
 
 FORMULA_JSON_VERSION: Literal[1] = 1
 """Stored formula version; bump it (and convert old formulas) on a format change."""
@@ -105,14 +105,6 @@ class TagFormula(BaseModel):
             for part in self.parts
         )
         return TagFormula(op=self.op, parts=tuple(dict.fromkeys(parts)))
-
-    def text(self, label: Callable[[str], str] = str) -> str:
-        """Return the formula to read, ``a AND (b OR c)``; ``label`` words a tag."""
-        words = (
-            label(part) if isinstance(part, str) else f"({part.text(label)})"
-            for part in self.parts
-        )
-        return (" AND " if self.op == "all" else " OR ").join(words)
 
     def to_json(self) -> str:
         """Return the stored JSON form (see the module docstring)."""

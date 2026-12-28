@@ -527,7 +527,7 @@ export type CombinedTagEditIn = {
      * New Name
      */
     new_name: string;
-    formula: TagFormula;
+    formula: TagFormulaInput;
 };
 
 /**
@@ -540,7 +540,24 @@ export type CombinedTagIn = {
      * Name
      */
     name: string;
-    formula: TagFormula;
+    formula: TagFormulaInput;
+};
+
+/**
+ * CombinedTagOut
+ *
+ * One combined tag; its cards are the ranking of its name (none: no card).
+ */
+export type CombinedTagOut = {
+    /**
+     * Name
+     */
+    name: string;
+    formula: TagFormulaOutput;
+    /**
+     * Missing
+     */
+    missing: Array<FormulaOptionOut>;
 };
 
 /**
@@ -1245,6 +1262,26 @@ export type FormatNeededBody = {
  */
 export type FormatNeededOut = {
     error: FormatNeededBody;
+};
+
+/**
+ * FormulaOptionOut
+ *
+ * One tag a formula can name (``FormulaOption``); ``label`` is how it reads.
+ */
+export type FormulaOptionOut = {
+    /**
+     * Tag
+     */
+    tag: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Label
+     */
+    label: string;
 };
 
 /**
@@ -3089,7 +3126,7 @@ export type SuggestionOut = {
  * Not ``strict`` (unlike ``rules.MODEL_CONFIG``): it is also an API body, and
  * FastAPI validates parsed JSON, where the tuple arrives as a list.
  */
-export type TagFormula = {
+export type TagFormulaInput = {
     /**
      * Op
      */
@@ -3097,7 +3134,26 @@ export type TagFormula = {
     /**
      * Parts
      */
-    parts: Array<string | TagFormula>;
+    parts: Array<string | TagFormulaInput>;
+};
+
+/**
+ * TagFormula
+ *
+ * Tags and groups joined by one operator: ``all`` is AND, ``any`` is OR.
+ *
+ * Not ``strict`` (unlike ``rules.MODEL_CONFIG``): it is also an API body, and
+ * FastAPI validates parsed JSON, where the tuple arrives as a list.
+ */
+export type TagFormulaOutput = {
+    /**
+     * Op
+     */
+    op: 'all' | 'any';
+    /**
+     * Parts
+     */
+    parts: Array<string | TagFormulaOutput>;
 };
 
 /**
@@ -3118,6 +3174,14 @@ export type TagsOut = {
      * Rankings
      */
     rankings: Array<RankingOut>;
+    /**
+     * Combined
+     */
+    combined: Array<CombinedTagOut>;
+    /**
+     * Formula Options
+     */
+    formula_options: Array<FormulaOptionOut>;
 };
 
 /**

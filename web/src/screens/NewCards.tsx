@@ -15,7 +15,8 @@ import type { CardOut, NewCardOut, PlanOut } from "../client/types.gen";
 
 const PITCH_WORDS = ["", "red", "yellow", "blue", "purple"];
 
-function cardText(card: CardOut) {
+/** A card's name, with its pitch when it has one. */
+export function cardText(card: CardOut) {
   const word = PITCH_WORDS[card.pitch];
   return word ? `${card.name} (${word})` : card.name;
 }

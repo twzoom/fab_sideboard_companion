@@ -123,6 +123,45 @@
   flex: 1;
 }
 
+.combinedTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.combined {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--app-hover);
+}
+
+/* The operator of a formula: apart from the tag names, which may hold any word. */
+.operator {
+  color: var(--app-swap);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.formula {
+  overflow-wrap: anywhere;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.readBack {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--app-sunken);
+}
+
+.formulaGroup {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--app-border);
+  border-left: 3px solid var(--app-swap);
+  border-radius: 6px;
+}
+
 .automatic {
   margin-top: 10px;
   color: var(--mantine-color-dimmed);

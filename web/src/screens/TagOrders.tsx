@@ -5,6 +5,7 @@ import { errorMessage } from "../api";
 import { deckTagsOptions, deckTagsQueryKey } from "../client/@tanstack/react-query.gen";
 import { moveRankedCard } from "../client/sdk.gen";
 import type { RankingRowOut } from "../client/types.gen";
+import { CombinedTags } from "./CombinedTags";
 import classes from "./Deck.module.css";
 
 /** The tags that rank cards; one opens the order of its cards, set here. */
@@ -12,7 +13,7 @@ export function TagOrders({ deckId }: { deckId: number }) {
   const { data } = useQuery(deckTagsOptions({ path: { deck_id: deckId } }));
   const [open, setOpen] = useState<string | null>(null);
   if (data === undefined || data.options.length === 0) return null;
-  const mine = data.options.filter((o) => o.kind !== "inferred");
+  const mine = data.options.filter((o) => o.kind === "lock" || o.kind === "role");
   const automatic = data.options.filter((o) => o.kind === "inferred");
   const button = (o: (typeof data.options)[number]) => (
     <Button key={o.tag} variant="default" size="compact-sm" onClick={() => setOpen(o.tag)}>
@@ -31,6 +32,7 @@ export function TagOrders({ deckId }: { deckId: number }) {
         first.
       </Text>
       <Group gap={6}>{mine.map(button)}</Group>
+      <CombinedTags deckId={deckId} tags={data} onOrder={setOpen} />
       {automatic.length > 0 && (
         <details className={classes.automatic}>
           <summary>Automatic tags ({automatic.length})</summary>

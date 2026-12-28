@@ -105,6 +105,8 @@ def _option_text(option: tag_views.RankingOption) -> str:
     cards = "1 card" if option.cards == 1 else f"{option.cards} cards"
     if option.kind == tag_views.KIND_ROLE:
         return f"{tag} · custom · {cards}"
+    if option.kind == tag_views.KIND_COMBINED:
+        return f"{tag} · combined · {cards}"
     if option.kind == tag_views.KIND_LOCK:
         return f"{tag} · {cards}"
     counted = "loadout total" if is_total_stat(tag) else cards
@@ -115,7 +117,7 @@ def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
     """Return the statistics section of the ``picked`` list.
 
     ``tags`` are the deck's tags with rankings synced to its decklist. Offered
-    are the ranked tags and every role tag in use that is not picked yet, in the
+    are the ranked tags and every tag of your own that is not picked yet, in the
     order of the Rankings list; numbered forms of a total keyword never are.
     """
     ranked = tag_views.ranking_options(tags)
@@ -129,10 +131,7 @@ def stats_view(picked: Sequence[str], tags: DeckTags) -> StatsView:
         )
         for tag in picked
     )
-    unranked = (
-        tag_views.RankingOption(name, tag_views.KIND_ROLE, 0)
-        for name in tags.role_tag_names - held
-    )
+    unranked = tag_views.unranked_options(tags)
     options = tuple(
         StatOption(option.tag, _option_text(option))
         for option in sorted((*ranked, *unranked), key=tag_views.option_order)

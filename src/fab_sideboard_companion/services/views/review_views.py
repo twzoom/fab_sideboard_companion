@@ -251,7 +251,7 @@ def _break_view(
     return BreakView(
         rule_id=found.rule.id,
         card=found.card,
-        text=_break_text(found, review.analysis.tags.role_tag_names),
+        text=_break_text(found, review.analysis.tags.own_tag_names),
         fixes=options,
         chosen=chosen,
         heroes=tuple(plan.display(label_of(plan.hero.name)) for plan in found.plans),

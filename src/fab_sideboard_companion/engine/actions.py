@@ -83,7 +83,7 @@ def _flag(
         parts.append(f"not in the sideboard: {_describe(absent)}")
     if kept_out:
         parts.append(f"taken out by the same rule: {_describe(kept_out)}")
-    roles = ctx.tags.role_tag_names
+    roles = ctx.tags.own_tag_names
     parts.extend(
         f"{short} short on {tag_label(tag, roles)}"
         for tag, short in sorted(tags.items())

@@ -218,7 +218,7 @@ class _Run:
 def _apply_rule(
     config: Configuration, rule: Rule, ctx: ActionContext, guard: _Guard
 ) -> tuple[Configuration, AppliedRule | None]:
-    label = rule_label(rule, ctx.tags.role_tag_names)
+    label = rule_label(rule, ctx.tags.own_tag_names)
     ctx = replace(ctx, source=label, rule_id=rule.id)
     parts = split_lines(rule, ctx.cards)
     state = _Run(config, ctx, label, guard.skip)

@@ -4,6 +4,7 @@ import pytest
 
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.services.views import export_views
 
@@ -84,6 +85,19 @@ def test_stats_view_offers_core_and_role_tags() -> None:
     assert texts["Anti Aggro"] == "Anti Aggro · custom · 1 card"
     assert texts["gone"] == "gone · custom · 0 cards"
     assert texts["pitch:1"] == "red (pitch:1) · 1 card"
+
+
+def test_stats_view_offers_combined_tags() -> None:
+    tags = (
+        stat_tags()
+        .set_combined("Red", TagFormula(op="all", parts=("pitch:1",)))
+        .set_combined("none", TagFormula(op="all", parts=("pitch:3",)))
+        .sync_rankings({SINK: frozenset({"pitch:1"})})
+    )
+    view = export_views.stats_view((), tags)
+    texts = {option.tag: option.text for option in view.options}
+    assert texts["Red"] == "Red · combined · 1 card"
+    assert texts["none"] == "none · combined · 0 cards"
 
 
 def test_stats_view_offers_totals_without_numbered_forms() -> None:

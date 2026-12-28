@@ -13,6 +13,7 @@ from fab_sideboard_companion.domain.rules import (
     Side,
     shared_swap_line,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.suggestions import (
     MissingTag,
@@ -112,6 +113,26 @@ def test_slow_cuts_pattern() -> None:
     assert [(s.cut_tag, s.add_tag) for s in shared] == [("slow", "anti-aggro")]
     assert shared[0].lines == tag_swap("slow", "anti-aggro", 2)
     assert shared[0].heroes == (H1, H2)
+
+
+def test_combined_tag_wins_a_tie() -> None:
+    """The combined tag is on both cards brought in, like ``anti-aggro``."""
+    rules = [_hero_rule(h, {IN: 1, IN2: 1}, {OUT1: 2}) for h in (H1, H2)]
+    # Sorts after "anti-aggro": only the tie rule can put it first.
+    formula = TagFormula(op="all", parts=("anti-aggro",))
+    tags = _tags(aggro=[H1, H2]).set_combined("starters", formula)
+
+    def add_tags(on: tuple[CardKey, ...]) -> list[str]:
+        card_tags = {
+            key: found | ({"starters"} if key in on else set())
+            for key, found in CARD_TAGS.items()
+        }
+        found = suggest_rules(rules, _matchups(H1, H2), tags, card_tags)
+        return [s.add_tag for s in found if isinstance(s, SharedCardTag)]
+
+    assert add_tags((IN, IN2)) == ["starters"]
+    # On fewer of the cards it loses to the larger count.
+    assert add_tags((IN,)) == ["anti-aggro"]
 
 
 def test_core_tag_is_never_a_cut_tag() -> None:

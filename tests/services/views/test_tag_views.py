@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.decklist import DeckList
 from fab_sideboard_companion.domain.enums import Pitch
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import DeckTags
 from fab_sideboard_companion.engine.tags import inferred_tags
 from fab_sideboard_companion.services.views import tag_views
@@ -71,6 +72,41 @@ def test_ranking_options_and_labels(db: CardDatabase) -> None:
     assert prefixes == sorted(prefixes, key=order.index)
     within = [t for t in inferred_tag_names if t.startswith("pitch:")]
     assert within == sorted(within)
+
+
+def test_combined_tag_shows_missing_tags(db: CardDatabase) -> None:
+    dl = decklist(db)
+    group = TagFormula(op="any", parts=("slow", "gone"))
+    tags = (
+        DeckTags()
+        .add_role_tag(SINK, "slow")
+        .lock(HEAD)
+        .set_combined("Slow red", TagFormula(op="all", parts=("pitch:1", group)))
+        .set_combined("empty", TagFormula(op="all", parts=("gone",)))
+        .sync_rankings(inferred(db, dl))
+    )
+    view = tag_views.build(dl, tags)
+    assert [(c.name, c.text, c.missing) for c in view.combined] == [
+        ("Slow red", "red AND (slow OR gone)", ("gone",)),
+        ("empty", "gone", ("gone",)),
+    ]
+    assert [row.key for row in view.rankings["Slow red"]] == [SINK]
+    assert "empty" not in view.rankings
+    assert [(o.tag, o.kind) for o in view.options][:3] == [
+        ("core", "lock"),
+        ("slow", "role"),
+        ("Slow red", "combined"),
+    ]
+    # Every tag a formula can name: no core, a combined tag without a card too.
+    offered = [(o.tag, o.kind) for o in view.formula_options]
+    assert offered[:3] == [
+        ("slow", "role"),
+        ("Slow red", "combined"),
+        ("empty", "combined"),
+    ]
+    assert len(offered) == len(view.options)
+    labels = {o.tag: o.label for o in view.formula_options}
+    assert labels["pitch:1"] == "red"
 
 
 def test_ranking_rows_include_demi_heroes_and_locks(db: CardDatabase) -> None:

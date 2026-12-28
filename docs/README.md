@@ -241,13 +241,16 @@ from fab_sideboard_companion.importers.scoring.schema import SourceKind
 
 cards = CardDatabase.load(installed_version())
 exports = parse_exports(cards, pdf=Path("deck.pdf"))
-deck = read_exports(cards, exports, updated=dt.date(2026, 1, 5))  # fmt=Format.CC when the pdf leaves it open
+# Add fmt=Format.CC when the pdf leaves the format open.
+deck = read_exports(cards, exports, updated=dt.date(2026, 1, 5))
 add_deck(cards, deck, SourceKind.OWN)
-guide = read_guide(cards, Path("guide.txt").read_text(encoding="utf-8"))  # the format: guide.py
+# The text format is described in guide.py.
+guide = read_guide(cards, Path("guide.txt").read_text(encoding="utf-8"))
 add_deck(cards, guide, SourceKind.GUIDE)
 
 loaded = load_set(cards)
-print(deck.notes, guide.notes, loaded.problems)  # notes may name people: never store or log them
+# The notes may name people: never store or log them.
+print(deck.notes, guide.notes, loaded.problems)
 for each in loaded.decks:
     print(each.entry, each.decklist, each.deck.split, *each.deck.matchups, sep="\n")
 ```

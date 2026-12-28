@@ -239,9 +239,12 @@ and its artists' and is credited in the About dialog; the card data update downl
 without art (not downloaded, or the update failed for it) shows its initials as before. The printed PDF has no art.
 `docs/card_data.md` ("Hero art") says how it is fetched and cropped.
 
-The deck list shows each deck as that same banner (one component, so a change to its look applies to both): rounded
+A deck's pages draw this banner lower (104 px, owner decision) and hold the tabs, "Update from Fabrary" and "Download
+PDF" in it, beside the name; a long deck name is cut short, and a window under 1024 px puts the tabs below the name.
+
+The deck list shows each deck as the same component at its full height (165 px, owner decision): rounded
 borders, the hero art, name, subtitle and the color bar (the main deck's cards by pitch 0 to 4,
-then the loadout equipment and weapons; empty sections hidden), at the deck page's height (owner decision),
+then the loadout equipment and weapons; empty sections hidden),
 with the deck's buttons in a strip below. The decks page's own top banner shows one dedicated image per color scheme
 (owner-provided) instead of hero art: it starts at the left edge at the banner's height, in a narrower window its
 middle shows, and its edges (sides, top and bottom, also where the image ends or is cut) fade into the page. The text
@@ -267,7 +270,7 @@ always creates a new deck, whatever saved deck has the same link or hero. The fo
 the matchup heroes leave it open. The deck then opens on Matchups with a dismissible banner (matchups imported, matchups
 without a hero, cards no matchup mentions, import notes).
 
-A later export goes through the deck's "Update from Fabrary" (left, under the banner). It opens a dialog on the open
+A later export goes through the deck's "Update from Fabrary" (in the banner). It opens a dialog on the open
 deck, never leaving it: it takes the same box (PDF and/or card list txt), refuses an export for another hero, then shows
 the one-page sync review (deck changes, the split choice when it matters, decklist changes, things to check, the import
 log) with Confirm and Cancel. A sync that changes no matchup and suggests no core change is saved at once with a "Deck updated" banner;

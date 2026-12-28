@@ -16,7 +16,7 @@ import { useScrollMemory } from "./scrollMemory";
 import { DECK_TABS, useDeckTab } from "./tabs";
 import { type Ask, UnsavedAsk } from "./unsavedChanges";
 
-/** A deck's pages: its banner, its tabs and the open tab. */
+/** A deck's pages: its banner with the tabs, and the open tab. */
 export function DeckFrame() {
   const { deckId } = useParams({ from: "/decks/$deckId" });
   // Fifteen digits stay exact in JavaScript and below the API's largest id.
@@ -54,33 +54,35 @@ function OpenDeck({ deckId }: { deckId: string }) {
         title={deck.name}
         subtitle={`${deck.hero}, ${FORMAT_NAMES[deck.format]}`}
         hero={deck.hero}
+        beside={
+          <>
+            <nav className={classes.tabs} aria-label="Deck pages">
+              {DECK_TABS.map((tab) => (
+                <Link key={tab.to} to={tab.to} params={{ deckId }} className={classes.tab}>
+                  {tab.label}
+                </Link>
+              ))}
+              {deck.review_pending && (
+                <Link to="/decks/$deckId/review" params={{ deckId }} className={classes.tab}>
+                  Review
+                </Link>
+              )}
+            </nav>
+            <Button
+              variant="default"
+              size="xs"
+              disabled={deck.review_pending}
+              title={deck.review_pending ? "A review is pending" : undefined}
+              onClick={() => void update()}
+            >
+              Update from Fabrary
+            </Button>
+            <DownloadButton key={deck.deck_id} deckId={deck.deck_id} deckName={deck.name} />
+          </>
+        }
       >
         <PitchBar counts={barCounts(deck.zones)} />
       </Banner>
-      <div className={classes.row}>
-        <nav className={classes.tabs} aria-label="Deck pages">
-          {DECK_TABS.map((tab) => (
-            <Link key={tab.to} to={tab.to} params={{ deckId }} className={classes.tab}>
-              {tab.label}
-            </Link>
-          ))}
-          {deck.review_pending && (
-            <Link to="/decks/$deckId/review" params={{ deckId }} className={classes.tab}>
-              Review
-            </Link>
-          )}
-        </nav>
-        <Button
-          variant="default"
-          size="xs"
-          disabled={deck.review_pending}
-          title={deck.review_pending ? "A review is pending" : undefined}
-          onClick={() => void update()}
-        >
-          Update from Fabrary
-        </Button>
-        <DownloadButton key={deck.deck_id} deckId={deck.deck_id} deckName={deck.name} />
-      </div>
       {deck.review_pending && !onReview && <PendingBanner deckId={deck.deck_id} />}
       {updating && <UpdateDialog deckId={deck.deck_id} onClose={() => setUpdating(false)} />}
       {deck.problem !== null && (

@@ -46,8 +46,8 @@ export function Decks() {
               : `${decks.length} decks`
         }
       />
-      <div className={frame.row}>
-        <Text size="sm" c="dimmed" className={frame.rowText}>
+      <div className={classes.strip}>
+        <Text size="sm" c="dimmed" className={classes.stripText}>
           {first ? (
             "Open your deck on Fabrary and export a registration PDF or card list."
           ) : (

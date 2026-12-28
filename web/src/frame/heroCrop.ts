@@ -13,8 +13,11 @@ export interface Focus {
  */
 export const PORTRAIT_ZOOM = 2.4;
 
-/** The banner's height in px (`.header` in `Frame.module.css` reads it as `--banner-height`). */
+/** The full banner's height in px, as the deck and decks lists draw it (`.header` in `Frame.module.css` reads it as `--banner-height`). */
 export const BANNER_HEIGHT = 165;
+
+/** The height of the banner on a deck's pages, which also holds its tabs (owner decision). */
+export const DECK_BANNER_HEIGHT = 104;
 
 /** The decks page's scene image: its pixel size (`decksBanner.jpg`). */
 const SCENE_SIZE = { width: 2816, height: 352 };
@@ -74,20 +77,20 @@ export function portraitCrop(focus: Focus): CSSProperties {
 }
 
 /** The width in px of the banner's art layer: the art's own width, as much of it as shows. */
-export function bannerArtWidth(): number {
-  return Math.round(((BANNER_ZOOM * BANNER_HEIGHT) / ART_RATIO) * BANNER_SHOW);
+export function bannerArtWidth(banner = BANNER_HEIGHT): number {
+  return Math.round(((BANNER_ZOOM * banner) / ART_RATIO) * BANNER_SHOW);
 }
 
 /** Where the banner's text starts, in px: just inside the art's right edge. */
-export function bannerTextStart(): number {
-  return Math.round(bannerArtWidth() * (1 - BANNER_OVERLAP));
+export function bannerTextStart(banner = BANNER_HEIGHT): number {
+  return Math.round(bannerArtWidth(banner) * (1 - BANNER_OVERLAP));
 }
 
 /** The banner's art layer: pinned to the left, sized by the banner's height, face in place. */
-export function bannerCrop(focus: Focus): CSSProperties {
-  const height = BANNER_ZOOM * BANNER_HEIGHT;
+export function bannerCrop(focus: Focus, banner = BANNER_HEIGHT): CSSProperties {
+  const height = BANNER_ZOOM * banner;
   return {
-    width: `${bannerArtWidth()}px`,
+    width: `${bannerArtWidth(banner)}px`,
     backgroundSize: `auto ${Math.round(height)}px`,
     backgroundPosition: `${centerPercent(focus.x, 1 / BANNER_SHOW, BANNER_FACE_X)}% ${centerPercent(
       focus.y,

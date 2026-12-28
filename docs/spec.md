@@ -462,7 +462,7 @@ strategic ones are yours.
   which). A new tag connects to formulas and rules that already name it.
 * A role tag taken off its last card stays in the formulas that name it, matches nothing there and is shown as missing.
   A formula can't be given a tag the deck doesn't have.
-* In v2, opponent tags can be suggested from meta data instead of set by hand.
+* Opponent tags suggested from shared profiles are planned (see Suggested sideboard plans); v2 can add meta data.
 
 ## Rules engine \& live resolution
 
@@ -771,6 +771,102 @@ page has one line under its header, closed at first, saying how many suggestions
 by applying its preview. A dismissal is remembered in the browser; the suggestion comes back when its pattern changes
 (owner decision).
 
+## Suggested sideboard plans
+
+Planned (M7 and later), not built. The other sections describe the app as it is; the issue that builds a part updates
+them. The app suggests plans to a player new to a hero: a rough draft for matchups that have no plan, and a few ideas
+on plans that exist. Both come from one **playbook**, which combines the deck's cards, the roles of the cards and a
+profile of each opponent. Every choice in this section is an owner decision; "Known limits" lists what is still open.
+
+**Two moments**
+
+* **Drafting** fills matchups that have no plan:
+  * "Draft sideboard plans" on a deck with no matchups drafts all its Not started heroes; "Draft a plan" drafts one Not
+    started hero.
+  * The first import asks once: "Draft plans for your N matchups?", N being the heroes in Not started. The answer is
+    kept as a setting and later imports follow it. The buttons stay, whatever the answer.
+* **Ideas** help with plans that exist:
+  * In the sync review, each added card has an optional "Also bring it in against" list of matchups, off until ticked. A
+    cut card gets replacements ranked by the playbook.
+  * A plan shows at most three ideas, and only those above a confidence bar. The confidence is shown in words ("likely",
+    "worth a try"), never as a number.
+  * An idea never touches a card the player moved by hand in that plan.
+  * A dismissed idea stays away until the deck or the opponent's profile changes. A setting turns ideas off.
+
+**Rule scope.** Generated rules are general rules whose condition lists only the drafted heroes, never a tag, class or
+talent, so plans made by hand never change. Before anything is saved, a preview shows every matchup a generated rule
+touches.
+
+**Draft state.** A matchup has a stored draft flag, separate from its status (Ready, Needs attention, Archived). A draft
+doesn't print. Its Keep button ends the draft state, and the matchup then prints like any other. Existing library files
+can't get a new column, so the flag is a table of its own (`docs/README.md` "Database").
+
+**Reasons.** Each reason is one rule, and the reason is the rule's name (at most 60 characters), such as "Arcane barrier
+against their arcane damage". The rule JSON and its version stay as they are.
+
+**Card roles.** What a card is good for (disruption, a proactive threat, an answer to a mechanic) is a computed tag from
+a reviewed table in `domain/`. These tags are inferred tags under a prefix of their own, recomputed on every card data
+update like the others. They are not the player's role tags: those are typed by hand and never written by the app.
+
+**Opponent profiles.** One shared file inside the app package holds a profile per format and hero:
+
+* its archetype tags (a hero may have two);
+* its styles, the most common one being the default;
+* the mechanics it relies on;
+* the disruption it is weak to, and the disruption it ignores;
+* the threats it struggles to answer;
+* what it does that cards can punish, like drawing two or more cards in a turn.
+
+Each deck sees the archetype tags as suggested opponent tags and accepts or overrides them. Until accepted, a suggested
+tag is no tag of the deck: no rule condition matches it and no tag matchup covers the hero. An override counts for that
+deck only and wins over the profile in the playbook.
+
+A suggested tag is compared with the deck's opponent tags ignoring letter case, although typed tags stay case-sensitive.
+If the player already uses "Aggro", a profile's "aggro" is that tag: a hero that has it gets no suggestion, and
+accepting it on another hero adds "Aggro", never a second spelling. If the deck has several spellings, the profile's own
+spelling wins, then the one on the most heroes, then the first by name. The player's tags are never renamed or merged.
+
+**Rule families.** The playbook covers these, each scored on its own:
+
+| Family                    | What it decides                                                                                                 |
+|---------------------------|-----------------------------------------------------------------------------------------------------------------|
+| Disruption                | Bring in disruption that only some heroes feel, and cut it against those that ignore it                         |
+| Threats                   | Bring in proactive threats the opponent's class can't answer well                                               |
+| Answers                   | Bring in answers to a mechanic the opponent relies on                                                           |
+| Cards their plan turns on | Bring in cards that are good only because of what the opponent's own plan does                                  |
+| Baseline counts           | Counts that depend on the deck's own baseline: what it already plays by default                                 |
+| Deck size                 | How many cards the match deck has                                                                               |
+| Pace                      | How defensive to be: the opponent's pace against the deck's own shifts a defense budget from the deck's default |
+
+**Formats.** Classic Constructed only at first.
+
+**Known limits.** The generator issues settle these:
+
+* **Tag lines** name one tag and have no ranges or combinations ("power 6 or more"). A combined tag can spell one out
+  ("power 6 OR power 7 OR ..."), but it is stored in the deck among the player's own tags. Still open: whether the
+  playbook may create one, or writes card lines instead.
+* **Rankings.** A tag line picks cards by the deck's stored ranking, which starts in alphabetical order. The generator
+  must not rewrite it, so a tag line may cut another card than the playbook would.
+* **Equipment** moves only as named swaps, and emptying a slot isn't a rule.
+* **Deck size.** Every matchup has to come out at a legal size (at least 60 in Classic Constructed, where more is a
+  warning; exactly 40 in Silver Age), although each reason is a rule of its own. A rule that is switched off, or skipped
+  because a card it names is `core` or named by a hero rule, takes its part of the balance with it.
+* **Stacking.** Two reasons that touch the same card or tag raise a stacking warning, which keeps the matchup from
+  being Ready until it is acknowledged.
+* **Shared swaps.** A generated rule with a single card line has the form of a shared swap, so the grid, "Use in more
+  matchups" and the rule suggestions would treat it as the player's own. Nothing in a rule says that it was generated.
+* **All plans of a hero.** A listed hero's rule is on in every plan of that hero, also in one the player adds after the
+  draft, and the hero stays listed after its last plan is deleted.
+* **Styles.** A style is hero rules turned on in one named plan only, since a general rule can't tell a hero's plans
+  apart. Going first and Going second plans interact with the pace family, because turn order changes the pace.
+* **Sideboard additions.** A sync that only adds sideboard cards usually changes no matchup and skips the review, where
+  "Also bring it in against" is shown.
+* **The new tag prefix** becomes reserved. A stored role or combined tag that already starts with it would no longer
+  load, so existing library files need a step for it.
+
+**Data.** The playbook is scored, and its weights fitted, on real plans from public Fabrary decks
+(`docs/fabrary.md` "Crawling public decks").
+
 ## Meta shifts
 
 Meta shifts reach the tool through card-database updates, which apply to every deck at once.
@@ -996,7 +1092,8 @@ review arrives in M5.
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
 | M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, archiving suggestions for Living Legend, bans and SAGE season sit-outs                                                                                             | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
-| v2                 | Meta data from fablazing to suggest opponent tags and sideboard inclusions; fabtcg.com import                                                                                                                                                                     |                                                                           |
+| M7 Suggested plans | Groundwork for drafted plans and ideas (see Suggested sideboard plans): the decisions, opponent profiles, computed card roles, a crawl of public Fabrary decks, a set of real plans and a script that scores against them; the generator and its screens follow   | A measured baseline to build the generator against                        |
+| v2                 | Meta data from fablazing to suggest sideboard inclusions, and opponent tags beyond those of the opponent profiles (see Suggested sideboard plans); fabtcg.com import                                                                                              |                                                                           |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |
 
 ## Open questions

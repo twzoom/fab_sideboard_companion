@@ -162,6 +162,23 @@ def test_split_with_one_surplus(
     assert (split.kind, split.extra_main) == (SplitKind.INFERRED, extra)
 
 
+@pytest.mark.parametrize(
+    ("moves", "unknown"),
+    [
+        ({}, {PARRY_BLADE: 1, TALISHAR: 1}),
+        ({TALISHAR: -1}, {PARRY_BLADE: 1}),
+        ({PARRY_BLADE: 1}, {}),
+    ],
+    ids=["nothing moves", "one goes out", "one comes in"],
+)
+def test_unknown_equipment(
+    scoring_db: CardDatabase, moves: dict[CardKey, int], unknown: dict[CardKey, int]
+) -> None:
+    parsed = _parsed(_matchup("Gravy", 4, SWAP | moves))
+    deck = read_exports(scoring_db, parsed, updated=UPDATED).deck
+    assert counts_of(deck.unknown_equipment) == unknown
+
+
 def test_nothing_personal_is_stored(scoring_db: CardDatabase, tmp_path: Path) -> None:
     parsed = _parsed(
         _matchup("Gravy: Jane Doe", 4, SWAP, note="Jane Doe blocks a lot"),

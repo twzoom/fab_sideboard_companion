@@ -237,6 +237,8 @@ class ScoringDeck(BaseModel):
 
     ``default_loadout`` is all main equipment, as in ``DeckList``: it may be
     more than the slots hold (``domain.loadout.derive_default`` picks).
+    ``unknown_equipment`` is the part of it that competes for a slot and that no
+    plan moves: the source doesn't tell whether it is worn or in the sideboard.
     ``version`` is as in ``Manifest``.
     """
 
@@ -246,6 +248,7 @@ class ScoringDeck(BaseModel):
     split: Split
     main: CardCounts
     default_loadout: CardCounts = ()
+    unknown_equipment: CardCounts = ()
     side_cards: CardCounts = ()
     side_equipment: CardCounts = ()
     demi_heroes: CardCounts = ()
@@ -255,6 +258,9 @@ class ScoringDeck(BaseModel):
     def _plans_fit(self) -> Self:
         if not self.matchups:  # min_length also complains about a refused matchup
             msg = "a deck needs a matchup"
+            raise ValueError(msg)
+        if not counts_of(self.unknown_equipment) <= counts_of(self.default_loadout):
+            msg = "the unknown equipment is not in the default loadout"
             raise ValueError(msg)
         default = counts_of(self.main) + counts_of(self.default_loadout)
         side = counts_of(self.side_cards) + counts_of(self.side_equipment)

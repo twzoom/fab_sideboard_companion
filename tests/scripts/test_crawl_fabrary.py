@@ -4,8 +4,10 @@ import contextlib
 import datetime as dt
 import importlib.util
 import itertools
+import os
 import re
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -113,6 +115,9 @@ class _Clock:
 
     def monotonic(self) -> float:
         return self.now
+
+    def time(self) -> float:
+        return time.time()  # compared with the times of real files
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
@@ -805,7 +810,7 @@ def test_the_crawl_keeps_the_sandbox_and_the_automation_flag(
 
 # Pdfs exported by hand
 
-BLANK_SHEET = FIXTURES / "sage.pdf"
+BLANK_SHEET = FIXTURES / "levia.pdf"
 """Any blank sheet: the importer is replaced, so only its first page counts."""
 
 
@@ -813,8 +818,14 @@ class _Export:
     """What the importer makes of a pdf in the watch tests."""
 
     def __init__(
-        self, name: str, *, matchups: int = 1, fmt: Format | None = None
+        self,
+        name: str,
+        *,
+        matchups: int = 1,
+        fmt: Format | None = None,
+        hero: CardKey = HERO,
     ) -> None:
+        self.hero_key = hero
         self.name = name
         self.matchups = matchups
         self.format = fmt
@@ -862,36 +873,119 @@ def test_blank_sheets(name: str) -> None:
     assert script.sheet_kind((FIXTURES / name).read_bytes()) is script.Sheet.BLANK
 
 
+_TOP = ("Full Name GEM ID", "Pronouns Date", "Hero Fai Event")
+
+
+class _Document:
+    """A sheet as pdfplumber reads it: blank, unless a test changes it."""
+
+    def __init__(self) -> None:
+        self.lines = [*_TOP, "Weapon / Equipment"]
+        self.images = [{"top": 200}]
+        self.annots: list[object] = []
+        self.metadata = {"Producer": "jsPDF 2.5"}
+        self.doc = SimpleNamespace(catalog={})
+        self.pages = [self]
+
+    def extract_text(self) -> str:
+        return "\n".join(["DECK REGISTRATION SHEET", *self.lines])
+
+    def extract_words(self) -> list[dict[str, object]]:
+        return [{"text": "Pronouns", "bottom": 103}]
+
+
+@pytest.fixture
+def document(monkeypatch: pytest.MonkeyPatch) -> _Document:
+    sheet = _Document()
+    monkeypatch.setattr(
+        script.pdfplumber, "open", lambda _file: contextlib.nullcontext(sheet)
+    )
+    return sheet
+
+
+def test_the_made_up_sheet_is_blank(document: _Document) -> None:
+    assert script.sheet_kind(b"") is script.Sheet.BLANK
+
+
 @pytest.mark.parametrize(
-    ("lines", "image_top", "kind"),
+    ("line", "text"),
     [
-        (["Full Name GEM ID", "Pronouns Date", "Hero Fai Event"], 200, "BLANK"),
-        (["Full Name Jane GEM ID", "Pronouns Date", "Hero Fai Event"], 200, "FILLED"),
-        (["Full Name GEM ID", "Jane", "Pronouns Date", "Hero Event"], 200, "FILLED"),
-        (["Full Name GEM ID 7", "Pronouns Date", "Hero Fai Event"], 200, "FILLED"),
-        (["Full Name GEM ID", "Pronouns she Date", "Hero Event"], 200, "FILLED"),
-        (["Full Name GEM ID", "Pronouns Date", "Hero Event Pro Tour"], 200, "FILLED"),
-        (["Full Name GEM ID", "Pronouns Date", "Hero Fai Event"], 60, "FILLED"),
-        (["Full Name GEM ID"], 200, "FILLED"),
+        (0, "Full Name Jane GEM ID"),
+        (0, "Full Name GEM ID 7"),
+        (0, "Full Name GEM ID\nJane"),
+        (1, "Pronouns she Date"),
+        (1, "Pronouns Date 2026-12-30"),
+        (2, "Hero Fai Event Pro Tour"),
+        (2, "Hero Fai Event Main Event"),
+        (2, "Hero Fai Event\nPro Tour"),
+        (3, ""),
     ],
 )
-def test_filled_sheets(
-    monkeypatch: pytest.MonkeyPatch, lines: list[str], image_top: int, kind: str
+def test_filled_sheets(document: _Document, line: int, text: str) -> None:
+    document.lines[line] = text
+    assert script.sheet_kind(b"") is script.Sheet.FILLED
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"images": [{"top": 60}]},
+        {"annots": ["Jane typed in a pdf program"]},
+        {"doc": SimpleNamespace(catalog={"AcroForm": {}})},
+        {"metadata": {"Producer": "Some Editor"}},
+    ],
+    ids=["name as image", "annotation", "form", "saved by another program"],
+)
+def test_changed_sheets_count_as_filled(
+    document: _Document, change: dict[str, object]
 ) -> None:
-    class Page:
-        images = ({"top": image_top},)
+    vars(document).update(change)
+    assert script.sheet_kind(b"") is script.Sheet.FILLED
 
-        def extract_text(self) -> str:
-            return "\n".join(["DECK REGISTRATION SHEET", *lines])
 
-        def extract_words(self) -> list[dict[str, object]]:
-            return [{"text": "Pronouns", "bottom": 103}]
+@pytest.mark.parametrize("error", [KeyError, AttributeError, IndexError, ValueError])
+def test_damaged_pdfs_are_left(
+    monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    def fail(_file: object) -> None:
+        raise error
 
-    document = SimpleNamespace(pages=[Page()])
-    monkeypatch.setattr(
-        script.pdfplumber, "open", lambda _file: contextlib.nullcontext(document)
-    )
-    assert script.sheet_kind(b"") is script.Sheet[kind]
+    monkeypatch.setattr(script.pdfplumber, "open", fail)
+    assert script.sheet_kind(b"") is script.Sheet.OTHER
+
+
+def test_an_old_sheet_under_a_new_name_is_left(
+    bench: _Bench, exports: dict[bytes, _Export], downloads: Path
+) -> None:
+    exports[b"1"] = _Export("deck")
+    old, moved = downloads / "old.pdf", downloads.with_name("moved.pdf")
+    for file in (old, moved):
+        file.write_bytes(BLANK_SHEET.read_bytes() + b"1")
+        os.utime(file, (1_000_000_000, 1_000_000_000))
+    watcher = _watcher(bench, downloads)
+    old.rename(downloads / "my sheet.pdf")
+    moved.rename(downloads / "moved.pdf")
+    for _ in range(3):
+        watcher.poll()
+    assert len(list(downloads.iterdir())) == 2
+    assert watcher.count == 0
+
+
+def test_a_download_that_paused_is_looked_at_again(
+    bench: _Bench, exports: dict[bytes, _Export], downloads: Path
+) -> None:
+    exports[b"1"] = _Export("deck")
+    bench.results["deck"] = read_deck(10)
+    watcher = _watcher(bench, downloads)
+    file = downloads / "slow.pdf"
+    file.write_bytes(BLANK_SHEET.read_bytes()[:1000])
+    for _ in range(3):
+        watcher.poll()
+    assert file.exists()
+    file.write_bytes(BLANK_SHEET.read_bytes() + b"1")
+    for _ in range(2):
+        watcher.poll()
+    assert not file.exists()
 
 
 def test_watch_takes_only_new_blank_sheets(
@@ -936,7 +1030,7 @@ def test_watch_takes_only_new_blank_sheets(
     for _ in range(4):
         watcher.poll()
     assert mine.exists()
-    assert capsys.readouterr().out.count("left alone") == 1
+    assert capsys.readouterr().out.count("a field is filled in") == 1
 
 
 def test_watch_answers(
@@ -948,31 +1042,33 @@ def test_watch_answers(
     exports |= {
         b"1": _Export("deck"),
         b"2": _Export("deck"),  # the same deck, exported again
-        b"3": _Export("other", matchups=0),
-        b"4": _Export("silver", fmt=Format.SAGE),
-        b"5": _Export("legend", fmt=Format.LL),  # may be Classic Constructed
+        b"3": _Export("legend", fmt=Format.LL),  # may be Classic Constructed
+        b"4": _Export("other", matchups=0),
+        b"5": _Export("silver", fmt=Format.SAGE),
+        b"6": _Export("retired", fmt=Format.LL, hero=CardKey("Retired Hero")),
     }
     bench.results |= {"deck": read_deck(7), "legend": read_deck(3)}
     watcher = _watcher(bench, downloads)
-    for number in b"12345":
-        file = downloads / "registration.pdf"  # the browser uses the name again
-        file.write_bytes(BLANK_SHEET.read_bytes() + bytes([number]))
-        watcher.poll()
-        watcher.poll()
-        assert not file.exists()
-    lines = capsys.readouterr().out.splitlines()
-    for line, words in zip(
-        lines,
+    for number, (words, is_used) in enumerate(
         (
-            "waiting: 5 to 9",
-            "seen before: waiting",
-            "export it again with Matchups ticked",
-            "not a Classic Constructed deck",
-            "fewer than 5",
+            ("Deck 1: waiting: 5 to 9", True),
+            ("Deck 2: seen before: waiting", True),
+            ("Deck 3: dropped: fewer than 5", True),
+            ("left in the folder: it has no matchups", False),
+            ("left in the folder: it is no Classic Constructed deck", False),
+            ("left in the folder: it is no Classic Constructed deck", False),
         ),
-        strict=True,
+        1,
     ):
+        file = downloads / "registration.pdf"  # the browser uses the name again
+        file.write_bytes(BLANK_SHEET.read_bytes() + str(number).encode())
+        for _ in range(3):
+            watcher.poll()
+        (line,) = capsys.readouterr().out.splitlines()
         assert words in line
+        assert file.exists() is not is_used
+        file.unlink(missing_ok=True)
+        watcher.poll()
     assert not bench.folder.exists()
 
 

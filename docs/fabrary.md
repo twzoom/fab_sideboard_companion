@@ -124,10 +124,12 @@ Owner decisions:
    `watch` says what became of it and deletes the pdf.
 4. At the end: `just crawl-fabrary finish`, then `just crawl-fabrary status` for the counts.
 
-`watch` takes only pdfs that arrive in the downloads folder (`--downloads` for another) while it runs, and only
-registration sheets with no field filled in but the hero: a player's own sheet for a tournament is left alone. The pdf has
-no update date; the day of the last set release (or `--since`) is stored. It doesn't state its format either: only a deck
-that can't be Classic Constructed is refused.
+`watch` uses only pdfs made in the downloads folder (`--downloads` for another) while it runs, and only registration
+sheets as Fabrary made them, with no field filled in but the hero, of Classic Constructed decks with matchups. It deletes
+each one it used, so don't export your own decks meanwhile. Any other file is left alone, a player's own sheet for a
+tournament included. The pdf has no update date; the day of the last set release (or `--since`) is stored. It doesn't
+state its format either: a deck is refused when its hero can't be played in Classic Constructed or its cards are Silver
+Age's.
 
 **What is kept:** decks with an exact split and plans that change a card against 10 or more different heroes. Decks with 5
 to 9 wait; `finish` gives a hero with fewer than 3 decks in the set the best of them, up to 3. A deck equal to one of the

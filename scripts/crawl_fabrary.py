@@ -84,6 +84,7 @@ from fab_sideboard_companion.importers.scoring.schema import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from pdfplumber.pdf import PDF
     from playwright.sync_api import BrowserContext, Page, Playwright
 
     from fab_sideboard_companion.domain.cards import CardKey
@@ -730,29 +731,57 @@ class Sheet(StrEnum):
     """What a pdf in the downloads folder is."""
 
     BLANK = "blank"
-    """A registration sheet with no name, id, date or event on it."""
+    """A registration sheet as Fabrary made it, with no field filled in."""
     FILLED = "filled"
-    """Someone's own sheet, for a tournament: never read or deleted."""
+    """Maybe someone's own sheet, for a tournament: never used or deleted."""
     OTHER = "other"
 
 
+_DAMAGED_PDF = (
+    PdfminerException,
+    MalformedPDFException,
+    ValueError,
+    TypeError,
+    LookupError,
+    AttributeError,
+)
+"""As in the importer's reader (``importers/fabrary/pdf/reader.py``)."""
+
+
+def _is_untouched(document: PDF) -> bool:
+    """Whether a pdf is as Fabrary made it: pdf programs type into annotations."""
+    return (
+        str(document.metadata.get("Producer", "")).startswith("jsPDF")
+        and "AcroForm" not in document.doc.catalog
+        and not any(page.annots for page in document.pages)
+    )
+
+
 def sheet_kind(pdf: bytes) -> Sheet:
-    """Tell a registration sheet from other pdfs, by the top of its first page."""
+    """Tell a registration sheet from other pdfs, by the top of its first page.
+
+    ``BLANK`` leads to the file's deletion, so any doubt makes it ``FILLED``.
+    """
     try:
         with pdfplumber.open(io.BytesIO(pdf)) as document:
             page = document.pages[0]
             lines = page.extract_text().splitlines()
             labels = page.extract_words()
             images = page.images
-    except PdfminerException, MalformedPDFException, IndexError, ValueError, TypeError:
+            untouched = _is_untouched(document)
+    except _DAMAGED_PDF:
         return Sheet.OTHER
     if lines[:1] != [SHEET_HEADER[0]]:
         return Sheet.OTHER
     ends = [word["bottom"] for word in labels if word["text"] == "Pronouns"]
+    hero, table = (*lines[3:5], "", "")[:2]
     blank = (
-        tuple(lines[:3]) == SHEET_HEADER
-        and len(lines) > len(SHEET_HEADER)
-        and lines[3].endswith("Event")
+        untouched
+        and tuple(lines[:3]) == SHEET_HEADER
+        # The event's name would follow its label, or stand below it.
+        and hero.split().count("Event") == 1
+        and hero.endswith("Event")
+        and table.startswith("Weapon / Equipment")
         and bool(ends)
         # Fabrary draws a name with unusual letters as an image.
         and not any(image["top"] < ends[0] for image in images)
@@ -763,8 +792,8 @@ def sheet_kind(pdf: bytes) -> Sheet:
 class Watcher:
     """Takes the registration pdfs that arrive in a folder.
 
-    Only files that appear while it runs, and of those only blank registration
-    sheets, are read into the set and deleted.
+    Only files made while it runs, and of those only blank registration sheets
+    of Classic Constructed decks with matchups, are used and then deleted.
     """
 
     def __init__(
@@ -778,8 +807,12 @@ class Watcher:
         self._collection = collection
         self._database = database
         self._day = day
+        self._heroes = {card.key for card in database.heroes(Format.CC)}
+        self._started = time.time() - 1  # file times are a little coarse
+        self._old = set(self._pdfs())
         self._sizes: dict[Path, int] = {}
-        self._done = set(self._pdfs())
+        self._left: dict[Path, int] = {}
+        """The files looked at and left alone, by size: a download may go on."""
         self.count = 0
 
     def _pdfs(self) -> list[Path]:
@@ -791,12 +824,18 @@ class Watcher:
         """Take each new pdf that has stopped growing."""
         files = self._pdfs()
         # A deleted file's name may come again ("registration.pdf").
-        self._done.intersection_update(files)
+        self._old.intersection_update(files)
+        self._left = {file: self._left[file] for file in files if file in self._left}
         for file in files:
-            if file in self._done:
+            if file in self._old:
                 continue
             try:
-                size = file.stat().st_size
+                facts = file.stat()
+                if facts.st_mtime < self._started:
+                    continue  # an old file that was renamed or moved here
+                size = facts.st_size
+                if self._left.get(file) == size:
+                    continue
                 if not size or self._sizes.get(file) != size:
                     self._sizes[file] = size
                     continue
@@ -804,34 +843,52 @@ class Watcher:
             except OSError:
                 continue  # the browser still holds it
             self._sizes.pop(file)
-            self._take(file, pdf)
+            if not self._take(file, pdf):
+                self._left[file] = size
 
-    def _take(self, file: Path, pdf: bytes) -> None:
+    def _take(self, file: Path, pdf: bytes) -> bool:
+        """Use a pdf and delete it; return ``False`` when it was left alone."""
         kind = sheet_kind(pdf)
-        if kind is not Sheet.BLANK:
-            self._done.add(file)
-            if kind is Sheet.FILLED:
-                _say("A registration sheet with a field filled in: left alone")
-            return
+        if kind is Sheet.OTHER:
+            return False
+        reason = "a field is filled in" if kind is Sheet.FILLED else self._refusal(pdf)
+        if reason:
+            _say(f"A registration sheet was left in the folder: {reason}")
+            return False
         self.count += 1
         _say(f"Deck {self.count}: {self._read(pdf)}")
         try:
             file.unlink()
         except OSError:
-            self._done.add(file)
             _say("  its pdf can't be deleted: delete it yourself")
+            return False
+        return True
+
+    def _refusal(self, pdf: bytes) -> str:
+        """Return why a sheet is not used at all, or ``""``."""
+        try:
+            parsed = parse_exports(self._database, pdf=pdf)
+        except ImportFailedError:
+            return ""  # its problems are told when it is read
+        if parsed.pdf is None or not parsed.pdf.matchups:
+            return "it has no matchups, export it again with Matchups ticked"
+        # A deck read as Living Legend may be Classic Constructed all the same,
+        # but not when its hero can't be played there.
+        if (
+            parsed.format not in {None, Format.CC, Format.LL}
+            or parsed.hero_key not in self._heroes
+        ):
+            return f"it is no {LISTED_FORMAT} deck"
+        return ""
 
     def _read(self, pdf: bytes) -> str:
         """Read a blank sheet; return what to tell."""
         text = hashlib.sha256(pdf).hexdigest()
         with contextlib.suppress(ImportFailedError):
             parsed = parse_exports(self._database, pdf=pdf)
-            if parsed.pdf is None or not parsed.pdf.matchups:
-                return "no matchups: export it again with Matchups ticked"
-            if parsed.format not in {None, Format.CC, Format.LL}:
-                return f"not a {LISTED_FORMAT} deck: not used"
-            # The file differs with every export, the content doesn't.
-            text = parsed.pdf.model_dump_json()
+            if parsed.pdf is not None:
+                # The file differs with every export, the content doesn't.
+                text = parsed.pdf.model_dump_json()
         digest = hashlib.sha256(text.encode()).hexdigest()
         visit = author_key(f"fabrary-sheet:{digest}")
         if self._collection.visited(visit):
@@ -1121,6 +1178,7 @@ def _watch(args: argparse.Namespace, database: CardDatabase, folder: Path) -> in
     _say(
         f"\nExport decks updated since {since}, with Matchups ticked, no name filled in"
     )
+    _say("Every such pdf is deleted once it is read: don't export your own decks now")
     _say(f"Waiting for new registration pdfs in {downloads} (Ctrl+C stops)")
     with contextlib.suppress(StopRequestedError):
         while True:

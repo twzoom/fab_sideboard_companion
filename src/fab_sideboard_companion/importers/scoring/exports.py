@@ -8,6 +8,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.hero_names import HeroAliases
+from fab_sideboard_companion.domain.loadout import NeedsChoice, derive_default
 from fab_sideboard_companion.importers import build_deck
 from fab_sideboard_companion.importers.scoring.reading import (
     ReadDeck,
@@ -65,6 +66,23 @@ def _split(
     if len(surpluses) == 1 and (surplus := surpluses.pop()) > 0:
         return Split(kind=SplitKind.INFERRED, extra_main=surplus)
     return Split(kind=SplitKind.INFERRED)
+
+
+def _unknown_equipment(
+    decklist: DeckList, matchups: Iterable[FabraryMatchup], database: CardDatabase
+) -> dict[CardKey, int]:
+    """Return the main equipment that may as well be sideboard equipment.
+
+    The export merges both, so an item no matchup moves lands in main. That is
+    certain only when nothing else competes for its slot.
+    """
+    main = decklist.default_loadout
+    derived = derive_default(main, database, decklist.hero)
+    if not isinstance(derived, NeedsChoice):
+        return {}
+    moved = {change.key for matchup in matchups for change in matchup.changes}
+    competing = {key for conflict in derived.options for key in conflict.candidates}
+    return {key: main[key] for key in competing - moved}
 
 
 def read_exports(
@@ -125,7 +143,10 @@ def read_exports(
         format=built.format,
         updated=updated,
         deck=scoring_deck(
-            decklist, _split(decklist, built.matchups, database), matchups
+            decklist,
+            _split(decklist, built.matchups, database),
+            matchups,
+            unknown_equipment=_unknown_equipment(decklist, built.matchups, database),
         ),
         notes=tuple(notes),
     )

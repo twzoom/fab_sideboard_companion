@@ -15,7 +15,7 @@ from fab_sideboard_companion.importers.scoring.schema import (
 
 if TYPE_CHECKING:
     import datetime as dt
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
     from fab_sideboard_companion.domain.cards import Card
     from fab_sideboard_companion.domain.decklist import DeckList
@@ -56,7 +56,11 @@ class ReadDeck:
 
 
 def scoring_deck(
-    decklist: DeckList, split: Split, matchups: Iterable[ScoringMatchup]
+    decklist: DeckList,
+    split: Split,
+    matchups: Iterable[ScoringMatchup],
+    *,
+    unknown_equipment: Mapping[CardKey, int] | None = None,
 ) -> ScoringDeck:
     """Return the deck file of a decklist and its plans."""
     return ScoringDeck(
@@ -64,6 +68,7 @@ def scoring_deck(
         split=split,
         main=card_list(decklist.main),
         default_loadout=card_list(decklist.default_loadout),
+        unknown_equipment=card_list(unknown_equipment or {}),
         side_cards=card_list(decklist.side_cards),
         side_equipment=card_list(decklist.side_equipment),
         demi_heroes=card_list(decklist.demi_heroes),

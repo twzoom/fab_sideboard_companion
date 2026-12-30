@@ -155,6 +155,16 @@ def test_inferred_split_sizes() -> None:
     ScoringDeck.model_validate_json(json.dumps(data))
 
 
+def test_unknown_equipment_is_default_equipment() -> None:
+    data = _deck()
+    del data["unknown_equipment"]  # a file from before the field
+    ScoringDeck.model_validate_json(json.dumps(data))
+    data["unknown_equipment"] = data["default_loadout"]
+    ScoringDeck.model_validate_json(json.dumps(data))
+    data["unknown_equipment"] = data["side_equipment"]
+    assert "not in the default loadout" in _problems(ScoringDeck, data)[0]
+
+
 def test_cards_are_listed_once() -> None:
     data = _deck()
     data["main"] *= 2

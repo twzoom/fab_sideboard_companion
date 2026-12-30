@@ -129,6 +129,9 @@ runtime-evaluated-decorators = [
 "scripts/ui_screenshots.py" = [
     "S603", # runs this Python's Playwright and fixture import with fixed argument lists
 ]
+"scripts/crawl_fabrary.py" = [
+    "S603", # opens the installed Chrome with a fixed argument list
+]
 "scripts/web.py" = [
     "S603", # runs npm (resolved with shutil.which) and this Python's API
 ]

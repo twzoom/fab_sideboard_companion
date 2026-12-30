@@ -142,9 +142,10 @@ def test_prune_drops_only_unused_roles() -> None:
     [
         ("kw-unconditional:go-again", "go again (unconditional)"),
         ("kw-conditional:arcane-barrier", "arcane barrier (conditional)"),
+        ("card-role:evasive-damage", "evasive damage (card role)"),
     ],
 )
-def test_stat_label_keyword_ways(tag: str, label: str) -> None:
+def test_stat_label_endings(tag: str, label: str) -> None:
     assert stat_label(tag) == label
 
 

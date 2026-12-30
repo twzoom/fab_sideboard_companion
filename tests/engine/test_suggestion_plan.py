@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from fab_sideboard_companion.cards.database import CardDatabase
 from fab_sideboard_companion.domain.cards import CardKey
 from fab_sideboard_companion.domain.enums import FlagLevel, Format, PlanKind
 from fab_sideboard_companion.domain.matchup import Matchup, PlanKey
@@ -16,12 +17,14 @@ from fab_sideboard_companion.domain.rules import (
     Line,
     Rule,
 )
+from fab_sideboard_companion.domain.tag_formula import TagFormula
 from fab_sideboard_companion.domain.tags import GO_FIRST, DeckTags
 from fab_sideboard_companion.engine.deck_resolution import (
     DeckInputs,
     resolve_deck_matchup,
 )
 from fab_sideboard_companion.engine.suggestion_plan import (
+    deck_card_tags,
     deck_suggestions,
     matchup_with,
     plan_suggestion,
@@ -48,7 +51,6 @@ from tests.factories import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from fab_sideboard_companion.cards.database import CardDatabase
     from fab_sideboard_companion.engine.suggestions import Suggestion
 
 TODAY = dt.date(2026, 12, 2)
@@ -278,6 +280,20 @@ def test_shared_card_tag_replaces_swaps(db: CardDatabase) -> None:
         PlanKey(BRAVO),
         PlanKey(DORI),
     )
+
+
+def test_card_roles_make_no_suggestions(db: CardDatabase) -> None:
+    """The tags offered leave them out; a combined tag on one still counts."""
+    text = "This can't be defended."
+    cards = {card.key: card for card in db}
+    cards[IN] = cards[IN].model_copy(update={"text": text})
+    db = CardDatabase(cards, version=db.version)
+    formula = TagFormula(op="all", parts=("card-role:evasive-damage",))
+    deck = inputs(db, (), DeckTags().set_combined("Sneaky", formula))
+    tags = deck_card_tags(deck, db)
+    assert "Sneaky" in tags[IN]
+    assert "Sneaky" not in tags[CUT]
+    assert not {t for found in tags.values() for t in found if "card-role:" in t}
 
 
 @pytest.mark.parametrize("name", [None, "  ", GO_FIRST])

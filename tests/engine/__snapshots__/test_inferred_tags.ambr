@@ -2,6 +2,7 @@
 # name: test_inferred_tags_snapshot
   dict({
     'A Bit off the Side (red)': list([
+      'card-role:disrupt-hand',
       'class:guardian',
       'class:warrior',
       'cost:0',
@@ -21,6 +22,7 @@
       'type:instant',
     ]),
     'Achilles Accelerator': list([
+      'card-role:anti-arcane',
       'class:mechanologist',
       'defense:none',
       'kw-unconditional:arcane-barrier',
@@ -31,6 +33,7 @@
       'type:legs',
     ]),
     'Adaptive Dissolver': list([
+      'card-role:anti-arcane',
       'class:mechanologist',
       'defense:none',
       'kw-unconditional:arcane-barrier',
@@ -91,6 +94,7 @@
       'type:aura',
     ]),
     'Alluvion Constellas': list([
+      'card-role:anti-arcane',
       'class:wizard',
       'defense:none',
       'kw-unconditional:arcane-barrier',
@@ -119,6 +123,7 @@
       'type:demi-hero',
     ]),
     'Arcane Lantern': list([
+      'card-role:anti-arcane',
       'defense:none',
       'kw-unconditional:arcane-barrier',
       'kw:arcane-barrier',
@@ -313,6 +318,7 @@
       'pitch:0',
     ]),
     'Dreadbore': list([
+      'card-role:evasive-damage',
       'class:ranger',
       'defense:none',
       'kw-conditional:go-again',
@@ -336,6 +342,7 @@
       'talent:royal',
     ]),
     'Evo Atom Breaker (red)': list([
+      'card-role:defensive',
       'class:mechanologist',
       'cost:0',
       'defense:none',
@@ -361,6 +368,7 @@
       'type:equipment',
     ]),
     'Evo Recall (blue)': list([
+      'card-role:anti-arcane',
       'class:mechanologist',
       'cost:0',
       'defense:none',
@@ -498,6 +506,7 @@
       'talent:elemental',
     ]),
     'Olé (blue)': list([
+      'card-role:card-advantage',
       'class:warrior',
       'cost:1',
       'defense:3',
@@ -567,6 +576,7 @@
       'type:action',
     ]),
     'Sink Below (red)': list([
+      'card-role:defensive',
       'cost:0',
       'defense:4',
       'pitch:1',
@@ -632,6 +642,7 @@
       'type:landmark',
     ]),
     'Violent Gusto (red)': list([
+      'card-role:disrupt-auras',
       'cost:2',
       'defense:3',
       'pitch:1',

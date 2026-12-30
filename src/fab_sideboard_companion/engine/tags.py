@@ -10,8 +10,10 @@ cards matter (heroes, tokens and equipment are tagged like any other card).
 
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.card_roles import card_roles
 from fab_sideboard_companion.domain.draconic import FEALTY, wants_draconic
 from fab_sideboard_companion.domain.tags import (
+    CARD_ROLE,
     CLASS,
     COST,
     DEFENSE,
@@ -193,6 +195,8 @@ def inferred_tags(card: Card) -> frozenset[str]:
       makes and those it otherwise mentions (``Card.tokens_made``,
       ``tokens_used``), plus ``token-uses:fealty`` for a card that wants to be
       Draconic (``domain.draconic``).
+    * ``card-role:<slug>`` for what the card is good for
+      (``domain.card_roles``), read from the tags above and the card's text.
     """
     tags: set[str] = {tag(PITCH, card.key.pitch.value)}
     if card.cost is not None:
@@ -226,4 +230,5 @@ def inferred_tags(card: Card) -> frozenset[str]:
     tags.update(tag(USES, slug) for slug in card.tokens_used)
     if wants_draconic(card):
         tags.add(tag(USES, FEALTY))
+    tags.update(tag(CARD_ROLE, slug) for slug in card_roles(card, tags))
     return frozenset(tags)

@@ -10,6 +10,7 @@ their numbered forms are never offered.
 from typing import TYPE_CHECKING
 
 from fab_sideboard_companion.domain.tags import (
+    CARD_ROLE,
     CORE,
     COST,
     DEFENSE,
@@ -43,11 +44,14 @@ _PITCH_LABELS = {
 _TYPE_LABELS = {"demi-hero": "Demi-Hero", "off-hand": "off-hand"}
 """Type values printed as the card text writes them."""
 
-_WAY_LABELS = {
+_ENDING_LABELS = {
     KEYWORD_UNCONDITIONAL: "unconditional",
     KEYWORD_CONDITIONAL: "conditional",
+    CARD_ROLE: "card role",
 }
-"""Keyword way prefixes and the word their labels end with."""
+"""Prefixes whose labels end with a word: ``go again (conditional)``.
+
+A card role says so, else it reads like a tag the player typed."""
 
 _TOKEN_LABELS = {MAKES: "makes", USES: "uses"}
 """Token prefixes and the word their labels start with (``makes gold``)."""
@@ -80,8 +84,8 @@ def stat_label(tag: str) -> str:
         words[-1] = "X"
     if prefix in _TOKEN_LABELS:
         words.insert(0, _TOKEN_LABELS[prefix])
-    way = f" ({_WAY_LABELS[prefix]})" if prefix in _WAY_LABELS else ""
-    return " ".join(words) + way
+    ending = f" ({_ENDING_LABELS[prefix]})" if prefix in _ENDING_LABELS else ""
+    return " ".join(words) + ending
 
 
 def tag_label(tag: str, role_names: Collection[str] = ()) -> str:

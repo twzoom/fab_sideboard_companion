@@ -1,0 +1,722 @@
+"""Tests for the crawl of public Fabrary decks: a fake site, never the real one."""
+
+import datetime as dt
+import importlib.util
+import itertools
+import re
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+from fab_sideboard_companion import paths
+from fab_sideboard_companion.cards.database import CardDatabase
+from fab_sideboard_companion.domain.cards import CardKey
+from fab_sideboard_companion.domain.enums import Format, Pitch
+from fab_sideboard_companion.importers import ImportFailedError
+from fab_sideboard_companion.importers.scoring.folder import load_set
+from fab_sideboard_companion.importers.scoring.reading import (
+    ReadDeck,
+    ScoringImportError,
+)
+from fab_sideboard_companion.importers.scoring.schema import (
+    CardCount,
+    ScoringDeck,
+    ScoringMatchup,
+    SourceKind,
+    Split,
+    SplitKind,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from typing import Self
+
+    from fab_sideboard_companion.importers.scoring.folder import LoadedDeck
+
+
+ROOT = Path(__file__).parents[2]
+FIXTURES = ROOT / "tests" / "fixtures" / "fabrary"
+_spec = importlib.util.spec_from_file_location(
+    "crawl_fabrary", ROOT / "scripts" / "crawl_fabrary.py"
+)
+assert _spec is not None
+assert _spec.loader is not None
+script = importlib.util.module_from_spec(_spec)
+sys.modules["crawl_fabrary"] = script  # dataclasses look their module up
+_spec.loader.exec_module(script)
+
+VERSION = "vault-2026-01-02-0123abcd"
+PLACEHOLDER = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+NOW = dt.datetime(2026, 12, 30, 12, tzinfo=dt.UTC)
+SINCE = dt.date(2026, 9, 25)
+AUTHOR = "11111111-2222-3333-4444-555555555555"
+HERO = CardKey("Dorinthea Ironsong")
+SINK = CardKey("Sink Below", Pitch.RED)
+STEELBLADE = CardKey("Glistening Steelblade", Pitch.YELLOW)
+
+
+def deck_id(number: int, created: dt.date = dt.date(2025, 1, 1)) -> str:
+    """Build a deck id (a ULID) made on ``created``."""
+    moment = dt.datetime.combine(created, dt.time(12), dt.UTC)
+    letters, value = "", int(moment.timestamp() * 1000)
+    for _ in range(10):
+        value, digit = divmod(value, 32)
+        letters = script._CROCKFORD[digit] + letters
+    return f"{letters}{number:016d}"
+
+
+def listed(*decks: tuple[str, str]) -> str:
+    """Build a list page of deck ids and update words."""
+    return "".join(
+        f'<div><a href="/decks/{each}"><h3>Secret name</h3></a>'
+        f'<a href="/profiles/{AUTHOR}">Jane Doe</a>'
+        f"<span>Updated {words}</span></div>"
+        for each, words in decks
+    )
+
+
+class _FakeSite:
+    """A site of fixed list pages; a deck's pdf is its id."""
+
+    def __init__(self, *pages: str) -> None:
+        self.pages = pages
+        self.opened: list[str] = []
+        self.failing: set[str] = set()
+        self.on_open: Callable[[], None] = lambda: None
+
+    def _open(self, name: str) -> None:
+        self.opened.append(name)
+        self.on_open()
+        if name in self.failing:
+            raise script.PageFailedError
+
+    def list_page(self, number: int) -> str:
+        self._open(f"page {number}")
+        return self.pages[number - 1]
+
+    def registration_pdf(self, deck: str) -> bytes:
+        self._open(deck)
+        return deck.encode()
+
+
+class _Clock:
+    """The time module's part the pacer uses: sleeping passes the time."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.on_sleep: Callable[[], None] = lambda: None
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+        self.on_sleep()
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    fake = _Clock()
+    monkeypatch.setattr(script, "time", fake)
+    return fake
+
+
+@pytest.fixture(scope="module")
+def database(card_db: CardDatabase) -> CardDatabase:
+    """Return the sample cards with a version and 12 more heroes to play against."""
+    dorinthea = card_db.get(HERO)
+    heroes = [
+        dorinthea.model_copy(update={"key": CardKey(f"Rival {number:02}")})
+        for number in range(12)
+    ]
+    cards = {card.key: card for card in (*card_db, *heroes)}
+    return CardDatabase(cards, version=VERSION)
+
+
+def read_deck(
+    opponents: int, *, main: int = 60, kind: SplitKind = SplitKind.EXACT
+) -> ReadDeck:
+    """Build an importer's result with plans against that many heroes."""
+    side = (CardCount(card=STEELBLADE, count=2),)
+    out = (CardCount(card=SINK, count=2),)
+    deck = ScoringDeck(
+        version=1,
+        split=Split(kind=kind),
+        main=(CardCount(card=SINK, count=main),),
+        side_cards=side,
+        matchups=tuple(
+            ScoringMatchup(
+                opponent=CardKey(f"Rival {number:02}"),
+                deck_size=main,
+                cards_in=side,
+                cards_out=out,
+            )
+            for number in range(opponents)
+        ),
+    )
+    notes = ("matchup 'Jane Doe': no clear opponent; left out",)
+    return ReadDeck(HERO, Format.CC, dt.date(2026, 12, 1), deck, notes)
+
+
+type Results = dict[str, ReadDeck | Exception]
+
+
+@pytest.fixture
+def results(monkeypatch: pytest.MonkeyPatch) -> Results:
+    """Replace the importer: what each deck id's pdf reads as."""
+    found: Results = {}
+
+    def parse(_database: CardDatabase, pdf: bytes) -> bytes:
+        return pdf
+
+    def read(_database: CardDatabase, parsed: bytes, **_facts: object) -> ReadDeck:
+        result = found[parsed.decode()]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(script, "parse_exports", parse)
+    monkeypatch.setattr(script, "read_exports", read)
+    return found
+
+
+class _Bench:
+    """A scoring set, its card data, the fake importer and the fake time."""
+
+    def __init__(self, database: CardDatabase, results: Results, clock: _Clock) -> None:
+        self.database = database
+        self.results = results
+        self.clock = clock
+        self.folder = paths.scoring_dir()
+
+    def crawl(
+        self,
+        site: _FakeSite,
+        *,
+        limit: int | None = None,
+        pacer: script.Pacer | None = None,
+    ) -> script.Crawl:
+        """Build a crawl with a fresh memory of the set, as a new run has."""
+        return script.Crawl(
+            site,
+            script.Collection(self.database, self.folder),
+            self.database,
+            pacer or script.Pacer(60),
+            SINCE,
+            limit,
+            now=lambda: NOW,
+        )
+
+    def site(self, *opponents: int) -> _FakeSite:
+        """List decks with that many opponents, none a copy (``main`` differs)."""
+        ids = [deck_id(number) for number in range(len(opponents))]
+        for number, count in enumerate(opponents):
+            self.results[ids[number]] = read_deck(count, main=50 + number)
+        old = (deck_id(99), "8 months ago")
+        return _FakeSite(listed(*((each, "2 days ago") for each in ids), old))
+
+    def decks(self) -> tuple[LoadedDeck, ...]:
+        """Load the set."""
+        return load_set(self.database, self.folder).decks
+
+
+@pytest.fixture
+def bench(database: CardDatabase, results: Results, clock: _Clock) -> _Bench:
+    return _Bench(database, results, clock)
+
+
+# The list page
+
+
+def test_list_snapshot() -> None:
+    html = (FIXTURES / "public_decks.html").read_text(encoding="utf-8")
+    decks = script.read_list(html)
+    assert len(decks) == 21
+    assert {deck.deck_id for deck in decks} == {PLACEHOLDER}
+    assert {deck.author for deck in decks} == {"00000000-0000-0000-0000-000000000000"}
+    words = [deck.updated for deck in decks]
+    assert words[:2] == ["2 hours ago"] * 2  # the second deck's name has "Updated"
+    assert words[-1] == "yesterday"
+    assert all(script.update_bounds(decks, NOW))
+
+
+def test_list_snapshot_is_redacted() -> None:
+    html = (FIXTURES / "public_decks.html").read_text(encoding="utf-8")
+    links = set(re.findall(r'href="([^"]*)"', html))
+    author = "/profiles/00000000-0000-0000-0000-000000000000"
+    assert links == {f"/decks/{PLACEHOLDER}", author}
+    names = set(re.findall(r"<h3>\s*<span>([^<]*)", html))
+    assert names == {"Deck name", "Updated Deck Tech (Copy)"}
+    texts = re.findall(rf'href="{author}">\s*<span>([^<]*)', html)
+    assert set(texts) == {"Author"}
+
+
+def test_list_url_asks_for_cc_decks_with_matchups() -> None:
+    url = script.LIST_URL.format(page=3)
+    assert "format=Classic+Constructed" in url
+    assert "hasMatchups=true" in url
+    assert url.endswith("page=3")
+
+
+# Dates
+
+
+@pytest.mark.parametrize(
+    ("words", "earliest", "latest"),
+    [
+        ("2 hours ago", "2026-12-30", "2026-12-30"),
+        ("yesterday", "2026-12-28", "2026-12-30"),
+        ("3 weeks ago", "2026-12-02", "2026-12-16"),
+        ("last month", "2026-10-29", "2026-12-30"),
+        ("3 months ago", "2026-08-28", "2026-11-04"),
+        ("a year ago", "2025-01-01", "2026-12-30"),
+    ],
+)
+def test_update_words(words: str, earliest: str, latest: str) -> None:
+    (bounds,) = script.update_bounds([script.ListedDeck(deck_id(1), "", words)], NOW)
+    assert (str(bounds.earliest), str(bounds.latest)) == (earliest, latest)
+
+
+@pytest.mark.parametrize(
+    "words", ["", "Deck Tech", "3 moons ago", "99999999 years ago"]
+)
+def test_unreadable_update_words(words: str) -> None:
+    decks = [script.ListedDeck(deck_id(1), "", words)]
+    assert script.update_bounds(decks, NOW) == (None,)
+
+
+def test_a_newer_deck_below_settles_the_date() -> None:
+    made = dt.date(2026, 10, 1)
+    decks = [
+        script.ListedDeck(deck_id(1), "", "3 months ago"),
+        script.ListedDeck(deck_id(2, made), "", "3 months ago"),
+        script.ListedDeck(deck_id(3), "", "3 months ago"),
+    ]
+    earliest = [bounds.earliest for bounds in script.update_bounds(decks, NOW)]
+    assert earliest == [made, made, dt.date(2026, 8, 28)]
+
+
+def test_last_set_release() -> None:
+    releases = {
+        "Old Set": dt.date(2026, 6, 5),
+        "Pre-release - Old Set": dt.date(2026, 5, 29),
+        "New Set": SINCE,
+        "Pre-release - New Set": dt.date(2026, 9, 18),
+        "Next Set": dt.date(2027, 2, 5),
+        "Pre-release - Next Set": dt.date(2027, 1, 29),
+        "Armory Deck - Someone": dt.date(2026, 11, 14),
+    }
+    assert script.last_set_release(releases, NOW.date()) == SINCE
+    with pytest.raises(script.CrawlError, match="--since"):
+        script.last_set_release({"Promo": SINCE}, NOW.date())
+
+
+# What is kept
+
+
+def test_opponents_are_distinct_heroes_with_a_change() -> None:
+    deck = read_deck(3).deck
+    first = deck.matchups[0]
+    others = (
+        first.model_copy(update={"turn_order": None}),
+        first.model_copy(update={"opponent": CardKey("@class:Wizard")}),
+        first.model_copy(
+            update={"opponent": CardKey("Kano"), "cards_in": (), "cards_out": ()}
+        ),
+    )
+    more = deck.model_copy(update={"matchups": (*deck.matchups, *others)})
+    assert script.changed_opponents(more) == 3
+
+
+def test_run_keeps_and_drops(
+    bench: _Bench,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ids = [deck_id(number) for number in range(1, 9)]
+    unknown = ImportFailedError(
+        "no",
+        (
+            "page 1, line 3: no card named 'New Card'; it is not in the card data",
+            "matchup 'Jane Doe': 'Newer Card' is not in the card data",
+        ),
+    )
+    bench.results |= dict(
+        zip(
+            ids,
+            (
+                read_deck(10),
+                read_deck(10),  # the same deck, copied
+                read_deck(9),
+                read_deck(4),
+                read_deck(12, kind=SplitKind.INFERRED),
+                unknown,
+                ImportFailedError("Jane Doe's pdf is broken"),
+                ScoringImportError(["No matchup"], ["Jane Doe"]),
+            ),
+            strict=True,
+        )
+    )
+    site = _FakeSite(
+        listed(*((each, "2 days ago") for each in ids)),
+        listed((deck_id(20), "3 months ago"), (deck_id(21), "8 months ago")),
+    )
+    run = bench.crawl(site)
+    assert run.run()
+    assert site.opened == ["page 1", *ids, "page 2"]  # unclear and old: not opened
+    assert len(run.unclear) == 1
+    (kept,) = bench.decks()
+    assert kept.entry.source is SourceKind.CRAWL
+    assert kept.entry.author_key
+    script._report(run.collection)
+    out = capsys.readouterr().out
+    for line in (
+        "Deck 1: added to the set (Dorinthea Ironsong, 10 opponent heroes)",
+        "Deck 2: the same as a deck of the set",
+        "Deck 3: waiting: 5 to 9 opponent heroes",
+        "Deck 4: dropped: fewer than 5 opponent heroes",
+        "Deck 5: dropped: main and sideboard can't be told apart exactly",
+        "Deck 6: dropped: a card is not in the card data",
+        "  page 1, line 3: no card named 'New Card'\n",
+        "Deck 7: dropped: the pdf can't be read",
+        "Deck 8: dropped: fewer than 5 opponent heroes",
+        "Visited so far: 8 decks",
+        "  1 dropped: main and sideboard can't be told apart exactly",
+    ):
+        assert line in out
+    written = [
+        each for each in bench.folder.parent.rglob("*") if each.suffix == ".json"
+    ]
+    assert script.state_file(bench.folder) in written
+    stored = "".join(each.read_text(encoding="utf-8") for each in written)
+    for private in (*ids, AUTHOR, "Jane", "Secret", "fabrary.net"):
+        assert private not in stored + out
+
+
+@pytest.mark.parametrize(
+    ("opponents", "kept"),
+    [
+        ((10, 6, 9, 5, 8), [10, 9, 8]),
+        ((5, 6), [6, 5]),
+        ((10, 11, 12, 9), [10, 11, 12]),
+        ((10, 11, 12, 10), [10, 11, 12, 10]),
+    ],
+)
+def test_the_bar_drops_for_a_rare_hero(
+    bench: _Bench,
+    opponents: tuple[int, ...],
+    kept: list[int],
+) -> None:
+    run = bench.crawl(bench.site(*opponents))
+    assert run.run()
+    run.collection.finish()
+    decks = bench.decks() if kept else ()
+    assert [script.changed_opponents(each.deck) for each in decks] == kept
+    assert script.Collection(bench.database, bench.folder).finish() == 0
+
+
+# Pace, stop and resume
+
+
+def test_pages_are_a_minute_apart(bench: _Bench) -> None:
+    site = bench.site(10, 10, 10)
+    times: list[float] = []
+    site.on_open = lambda: times.append(bench.clock.now)
+    assert bench.crawl(site).run()
+    gaps = [after - before for before, after in itertools.pairwise(times)]
+    assert gaps == [60.0] * 3
+    assert script._parse(["run"]).pace == 60
+
+
+@pytest.mark.parametrize(
+    "option", [["--pace", "5"], ["--pace", "nan"], ["--limit", "0"]]
+)
+def test_refused_options(option: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        script._parse(["run", *option])
+
+
+def test_stop_and_resume(bench: _Bench) -> None:
+    site = bench.site(10, 10, 10)
+    pacer = script.Pacer(60)
+
+    def stop_after_the_first_deck() -> None:
+        if len(site.opened) == 2:
+            pacer.stop()
+
+    bench.clock.on_sleep = stop_after_the_first_deck
+    with pytest.raises(script.StopRequestedError):
+        bench.crawl(site, pacer=pacer).run()
+    assert len(bench.decks()) == 1
+
+    site.opened.clear()
+    bench.clock.on_sleep = lambda: None
+    assert not bench.crawl(site, limit=1).run()
+    assert site.opened == ["page 1", deck_id(1)]
+    site.opened.clear()
+    assert bench.crawl(site).run()
+    assert site.opened == ["page 1", deck_id(2)]
+    assert len(bench.decks()) == 3
+
+
+def test_a_page_that_fails_through_the_stop_is_no_failure(bench: _Bench) -> None:
+    site = bench.site(10)
+    site.failing = {deck_id(0)}
+    pacer = script.Pacer(60)
+    site.on_open = lambda: pacer.stop() if len(site.opened) == 2 else None
+    run = bench.crawl(site, pacer=pacer)
+    with pytest.raises(script.StopRequestedError):
+        run.run()
+    assert not run.collection.state.visits
+
+
+def test_failed_pages(bench: _Bench) -> None:
+    site = bench.site(10, 10, 10, 10)
+    site.failing = {deck_id(0), deck_id(1)}
+    run = bench.crawl(site)
+    assert run.run()
+    assert len(run.collection.state.visits) == 2  # the failed ones are not visited
+    site.failing = {"page 1"}
+    site.opened.clear()
+    with pytest.raises(script.CrawlError, match="3 pages in a row"):
+        bench.crawl(site).run()
+    assert site.opened == ["page 1"] * 3
+
+
+def test_a_changed_list_stops_the_crawl(bench: _Bench) -> None:
+    site = _FakeSite(listed((deck_id(1), "in spring")))
+    with pytest.raises(script.CrawlError, match="looks different"):
+        bench.crawl(site).run()
+
+
+def test_an_interrupted_store_is_finished_once(bench: _Bench) -> None:
+    run = bench.crawl(bench.site(10))
+    state = script.state_file(bench.folder)
+    saved: list[bytes] = []
+    save = run.collection._save
+
+    def keep_every_state() -> None:
+        save()
+        saved.append(state.read_bytes())
+
+    run.collection._save = keep_every_state
+    assert run.run()
+    state.write_bytes(saved[0])  # as if killed before the last save
+    again = script.Collection(bench.database, bench.folder)
+    assert len(bench.decks()) == 1
+    assert not again.state.waiting
+    (bench.folder / "deck-0001.json").unlink()
+    (bench.folder / "manifest.json").unlink()
+    state.write_bytes(saved[0])  # as if killed before the set had it
+    script.Collection(bench.database, bench.folder)
+    assert len(bench.decks()) == 1
+
+
+def test_new_card_data_visits_an_unknown_card_again(bench: _Bench) -> None:
+    site = bench.site(10)
+    deck = bench.results[deck_id(0)]
+    bench.results[deck_id(0)] = ImportFailedError("no", ("x is not in the card data",))
+    assert bench.crawl(site).run()
+    site.opened.clear()
+    assert bench.crawl(site).run()
+    assert site.opened == ["page 1"]
+    bench.results[deck_id(0)] = deck
+    bench.database = CardDatabase(
+        {card.key: card for card in bench.database}, version="vault-2026-02-02-0123abcd"
+    )
+    assert bench.crawl(site).run()
+    assert len(bench.decks()) == 1
+
+
+def test_a_waiting_deck_with_a_renamed_card(bench: _Bench) -> None:
+    assert bench.crawl(bench.site(6)).run()
+    cards = {card.key: card for card in bench.database if card.key != STEELBLADE}
+    fewer = CardDatabase(cards, version="vault-2026-02-02-0123abcd")
+    collection = script.Collection(fewer, bench.folder)
+    assert collection.finish() == 0
+    (visit,) = collection.state.visits.values()
+    assert visit.outcome is script.Outcome.UNKNOWN_CARD
+
+
+def test_damaged_state(bench: _Bench) -> None:
+    state = script.state_file(bench.folder)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text('{"version": 1, "visits": "Jane Doe"}', encoding="utf-8")
+    with pytest.raises(script.CrawlError, match="damaged") as raised:
+        script.Collection(bench.database, bench.folder)
+    assert "Jane" not in str(raised.value)
+
+
+# Chrome
+
+
+class _FakeLocator:
+    """Any locator: it finds itself, and nothing of an error or login page."""
+
+    def __init__(self, page: _FakePage, name: str) -> None:
+        self.page = page
+        self.name = name
+
+    def __getattr__(self, _name: str) -> _FakeLocator:
+        return self
+
+    def __call__(self, *_args: object, **_options: object) -> _FakeLocator:
+        return self
+
+    @property
+    def first(self) -> _FakeLocator:
+        return self
+
+    def count(self) -> int:
+        return int(self.name in self.page.shown)
+
+    def is_checked(self) -> bool:
+        return False
+
+    def get_by_label(self, label: str, **_options: object) -> _FakeLocator:
+        return _FakeLocator(self.page, label)
+
+    def get_by_role(
+        self, _role: str, name: str = "", **_options: object
+    ) -> _FakeLocator:
+        return _FakeLocator(self.page, name)
+
+    def fill(self, text: str) -> None:
+        self.page.actions.append(f"{self.name}={text}")
+
+    def click(self) -> None:
+        self.page.actions.append(self.name)
+
+    def wait_for(self, **_options: object) -> None:
+        if _options.get("state") == "detached" and self.count():
+            raise script.PlaywrightError(self.page.url)
+
+
+class _FakeDownload:
+    """A download that lies in a file until it is deleted."""
+
+    def __init__(self, file: Path) -> None:
+        self.file = file
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        self.file.write_bytes(b"%PDF-")
+
+    @property
+    def value(self) -> _FakeDownload:
+        return self
+
+    def path(self) -> Path:
+        return self.file
+
+    def delete(self) -> None:
+        self.file.unlink()
+
+
+class _FakePage(_FakeLocator):
+    """A page that logs what is done, with ``shown`` links and headings."""
+
+    def __init__(self, file: Path) -> None:
+        super().__init__(self, "")
+        self.actions: list[str] = []
+        self.shown: set[str] = set()
+        self.url = ""
+        self.file = file
+
+    def goto(self, url: str, **_options: object) -> None:
+        self.url = url
+
+    def expect_download(self) -> _FakeDownload:
+        return _FakeDownload(self.file)
+
+
+@pytest.fixture
+def page(tmp_path: Path) -> _FakePage:
+    return _FakePage(tmp_path / "registration.pdf")
+
+
+@pytest.fixture
+def browser(
+    page: _FakePage, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> script.Browser:
+    monkeypatch.setattr(script.Browser, "_page", lambda _self: page)
+    return script.Browser(tmp_path)
+
+
+def test_export_empties_the_personal_fields_and_leaves_no_file(
+    page: _FakePage, browser: script.Browser
+) -> None:
+    assert browser.registration_pdf(PLACEHOLDER) == b"%PDF-"
+    assert page.url == f"https://fabrary.net/decks/{PLACEHOLDER}"
+    assert not page.file.exists()
+    fields = ["Full name=", "GEM ID=", "Pronouns="]
+    start = page.actions.index(fields[0])
+    assert page.actions[start:] == [*fields, "Matchups", "Generate PDF"]
+
+
+def test_refused_and_signed_out_pages(page: _FakePage, browser: script.Browser) -> None:
+    page.shown = {"That's an error"}
+    with pytest.raises(script.PageFailedError):
+        browser.registration_pdf(PLACEHOLDER)
+    page.shown = {"Log in"}
+    with pytest.raises(script.CrawlError, match="login command") as raised:
+        browser.list_page(1)
+    assert PLACEHOLDER not in str(raised.value)
+    assert not page.actions
+
+
+def test_leftover_downloads_are_deleted(tmp_path: Path) -> None:
+    left = tmp_path / "downloads" / "left-by-a-killed-run"
+    left.parent.mkdir()
+    left.write_bytes(b"%PDF-")
+    script.Browser(tmp_path)._empty_downloads()
+    assert not left.exists()
+
+
+# The commands
+
+
+def test_status_and_finish_need_no_browser(
+    bench: _Bench,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert bench.crawl(bench.site(6)).run()
+    capsys.readouterr()
+    monkeypatch.setattr(script, "installed_version", lambda: VERSION)
+    monkeypatch.setattr(script.CardDatabase, "load", lambda _version: bench.database)
+    monkeypatch.delattr(script, "sync_playwright")
+    assert script.main(["status"]) == 0
+    assert "1 waiting: 5 to 9 opponent heroes" in capsys.readouterr().out
+    assert script.main(["finish"]) == 0
+    assert "1 waiting decks of rare heroes added" in capsys.readouterr().out
+    assert len(bench.decks()) == 1
+
+
+@pytest.mark.slow
+def test_real_exports(
+    pinned_card_db: CardDatabase, clock: _Clock, tmp_path: Path
+) -> None:
+    """A redacted export with plans for many heroes goes into the set."""
+    exports = {deck_id(1): "deck1.pdf", deck_id(2): "long_notes.pdf"}
+
+    class Exports(_FakeSite):
+        def registration_pdf(self, deck: str) -> bytes:
+            return (FIXTURES / exports[deck]).read_bytes()
+
+    old = (deck_id(99), "8 months ago")
+    site = Exports(listed(*((each, "2 days ago") for each in exports), old))
+    collection = script.Collection(pinned_card_db, tmp_path / "set")
+    run = script.Crawl(
+        site, collection, pinned_card_db, script.Pacer(60), SINCE, now=lambda: NOW
+    )
+    assert run.run()
+    assert [visit.outcome for visit in run.collection.state.visits.values()] == [
+        script.Outcome.STORED,
+        script.Outcome.NOT_EXACT,
+    ]
+    (kept,) = load_set(pinned_card_db, tmp_path / "set").decks
+    assert kept.deck.split.kind is SplitKind.EXACT

@@ -1,0 +1,895 @@
+"""Collect public Fabrary decks with matchups for the private scoring set.
+
+    uv run python scripts/crawl_fabrary.py login
+    uv run python scripts/crawl_fabrary.py run [--limit 5] [--pace 60]
+
+``run`` drives the installed Chrome, one page at a time and slowly, through the
+public Classic Constructed decks with matchups that were updated since the last
+set release. It downloads each deck's decklist registration pdf, reads it and adds
+the decks worth keeping to the scoring set. Ctrl+C stops it; the next ``run`` goes
+on. ``login`` signs Chrome in once (signed out, Fabrary refuses deck pages),
+``finish`` adds the waiting smaller decks of rare heroes without crawling and
+``status`` counts what was found. What it keeps: ``docs/fabrary.md`` "Crawling
+public decks".
+
+Rules of this script (owner decisions): never disguise the automated browser,
+never call Fabrary's API or read the answers its pages get, and never show or
+store a deck's link, id, name or author. Error texts of the importer and of
+Playwright can quote them, so they are not shown either.
+"""
+
+import argparse
+import contextlib
+import datetime as dt
+import re
+import signal
+import sys
+import time
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from enum import StrEnum
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Protocol, Self, override
+
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from fab_sideboard_companion import paths
+from fab_sideboard_companion.cards.database import (
+    DEFAULT_DATA_DIR,
+    CardDatabase,
+    CardDataError,
+    installed_version,
+)
+from fab_sideboard_companion.cards.legality import (
+    LEGALITY_FILE,
+    PRE_RELEASE_PREFIX,
+    LegalityError,
+    load_legality_data,
+)
+from fab_sideboard_companion.domain.enums import Format
+from fab_sideboard_companion.domain.rules import StoredKey
+from fab_sideboard_companion.importers import ImportFailedError, parse_exports
+from fab_sideboard_companion.importers.scoring.exports import read_exports
+from fab_sideboard_companion.importers.scoring.folder import (
+    MANIFEST_FILE,
+    ScoringSetError,
+    add_deck,
+    author_key,
+    load_set,
+)
+from fab_sideboard_companion.importers.scoring.reading import (
+    ReadDeck,
+    ScoringImportError,
+)
+from fab_sideboard_companion.importers.scoring.schema import (
+    ScoringDeck,
+    SourceKind,
+    SplitKind,
+    is_target,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
+
+    from playwright.sync_api import BrowserContext, Page, Playwright
+
+    from fab_sideboard_companion.domain.cards import CardKey
+    from fab_sideboard_companion.importers.scoring.folder import LoadedDeck
+
+SITE = "https://fabrary.net"
+LIST_URL = (
+    f"{SITE}/decks?tab=public&format=Classic+Constructed&hasMatchups=true&page={{page}}"
+)
+"""Fabrary sorts it by update, newest first; ``update_bounds`` relies on it."""
+
+DEFAULT_PACE = 60.0
+MIN_PACE = 30.0
+"""Seconds between two page openings; list pages count too."""
+MAX_FAILURES = 3
+"""Pages in a row that may fail before the crawl stops."""
+
+FULL_BAR = 10
+"""Opponent heroes a deck needs to be kept."""
+LOW_BAR = 5
+"""What is enough for a hero with fewer than ``ENOUGH_DECKS`` decks in the set."""
+ENOUGH_DECKS = 3
+
+_UNKNOWN_CARD = "not in the card data"
+_ULID = r"[0-9A-HJKMNP-TV-Z]{26}"
+_CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_ULID_TIME_LENGTH = 10
+
+
+class CrawlError(Exception):
+    """The crawl can't go on; the message says why and names no deck."""
+
+
+class PageFailedError(Exception):
+    """A page did not load or did not do what it should."""
+
+
+class StopRequestedError(Exception):
+    """The user asked the crawl to stop."""
+
+
+# The page that lists the decks
+
+
+@dataclass(frozen=True, slots=True)
+class ListedDeck:
+    """A deck of the list page: never show or store ``deck_id`` and ``author``."""
+
+    deck_id: str = field(repr=False)
+    author: str = field(default="", repr=False)
+    updated: str = ""
+    """Fabrary's words for the last update, such as ``3 weeks ago``."""
+
+
+class _ListParser(HTMLParser):
+    """Read the deck links, author links and update texts of the list page.
+
+    Trap: a deck's name can start with "Updated" too, so text in headings and
+    links is never read.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.decks: list[ListedDeck] = []
+        self._in_link = False
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "a":
+            return
+        self._in_link = True
+        link = dict(attrs).get("href") or ""
+        if match := re.fullmatch(rf"/decks/({_ULID})", link):
+            self.decks.append(ListedDeck(match[1]))
+        elif self.decks and (match := re.fullmatch(r"/profiles/([\w-]+)", link)):
+            last = self.decks[-1]
+            self.decks[-1] = ListedDeck(last.deck_id, match[1], last.updated)
+
+    @override
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self._in_link = False
+
+    @override
+    def handle_data(self, data: str) -> None:
+        if self._in_link or not self.decks:
+            return
+        if match := re.fullmatch(r"Updated (.+)", data.strip()):
+            last = self.decks[-1]
+            self.decks[-1] = ListedDeck(last.deck_id, last.author, match[1])
+
+
+def read_list(html: str) -> tuple[ListedDeck, ...]:
+    """Return the decks of the list page's HTML, in its order."""
+    parser = _ListParser()
+    parser.feed(html)
+    parser.close()
+    return tuple(parser.decks)
+
+
+# When a deck was updated
+
+_UNIT_DAYS = {
+    "second": (0, 0),
+    "minute": (0, 0),
+    "hour": (1 / 24, 1 / 24),
+    "day": (1, 1),
+    "week": (7, 7),
+    "month": (28, 31),
+    "year": (365, 366),
+}
+"""The fewest and most days of Fabrary's units."""
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateBounds:
+    """The first and last day a deck can have been updated on (UTC)."""
+
+    earliest: dt.date
+    latest: dt.date
+
+
+def _words_bounds(words: str, now: dt.datetime) -> UpdateBounds | None:
+    """Return the days that ``3 weeks ago``, ``last month`` or ``yesterday`` may mean.
+
+    How Fabrary rounds is not known, so a unit more and a unit less are possible.
+    """
+    if match := re.fullmatch(r"(\d+) ([a-z]+?)s? ago", words):
+        count, unit = int(match[1]), match[2]
+    elif match := re.fullmatch(r"(?:last|a|an) ([a-z]+)(?: ago)?", words):
+        count, unit = 1, match[1]
+    elif words == "yesterday":
+        count, unit = 1, "day"
+    else:
+        return None
+    if unit not in _UNIT_DAYS:
+        return None
+    fewest, most = _UNIT_DAYS[unit]
+    try:
+        earliest = now - dt.timedelta(days=(count + 1) * most)
+        latest = now - dt.timedelta(days=(count - 1) * fewest)
+    except OverflowError:
+        return None
+    return UpdateBounds(earliest.date(), latest.date())
+
+
+def created_on(deck_id: str) -> dt.date | None:
+    """Return the day a deck was made: a ULID starts with its time."""
+    milliseconds = 0
+    for letter in deck_id[:_ULID_TIME_LENGTH]:
+        milliseconds = milliseconds * len(_CROCKFORD) + _CROCKFORD.index(letter)
+    try:
+        return dt.datetime.fromtimestamp(milliseconds / 1000, dt.UTC).date()
+    except OverflowError, OSError, ValueError:
+        return None
+
+
+def update_bounds(
+    decks: Sequence[ListedDeck], now: dt.datetime
+) -> tuple[UpdateBounds | None, ...]:
+    """Return when each deck of a list page can have been updated.
+
+    A deck was updated no earlier than it was made, and, as the list is sorted,
+    no earlier than any deck below it. ``None``: the words can't be read.
+    """
+    found: list[UpdateBounds | None] = []
+    floor = dt.date.min
+    for deck in reversed(decks):
+        bounds = _words_bounds(deck.updated, now)
+        if bounds is None:
+            found.append(None)
+            continue
+        made = created_on(deck.deck_id) or dt.date.min
+        floor = max(floor, bounds.earliest, min(made, bounds.latest))
+        latest = max(bounds.latest, floor)
+        found.append(UpdateBounds(floor, latest))
+    return tuple(reversed(found))
+
+
+def last_set_release(releases: Mapping[str, dt.date | None], today: dt.date) -> dt.date:
+    """Return the release date of the newest set, from product release dates.
+
+    Only real sets have a "Pre-release - <set>" product; promo, armory and
+    event products don't.
+
+    Raises:
+        CrawlError: no set is out yet.
+
+    """
+    products = {name.casefold(): date for name, date in releases.items()}
+    dates = [
+        date
+        for name, date in products.items()
+        if date is not None
+        and date <= today
+        and f"{PRE_RELEASE_PREFIX}{name}" in products
+    ]
+    if not dates:
+        msg = "The card data names no released set; give a date with --since."
+        raise CrawlError(msg)
+    return max(dates)
+
+
+# What the crawl remembers
+
+
+class Outcome(StrEnum):
+    """What became of a visited deck, with its words for the user."""
+
+    STORED = "added to the set"
+    COPY = "the same as a deck of the set"
+    WAITING = f"waiting: {LOW_BAR} to {FULL_BAR - 1} opponent heroes"
+    FEW = f"dropped: fewer than {LOW_BAR} opponent heroes"
+    NOT_EXACT = "dropped: main and sideboard can't be told apart exactly"
+    UNKNOWN_CARD = "dropped: a card is not in the card data"
+    UNREADABLE = "dropped: the pdf can't be read"
+
+
+_STATE_CONFIG = ConfigDict(frozen=True, extra="forbid")
+
+
+class Visit(BaseModel):
+    """A visited deck: its outcome, and the card data that didn't know a card."""
+
+    model_config = _STATE_CONFIG
+
+    outcome: Outcome
+    card_data: str | None = None
+
+
+class WaitingDeck(BaseModel):
+    """A read deck that is not in the set (yet)."""
+
+    model_config = _STATE_CONFIG
+
+    visit: str
+    hero: StoredKey
+    updated: dt.date
+    author_key: str | None
+    deck: ScoringDeck
+
+    def opponents(self) -> int:
+        """Return ``changed_opponents`` of the deck."""
+        return changed_opponents(self.deck)
+
+
+class State(BaseModel):
+    """The crawl's memory, a file beside the set: hashes instead of deck ids."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Literal[1] = 1
+    visits: dict[str, Visit] = Field(default_factory=dict)
+    waiting: list[WaitingDeck] = Field(default_factory=list)
+
+
+def state_file(folder: Path) -> Path:
+    """Return the state file of the set in ``folder``: beside it, not in it."""
+    return folder.with_name(f"{folder.name}-crawl.json")
+
+
+def changed_opponents(deck: ScoringDeck) -> int:
+    """Count the different opponent heroes whose plan changes a card."""
+    return len(
+        {
+            matchup.opponent
+            for matchup in deck.matchups
+            if not is_target(matchup.opponent)
+            and (matchup.cards_in or matchup.cards_out)
+        }
+    )
+
+
+class Collection:
+    """The scoring set and the crawl's memory of it."""
+
+    def __init__(self, database: CardDatabase, folder: Path) -> None:
+        """Load the state and finish what an interrupted run left.
+
+        Raises:
+            CrawlError: the state file is damaged.
+            ScoringSetError: the set's manifest is damaged.
+
+        """
+        self._database = database
+        self._folder = folder
+        self._file = state_file(folder)
+        self.state = self._load()
+        for deck in list(self.state.waiting):
+            if deck.opponents() >= FULL_BAR:
+                self._store(deck)
+
+    def _load(self) -> State:
+        try:
+            data = self._file.read_bytes()
+        except FileNotFoundError:
+            return State()
+        with contextlib.suppress(ValidationError):
+            return State.model_validate_json(data)
+        msg = f"The crawl's memory {self._file} is damaged; move it away to start over."
+        raise CrawlError(msg)
+
+    def _save(self) -> None:
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self._file.with_name(f"{self._file.name}.tmp")
+        temporary.write_text(self.state.model_dump_json(indent=1), encoding="utf-8")
+        temporary.replace(self._file)
+
+    def _set_decks(self) -> tuple[LoadedDeck, ...]:
+        if not (self._folder / MANIFEST_FILE).exists():
+            return ()
+        return load_set(self._database, self._folder).decks
+
+    def visited(self, visit: str) -> bool:
+        """Whether a deck needs no visit; new card data may know its unknown card."""
+        known = self.state.visits.get(visit)
+        if known is None:
+            return False
+        return (
+            known.outcome is not Outcome.UNKNOWN_CARD
+            or known.card_data == self._database.version
+        )
+
+    def record(self, visit: str, outcome: Outcome) -> None:
+        """Remember what became of a visited deck."""
+        unknown = outcome is Outcome.UNKNOWN_CARD
+        card_data = self._database.version if unknown else None
+        self.state.visits[visit] = Visit(outcome=outcome, card_data=card_data)
+        self._save()
+
+    def add(self, deck: WaitingDeck) -> Outcome:
+        """Keep a deck: in the set, or waiting when it only passes the low bar."""
+        self.state.visits[deck.visit] = Visit(outcome=Outcome.WAITING)
+        self.state.waiting.append(deck)
+        self._save()  # first, so that a crash before the set has it loses nothing
+        return self._store(deck) if deck.opponents() >= FULL_BAR else Outcome.WAITING
+
+    def _store(self, deck: WaitingDeck) -> Outcome:
+        """Move a waiting deck into the set, unless the set has the same deck."""
+        outcome = Outcome.COPY
+        if not any(
+            other.entry.hero == deck.hero and other.deck == deck.deck
+            for other in self._set_decks()
+        ):
+            outcome = self._add_to_set(deck)
+        self.state.waiting.remove(deck)
+        self.record(deck.visit, outcome)
+        return outcome
+
+    def _add_to_set(self, deck: WaitingDeck) -> Outcome:
+        read = ReadDeck(deck.hero, Format.CC, deck.updated, deck.deck)
+        try:
+            add_deck(
+                self._database,
+                read,
+                SourceKind.CRAWL,
+                author_key=deck.author_key,
+                folder=self._folder,
+            )
+        except ScoringSetError:
+            # The manifest was just read, so it is the deck: newer card data
+            # renamed one of its cards while it was waiting.
+            return Outcome.UNKNOWN_CARD
+        return Outcome.STORED
+
+    def finish(self) -> int:
+        """Give rare heroes their waiting decks, most opponents first.
+
+        Return how many went into the set.
+        """
+        counts: Counter[CardKey] = Counter(
+            each.entry.hero
+            for each in self._set_decks()
+            if each.entry.format is Format.CC
+            and changed_opponents(each.deck) >= LOW_BAR
+        )
+        waiting: defaultdict[CardKey, list[WaitingDeck]] = defaultdict(list)
+        for deck in self.state.waiting:
+            waiting[deck.hero].append(deck)
+        added = 0
+        for hero, decks in sorted(waiting.items()):
+            for deck in sorted(decks, key=WaitingDeck.opponents, reverse=True):
+                if counts[hero] >= ENOUGH_DECKS:
+                    break
+                if self._store(deck) is Outcome.STORED:
+                    counts[hero] += 1
+                    added += 1
+        return added
+
+
+# The crawl
+
+
+class Site(Protocol):
+    """The pages the crawl opens; both raise ``PageFailedError``."""
+
+    def list_page(self, number: int) -> str:
+        """Open a page of the deck list and return its HTML."""
+
+    def registration_pdf(self, deck_id: str) -> bytes:
+        """Open a deck and return its registration pdf, leaving no file."""
+
+
+class Pacer:
+    """Keeps page openings apart, and notices a request to stop."""
+
+    def __init__(self, seconds: float) -> None:
+        """Wait ``seconds`` between two pages."""
+        self._seconds = seconds
+        self._next = 0.0
+        self.stopped = False
+
+    def stop(self, *_signal: object) -> None:
+        """Stop at the next wait (a signal handler)."""
+        self.stopped = True
+
+    def wait(self) -> None:
+        """Wait until the next page may be opened.
+
+        Raises:
+            StopRequestedError: a stop was requested.
+
+        """
+        # Short naps: on Windows a signal doesn't end a long one.
+        while not self.stopped and (left := self._next - time.monotonic()) > 0:
+            time.sleep(min(left, 0.5))
+        if self.stopped:
+            raise StopRequestedError
+        self._next = time.monotonic() + self._seconds
+
+
+def _say(line: str) -> None:
+    sys.stdout.write(f"{line}\n")
+    sys.stdout.flush()
+
+
+@dataclass(slots=True)
+class Crawl:
+    """One run over the list of public decks."""
+
+    site: Site
+    collection: Collection
+    database: CardDatabase
+    pacer: Pacer
+    since: dt.date
+    limit: int | None = None
+    now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC)
+    opened: int = 0
+    unclear: set[str] = field(default_factory=set)
+    """Decks (hashes) whose update may be before ``since``."""
+    _failures: int = 0
+
+    def run(self) -> bool:
+        """Visit the new decks; return whether the list was read to its end.
+
+        Raises:
+            StopRequestedError: a stop was requested.
+            CrawlError: too many pages failed, or the list looks different.
+
+        """
+        page = 1
+        while True:
+            html = self._open(lambda number=page: self.site.list_page(number))
+            if html is None:
+                continue  # the same page again; _open gives up at some point
+            decks = read_list(html)
+            bounds = update_bounds(decks, self.now())
+            if not any(bounds):
+                msg = "The deck list looks different: no deck with an update date."
+                raise CrawlError(msg)
+            for deck, when in zip(decks, bounds, strict=True):
+                if when is not None and when.latest < self.since:
+                    return True
+                if not self._visit(deck, when):
+                    return False
+            page += 1
+
+    def _open[T](self, load: Callable[[], T]) -> T | None:
+        """Open a page after the pause; ``None`` when it failed."""
+        self.pacer.wait()
+        try:
+            result = load()
+        except PageFailedError:
+            if self.pacer.stopped:  # Ctrl+C reaches Chrome too
+                raise StopRequestedError from None
+            self._failures += 1
+            if self._failures >= MAX_FAILURES:
+                msg = f"{MAX_FAILURES} pages in a row failed; try again later."
+                raise CrawlError(msg) from None
+            return None
+        self._failures = 0
+        return result
+
+    def _visit(self, deck: ListedDeck, when: UpdateBounds | None) -> bool:
+        """Visit a deck that is new; return ``False`` when the limit is reached."""
+        # The same salted hash as for authors; the prefixes keep them apart.
+        visit = author_key(f"fabrary-deck:{deck.deck_id}")
+        if self.collection.visited(visit):
+            return True
+        if when is None or when.earliest < self.since:
+            self.unclear.add(visit)
+            return True
+        if self.limit is not None and self.opened >= self.limit:
+            return False
+        self.opened += 1
+        pdf = self._open(lambda: self.site.registration_pdf(deck.deck_id))
+        if pdf is None:
+            _say(f"Deck {self.opened}: the page failed; the next run tries it again")
+            return True
+        author = author_key(f"fabrary-author:{deck.author}") if deck.author else None
+        self._read(pdf, visit, author, when.earliest)
+        return True
+
+    def _read(
+        self, pdf: bytes, visit: str, author: str | None, updated: dt.date
+    ) -> None:
+        """Read a pdf, keep or drop the deck and say so."""
+        outcome, details = Outcome.UNREADABLE, ""
+        read = None
+        try:
+            parsed = parse_exports(self.database, pdf=pdf)
+            read = read_exports(self.database, parsed, updated=updated, fmt=Format.CC)
+        except ImportFailedError as error:
+            unknown = [each for each in error.problems if _UNKNOWN_CARD in each]
+            if unknown:
+                outcome = Outcome.UNKNOWN_CARD
+            # Only lines of the card table: a matchup's problem quotes its name.
+            lines = [each for each in unknown if each.startswith("page ")]
+            details = "".join(f"\n  {line.partition(';')[0]}" for line in lines)
+        except ScoringImportError:
+            outcome = Outcome.FEW  # no matchup against a clear opponent
+        except ValueError:
+            pass  # a deck the scoring set's schema refuses
+        if read is not None:
+            opponents = changed_opponents(read.deck)
+            details = f" ({read.hero.name}, {opponents} opponent heroes)"
+            if read.deck.split.kind is not SplitKind.EXACT:
+                outcome = Outcome.NOT_EXACT
+            elif opponents < LOW_BAR:
+                outcome = Outcome.FEW
+            else:
+                outcome = self.collection.add(
+                    WaitingDeck(
+                        visit=visit,
+                        hero=read.hero,
+                        updated=read.updated,
+                        author_key=author,
+                        deck=read.deck,
+                    )
+                )
+                _say(f"Deck {self.opened}: {outcome}{details}")
+                return
+        self.collection.record(visit, outcome)
+        _say(f"Deck {self.opened}: {outcome}{details}")
+
+
+# Chrome
+
+
+def crawl_dir() -> Path:
+    """Return the private folder of the crawl's Chrome, in the user data folder."""
+    return paths.scoring_salt_file().with_name("fabrary-crawl")
+
+
+class Browser:
+    """Fabrary in the installed Chrome, with a profile of its own.
+
+    Chrome lets no program drive the everyday profile. The profile holds the
+    owner's Fabrary login.
+    """
+
+    def __init__(self, folder: Path) -> None:
+        """Keep the profile and the short-lived downloads in ``folder``."""
+        self._profile = folder / "chrome"
+        self._downloads = folder / "downloads"
+        self._playwright: Playwright | None = None
+        self._context: BrowserContext | None = None
+
+    def __enter__(self) -> Self:
+        """Start Chrome.
+
+        Raises:
+            CrawlError: Chrome is missing, or its profile is in use.
+
+        """
+        self._profile.mkdir(parents=True, exist_ok=True)
+        self._empty_downloads()
+        self._playwright = sync_playwright().start()
+        try:
+            self._context = self._playwright.chromium.launch_persistent_context(
+                self._profile,
+                channel="chrome",
+                headless=False,
+                downloads_path=self._downloads,
+                handle_sigint=False,
+            )
+        except PlaywrightError:
+            self._playwright.stop()
+            msg = "Chrome can't be started: is it installed, and the crawl's Chrome closed?"
+            raise CrawlError(msg) from None
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        """Close Chrome and delete any download that is left."""
+        with contextlib.suppress(PlaywrightError):
+            if self._context is not None:
+                self._context.close()
+        with contextlib.suppress(PlaywrightError):
+            if self._playwright is not None:
+                self._playwright.stop()
+        self._empty_downloads()
+
+    def _empty_downloads(self) -> None:
+        """Delete the downloads, those of a killed run too."""
+        self._downloads.mkdir(parents=True, exist_ok=True)
+        for file in self._downloads.iterdir():
+            file.unlink()
+
+    def _page(self) -> Page:
+        if self._context is None:
+            raise PageFailedError
+        return (
+            self._context.pages[0] if self._context.pages else self._context.new_page()
+        )
+
+    def _goto(self, url: str, wanted: str) -> Page:
+        """Open a page and wait for the selector ``wanted``.
+
+        Raises:
+            CrawlError: Chrome is not signed in.
+            PageFailedError: Fabrary shows its error page, or nothing.
+            PlaywrightError: the page did not load.
+
+        """
+        page = self._page()
+        page.goto(url, wait_until="domcontentloaded")
+        failed = page.get_by_role("heading", name="That's an error")
+        page.locator(wanted).first.or_(failed).first.wait_for()
+        if page.get_by_role("link", name="Log in", exact=True).count():
+            # The link also shows for a moment while the login is read.
+            with contextlib.suppress(PlaywrightError):
+                page.get_by_role("link", name="Log in", exact=True).wait_for(
+                    state="detached", timeout=10_000
+                )
+            if page.get_by_role("link", name="Log in", exact=True).count():
+                msg = "Chrome is not signed in to Fabrary: run the login command."
+                raise CrawlError(msg)
+        if failed.count():
+            raise PageFailedError
+        return page
+
+    def login(self) -> None:
+        """Show Fabrary's login page and wait until the user has signed in.
+
+        Raises:
+            CrawlError: Chrome was closed before that.
+
+        """
+        try:
+            page = self._page()
+            page.goto(f"{SITE}/login", wait_until="domcontentloaded")
+            link = page.get_by_role("link", name="Log in", exact=True)
+            link.wait_for()
+            link.wait_for(state="detached", timeout=0)
+            page.wait_for_timeout(3000)  # let the page save the login
+        except PlaywrightError:
+            msg = "Chrome was closed, or Fabrary did not load, before the sign-in."
+            raise CrawlError(msg) from None
+
+    def list_page(self, number: int) -> str:
+        """Open a page of the deck list (``Site``)."""
+        try:
+            page = self._goto(LIST_URL.format(page=number), "main a[href^='/decks/']")
+            page.wait_for_timeout(2000)  # the filters apply after the first draw
+            return page.locator("main").inner_html()
+        except PlaywrightError:
+            raise PageFailedError from None
+
+    def registration_pdf(self, deck_id: str) -> bytes:
+        """Export a deck's registration pdf with empty personal fields (``Site``)."""
+        actions = "main button[aria-label='Deck actions']"
+        try:
+            page = self._goto(f"{SITE}/decks/{deck_id}", actions)
+            page.locator(actions).first.click()
+            page.get_by_role("menuitem", name="Print registration sheet").click()
+            dialog = page.get_by_role("dialog").last
+            for label in ("Full name", "GEM ID", "Pronouns"):
+                dialog.get_by_label(label, exact=True).fill("")
+            matchups = dialog.get_by_role("checkbox", name="Matchups")
+            if not matchups.is_checked():
+                # The label lies over the box, so the box itself can't be clicked.
+                matchups.locator("xpath=ancestor::label[1]").click()
+            with page.expect_download() as download:
+                dialog.get_by_role("button", name="Generate PDF").click()
+            try:
+                return Path(download.value.path()).read_bytes()
+            finally:
+                download.value.delete()
+        except PlaywrightError, OSError:
+            raise PageFailedError from None
+
+
+# The command line
+
+
+def _pace(text: str) -> float:
+    pace = float(text)
+    if not pace >= MIN_PACE:
+        msg = f"at least {MIN_PACE:.0f} seconds"
+        raise argparse.ArgumentTypeError(msg)
+    return pace
+
+
+def _count(text: str) -> int:
+    count = int(text)
+    if count < 1:
+        msg = "at least 1"
+        raise argparse.ArgumentTypeError(msg)
+    return count
+
+
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", maxsplit=1)[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("login", help="sign the crawl's Chrome in to Fabrary")
+    run = commands.add_parser("run", help="visit new decks (Ctrl+C stops)")
+    run.add_argument(
+        "--pace",
+        type=_pace,
+        default=DEFAULT_PACE,
+        help="seconds between two pages (default: %(default).0f)",
+    )
+    run.add_argument("--limit", type=_count, help="stop after this many decks")
+    run.add_argument(
+        "--since",
+        type=dt.date.fromisoformat,
+        help="only decks updated since this day (default: the last set release)",
+    )
+    finish = commands.add_parser("finish", help="add waiting decks of rare heroes")
+    status = commands.add_parser("status", help="count what was found")
+    for command in (run, finish, status):
+        command.add_argument(
+            "--folder",
+            type=Path,
+            help="the scoring set (default: the user data folder's)",
+        )
+    return parser.parse_args(argv)
+
+
+def _report(collection: Collection) -> None:
+    outcomes = Counter(visit.outcome for visit in collection.state.visits.values())
+    _say(f"Visited so far: {outcomes.total()} decks")
+    for outcome in Outcome:
+        if outcomes[outcome]:
+            _say(f"  {outcomes[outcome]} {outcome}")
+
+
+def _run(args: argparse.Namespace, database: CardDatabase, folder: Path) -> int:
+    since = args.since
+    if since is None:
+        file = DEFAULT_DATA_DIR / installed_version() / LEGALITY_FILE
+        today = dt.datetime.now(dt.UTC).date()
+        since = last_set_release(load_legality_data(file).release_dates, today)
+    collection = Collection(database, folder)
+    pacer = Pacer(args.pace)
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), pacer.stop)
+    _say(f"Decks updated since {since}, a page every {args.pace:.0f} seconds")
+    code = 0
+    with Browser(crawl_dir()) as browser:
+        crawl = Crawl(browser, collection, database, pacer, since, args.limit)
+        try:
+            if crawl.run():
+                added = collection.finish()
+                _say(f"The list is done; {added} waiting decks of rare heroes added")
+            else:
+                _say("The limit is reached; run again to go on")
+        except StopRequestedError:
+            _say("Stopped; run again to go on")
+        except CrawlError as error:
+            sys.stderr.write(f"crawl_fabrary: {error}\n")
+            code = 1
+    _report(collection)
+    if crawl.unclear:
+        _say(f"  {len(crawl.unclear)} skipped: maybe not updated since {since}")
+    return code
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run a command; return a process exit code."""
+    args = _parse(argv)
+    try:
+        if args.command == "login":
+            with Browser(crawl_dir()) as browser:
+                browser.login()
+            _say("Signed in")
+            return 0
+        database = CardDatabase.load(installed_version())
+        folder = args.folder or paths.scoring_dir()
+        if args.command == "run":
+            return _run(args, database, folder)
+        collection = Collection(database, folder)
+        if args.command == "finish":
+            _say(f"{collection.finish()} waiting decks of rare heroes added")
+        _report(collection)
+    except (
+        CrawlError,
+        CardDataError,
+        LegalityError,
+        ScoringSetError,
+        OSError,
+    ) as error:
+        sys.stderr.write(f"crawl_fabrary: {error}\n")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

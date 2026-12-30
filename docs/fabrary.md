@@ -8,7 +8,7 @@ deck id `01ARZ3NDEKTSV4RRFFQ69G5FAV`; real deck links are never recorded.
 
 - The tool imports Fabrary's **exports** only. It does not call Fabrary's API: a firewall rejects non-browser clients,
   and getting around it would mean impersonating the website. No request to Fabrary for API access for now. The
-  planned crawl of public decks (below) keeps to this.
+  crawl of public decks (below) keeps to this.
 - The deck's own id is its identity. The Fabrary link is optional metadata: stored when a card list txt carries it,
   never asked for, not unique. The txt's name is stored as the deck's Fabrary name; a sync never changes the own name.
 - Either export alone is enough; both together whose decklists differ stop the import. The target pick, the link rule
@@ -93,23 +93,48 @@ size is free:** only resolved matchup decks are size-checked, never the default.
 
 ## Crawling public decks
 
-Planned, not built; owner decisions. The suggested sideboard plans (`docs/spec.md`) are scored against real plans, which
+`scripts/crawl_fabrary.py`. The suggested sideboard plans (`docs/spec.md`) are scored against real plans, which
 a crawl of other players' public decks collects. A public deck's decklist registration pdf carries its matchups (checked
 by the owner), so the existing importer reads it.
+
+Owner decisions:
 
 - The crawl is a separate, slow tool, driven through the owner's own Chrome. It is no part of the installed app, runs on
   its own and never while a player imports a deck.
 - It uses the pdf export only. The Fabrary API stays unused: the crawl sends it no request of its own and reads none of
-  the responses the opened pages get.
+  the responses the opened pages get. It never hides that the browser is automated: if Fabrary refuses it, it stops.
 - It keeps only decks whose inferred split is exact: the computed size of every matchup equals the size Fabrary prints
   for it.
-- The exported pdf is never kept. Of page 1 only the hero and the cards are read; its personal data (name, GEM ID,
-  pronouns) is never stored.
+- The exported pdf is never kept, and its name, GEM ID and pronouns fields are emptied before it is made. Of page 1 only
+  the hero and the cards are read; personal data is never stored.
 - Crawled decks are used for scoring and for fitting weights. A part is held back from the fitting; the split goes by
   deck author and hero, never deck by deck, so near-copies of one deck don't land on both sides.
 - Nothing committed holds deck links, ids, author names or personal data.
 - The decks go into the scoring set, a private folder outside the repo (`docs/README.md` "Scoring set"), which holds none
   of these either.
+
+**Running it** (Chrome must be installed; the computer has to stay awake):
+
+1. Once: `just crawl-fabrary login`. A Chrome window with a profile of its own opens; sign in to Fabrary there. It closes
+   by itself. Signed out, Fabrary refuses deck pages. The profile is `fabrary-crawl` in the user data folder and holds the
+   login: delete the folder to sign out for good.
+2. `just crawl-fabrary run`, for a try with `--limit 5`. It opens a page a minute (`--pace SECONDS`, 30 at least), so 500
+   decks take a night. Ctrl+C stops it; the same command goes on and skips the decks it visited.
+3. `just crawl-fabrary status` counts the visited decks by outcome, those dropped for their split included.
+   `just crawl-fabrary finish` does the last step below when a crawl never gets to the end of the list.
+
+**What it visits:** public Classic Constructed decks with matchups, updated since the last set release (`--since DATE`
+for another day). The site shows only "last month" and the like, so the crawl takes the earliest day that can mean, and
+skips and counts the decks that may be older.
+
+**What it keeps:** decks with an exact split and plans that change a card against 10 or more different heroes. Decks with
+5 to 9 wait; at the end of the list a hero with fewer than 3 decks in the set gets the best of them, up to 3. A deck
+equal to one of the set isn't added again. A deck with a card the card data doesn't know is reported and visited again
+after a card data update. Matchups whose name isn't clearly one opponent are left out, as for
+every deck of the set.
+
+**What it remembers:** `scoring-set-crawl.json` beside the set, with a salted hash per visited deck (never an id) and the
+waiting decks. Delete it to start over. The terminal output names decks by a number.
 
 ## Test fixtures and privacy
 
@@ -124,6 +149,9 @@ by the owner), so the existing importer reads it.
   the yellow "Riches of Trōpal-Dhani" image is the real image stream of an owner's export (JFIF + sRGB profile only),
   the other images are rendered in Liberation Serif. Checked before committing, as for any such file: none of the
   source export's personal values occur in its text, streams or metadata, and no links or ids.
+- `public_decks.html` is the page of public decks (its `main` element), cut down to its elements, roles and update texts:
+  every deck and author link is a placeholder, every name is replaced ("Updated Deck Tech (Copy)" is made up, for the
+  trap it is).
 - `cases/dromai*` is the Living Legend case: the PDF alone infers the format.
 - `long_notes.pdf` is an owner's export (profile fields blank, normal grid) whose notes hold typed line breaks, blank
   lines and card lists beside Fabrary's own wraps: the note-joining tests read it. The players' names in its matchup

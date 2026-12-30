@@ -229,7 +229,10 @@ zones, how its split was found and its matchups (`schema.py`).
 
 No file ever holds a deck link or id, a deck, author or matchup name, a note or a registration pdf's personal data. A
 matchup whose name isn't clearly one opponent is left out. Decks of one author may share an `author_key`, a hash whose
-salt is `scoring-salt` in the user data folder, outside the set.
+salt is `scoring-salt` in the user data folder, outside the set. Main equipment that competes for a slot and that no plan
+moves is listed as `unknown_equipment`: the export doesn't tell whether it is worn or in the sideboard.
+
+`just crawl-fabrary` fills it with public Fabrary decks (`docs/fabrary.md` "Crawling public decks").
 
 ```python
 import datetime as dt

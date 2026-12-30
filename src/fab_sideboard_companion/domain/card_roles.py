@@ -14,7 +14,8 @@ A card has a role when one of these holds:
 * its key is in ``cards``, for a card neither of these can tell.
 
 A ``never`` phrase anywhere in its text keeps a rule or phrase from giving the
-role: a card that takes a keyword away has the keyword's tag too.
+role, but not a key: a card that takes a keyword away has the keyword's tag too,
+and an additional cost stands in another paragraph than what it pays for.
 
 Prefer rules, then phrases, then keys. The slow tests of ``tests/domain/test_card_roles.py``
 check every entry against the downloaded card data, so new wording there fails
@@ -192,6 +193,8 @@ ROLES: tuple[CardRole, ...] = (
             "from their hand on top of their deck",
             "choose a card. They put it on the bottom of their deck",
             "reveal it. If you do, they put it on the bottom of their deck",
+            "If you do, they put it on the bottom of their deck then they draw",
+            "they shuffle their hand into their deck",
             "reveal their hand and discard",
             "reveal their hand. Banish a card",
             "search their hand",
@@ -250,6 +253,7 @@ ROLES: tuple[CardRole, ...] = (
             "put a -1{d} counter on a head they have equipped",
             "counter on target equipment",
             "abilities of target equipment can't be activated",
+            "freeze ... equipment",
             "destroy a 1H weapon they control",
             "equipment they control lose",
         ),
@@ -333,7 +337,7 @@ ROLES: tuple[CardRole, ...] = (
         "disrupt-plays",
         phrases=(
             "they can't play",
-            "they can't pitch",
+            "they can't pitch or play",
             "hero can't play",
             "opponents can't play",
             "each hero can't play",

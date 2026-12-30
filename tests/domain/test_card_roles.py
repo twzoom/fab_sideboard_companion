@@ -244,6 +244,8 @@ KNOWN_CARDS: dict[CardKey, set[str]] = {
     CardKey("Rip Off the Top", Pitch.YELLOW): set(),
     CardKey("Cryptic Crossing", Pitch.YELLOW): {"card-advantage", "disrupt-hand"},
     CardKey("Battering Bolt", Pitch.RED): {"disrupt-hand"},
+    CardKey("Pry", Pitch.RED): {"disrupt-hand"},
+    CardKey("Barbed Undertow", Pitch.RED): set(),  # only stops pitching
     CardKey("Dimenxxional Vortex"): {"disrupt-arsenal"},
     CardKey("Winter's Bite", Pitch.RED): {"disrupt-hand", "disrupt-resources"},
     CardKey("Drill Shot", Pitch.RED): {"disrupt-equipment"},

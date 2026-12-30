@@ -483,7 +483,7 @@ role tags you type. Only cards that can be sideboarded have them, and most cards
 | `disrupt-hand`            | take cards from the opponent's hand (discard, banish, put back, made to defend)                  |
 | `disrupt-arsenal`         | destroy, banish, freeze or remove a card in their arsenal                                        |
 | `disrupt-resources`       | make them pay more: Frostbite, extra costs, "unless they pay", "they may pay"                    |
-| `disrupt-equipment`       | destroy or weaken their equipment or weapons                                                     |
+| `disrupt-equipment`       | destroy, freeze or weaken their equipment or weapons                                             |
 | `disrupt-auras`           | remove or take their auras                                                                       |
 | `disrupt-items`           | remove, empty or take their items                                                                |
 | `disrupt-allies`          | destroy or freeze their allies                                                                   |

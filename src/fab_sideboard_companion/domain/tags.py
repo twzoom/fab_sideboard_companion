@@ -33,6 +33,10 @@ MAKES = "token-makes"
 """Prefix of the tokens a card makes (``token-makes:gold``)."""
 USES = "token-uses"
 """Prefix of the tokens a card otherwise mentions (``token-uses:gold``)."""
+CARD_ROLE = "card-role"
+"""Prefix of what a card is good for (``card-role:defensive``, ``card_roles``).
+
+Computed from the card data: not the role tags a player types."""
 
 PREFIXES = (
     PITCH,
@@ -47,6 +51,7 @@ PREFIXES = (
     KEYWORD_CONDITIONAL,
     MAKES,
     USES,
+    CARD_ROLE,
 )
 """Every inferred-tag prefix. A role or combined tag never starts with ``<prefix>:``."""
 

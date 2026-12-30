@@ -57,7 +57,11 @@ from fab_sideboard_companion.domain.rules import (
     Side,
     extend_acks,
 )
-from fab_sideboard_companion.domain.tags import TURN_ORDER_TAGS, opponent_tag_name
+from fab_sideboard_companion.domain.tags import (
+    CARD_ROLE,
+    TURN_ORDER_TAGS,
+    opponent_tag_name,
+)
 from fab_sideboard_companion.engine.deck_resolution import (
     resolve_deck_matchup,
     sync_tags,
@@ -165,10 +169,18 @@ class Preview:
 def deck_card_tags(
     inputs: DeckInputs, cards: CardDatabase
 ) -> dict[CardKey, frozenset[str]]:
-    """Return every tag of each decklist card."""
+    """Return the tags of each decklist card that suggestions may name.
+
+    Not its card roles: no suggestion is made from those yet. A combined tag
+    whose formula names one counts.
+    """
     tags = sync_tags(inputs.tags, inputs.decklist, cards)
     return {
-        key: tags.tags_for(key, inferred_tags(cards.get(key)))
+        key: frozenset(
+            tag
+            for tag in tags.tags_for(key, inferred_tags(cards.get(key)))
+            if not tag.startswith(f"{CARD_ROLE}:")
+        )
         for key in inputs.decklist.card_keys
     }
 

@@ -155,6 +155,9 @@ def test_role_prefixes_are_decided() -> None:
 def test_card_roles_read_the_role_prefixes(
     scoring_db: CardDatabase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    shipped = card_roles(scoring_db)
+    assert shipped is not None
+    assert shipped(SINK) == {"card-role:defensive"}
     monkeypatch.setattr(score_module, "ROLE_PREFIXES", frozenset())
     assert card_roles(scoring_db) is None
     monkeypatch.setattr(score_module, "ROLE_PREFIXES", frozenset({"pitch"}))

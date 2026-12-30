@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING
 
+from fab_sideboard_companion.domain.tags import CARD_ROLE
 from fab_sideboard_companion.engine.plan_generator import (
     PlanRequest,
     line_counts,
@@ -37,16 +38,16 @@ if TYPE_CHECKING:
 
 type RolesOf = Callable[[CardKey], frozenset[str]]
 
-ROLE_PREFIXES: frozenset[str] = frozenset()
+ROLE_PREFIXES: frozenset[str] = frozenset({CARD_ROLE})
 """The prefixes of the inferred tags that say what a card is good for.
 
-Empty while the card data gives no role tags: role scores are then left out. A
-test fails when ``domain.tags.PREFIXES`` gets a prefix that is not decided here.
+Without one, role scores are left out. A test fails when
+``domain.tags.PREFIXES`` gets a prefix that is not decided here.
 """
 
 
 def card_roles(database: CardDatabase) -> RolesOf | None:
-    """Return the lookup of a card's role tags, ``None`` when there are none yet."""
+    """Return the lookup of a card's role tags, ``None`` without role prefixes."""
     if not ROLE_PREFIXES:
         return None
 

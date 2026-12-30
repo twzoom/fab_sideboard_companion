@@ -176,6 +176,9 @@ class Card(BaseModel):
     (``Sticky Fingers``, ``"Scurv Companion"``: ``{"scurv"}``); like a
     Specialization, only those heroes may have the card (owner decision).
 
+    ``text`` is the card's own text without markup, one line per paragraph
+    (``cards.text.plain_text``); empty for a card without text.
+
     ``tokens_made`` and ``tokens_used`` hold the slugs of the tokens the
     card's text makes and those it otherwise mentions (``cards.tokens``);
     both are empty on token cards (owner decision).
@@ -214,6 +217,7 @@ class Card(BaseModel):
     hybrid_supertypes: tuple[SlugSet, ...]
     essence: SlugSet
     named_heroes: SlugSet
+    text: str = ""
     tokens_made: SlugSet = frozenset()
     tokens_used: SlugSet = frozenset()
     legendary: bool

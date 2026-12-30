@@ -15,12 +15,14 @@ from fab_sideboard_companion.engine.config import (
     Configuration,
     default_config,
 )
+from fab_sideboard_companion.engine.tags import inferred_tags
 from tests.factories import cut, cut_tag, put, put_tag
 
 HERO = CardKey("Dorinthea Ironsong")
 LIGHTNING = CardKey("Ball Lightning", Pitch.RED)
 FLARE = CardKey("Aether Flare", Pitch.RED)
 OCEAN = CardKey("A Drop in the Ocean", Pitch.BLUE)
+SINK = CardKey("Sink Below", Pitch.RED)
 COG = CardKey("Copper Cog", Pitch.BLUE)
 RULE_ID = "0196f0c2-0000-7000-8000-000000000001"
 
@@ -122,6 +124,20 @@ def test_tag_lines_keeps_size(card_db: CardDatabase) -> None:
     assert result.match_deck_count == config.match_deck_count
     assert not result.flags.errors
     assert apply_deck_lines(config, swap, ctx) == result
+
+
+def test_tag_line_picks_by_card_role(card_db: CardDatabase) -> None:
+    decklist = DeckList(HERO, card_db, main={LIGHTNING: 3}, side_cards={SINK: 2})
+    derived = derive_default(decklist.default_loadout, card_db, HERO)
+    assert isinstance(derived, DerivedLoadout)
+    tags = DeckTags().sync_rankings(
+        {key: inferred_tags(card_db.get(key)) for key in decklist.card_keys}
+    )
+    ctx = ActionContext(decklist, card_db, tags, "test rule", RULE_ID)
+    lines = [cut(LIGHTNING, 2), put_tag("card-role:defensive", 2)]
+    result = apply_deck_lines(default_config(decklist, derived), lines, ctx)
+    assert result.match_deck == Counter({LIGHTNING: 1, SINK: 2})
+    assert not result.flags.errors
 
 
 def test_tag_lines_shortfall_flags(card_db: CardDatabase) -> None:

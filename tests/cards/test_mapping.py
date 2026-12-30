@@ -450,6 +450,17 @@ def test_same_key_different_cards_fail(raws: list[RawCard]) -> None:
         map_cards([*raws, other], _sample_legality())
 
 
+def test_same_key_different_wording_keeps_the_first(raws: list[RawCard]) -> None:
+    """New wording on one of two card ids must not stop the card data loading."""
+    ole = next(raw for raw in raws if raw.card_id == "ol-3")
+    front = ole.front.model_copy(update={"textbox": "Other words."})
+    other = ole.model_copy(update={"front": front})
+    key = CardKey("Olé", Pitch.BLUE)
+    first = map_cards(raws, _sample_legality())[key]
+    assert first.text
+    assert map_cards([*raws, other], _sample_legality())[key] == first
+
+
 def test_differing_back_faces_of_one_key_fail(raws: list[RawCard]) -> None:
     drop = _raw("a-drop-in-the-ocean-3--inner-chi-3")
     assert drop.back is not None
@@ -664,6 +675,7 @@ def test_map_keyword_ways() -> None:
     assert card.unconditional_keywords == {"go-again", "legendary"}
     assert card.conditional_keywords == {"go-again"}
     assert card.reference_keywords == {"stealth"}
+    assert card.text == "Go again\nIf it has stealth, it gets go again.\nLegendary"
 
 
 def test_token_names() -> None:

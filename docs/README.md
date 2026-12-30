@@ -171,6 +171,9 @@ There are no migrations: a change to the models must keep the files that exist w
   opens, but writing the new values fails.
 - A stricter model, or a changed `ON DELETE`: existing files don't get it.
 
+- A new inferred-tag prefix (`domain.tags.PREFIXES`): a deck whose stored role or combined tag starts with it can't be
+  read any more. `card-role:` came without a step for that, because no stored tag used it (owner decision).
+
 Each of these but the new table needs a step that updates the files, or migrations again. A new `NOT NULL` column then
 needs a server default, or older versions of the app can't write to the updated file. A table or a nullable column can
 be removed from the models alone. A `NOT NULL` column without a default can't: inserts into existing files would fail,
@@ -263,8 +266,8 @@ an opponent in, a `GeneratedPlan` out, each line labeled with its rule family. `
 (`importers/scoring/baselines.py`: change nothing, a random sideboard card, what most similar decks do) over the set
 and writes a Markdown `report-<generator>` per generator into its folder; a new generator joins `BASELINES`. It needs the
 card data. A report has the precision and recall of the cards in and out (overall, per rule family, hero and matchup)
-and the player's swaps no family explains. Scores by card role follow once cards have role tags
-(`score.ROLE_PREFIXES`).
+and the player's swaps no family explains. Card roles (`card-role:` tags,
+`score.ROLE_PREFIXES`) are scored too.
 
 Decks whose split isn't exact are left out and counted (`--all-splits` uses them). About a fifth of the set is held back
 (`parts.py`): all decks of one author and hero are in the same part, and it doesn't change as decks are added. Tune only

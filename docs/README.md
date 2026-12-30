@@ -232,7 +232,7 @@ matchup whose name isn't clearly one opponent is left out. Decks of one author m
 salt is `scoring-salt` in the user data folder, outside the set. Main equipment that competes for a slot and that no plan
 moves is listed as `unknown_equipment`: the export doesn't tell whether it is worn or in the sideboard.
 
-`just crawl-fabrary` fills it with public Fabrary decks (`docs/fabrary.md` "Crawling public decks").
+`just crawl-fabrary watch` fills it with public Fabrary decks (`docs/fabrary.md` "Collecting public decks").
 
 ```python
 import datetime as dt

@@ -900,7 +900,7 @@ spelling wins, then the one on the most heroes, then the first by name. The play
   "Also bring it in against" is shown.
 
 **Data.** The playbook is scored, and its weights fitted, on real plans from public Fabrary decks
-(`docs/fabrary.md` "Crawling public decks"), on the owner's own decks, on volunteered registration
+(`docs/fabrary.md` "Collecting public decks"), on the owner's own decks, on volunteered registration
 pdfs and on published guides. They are kept in a private scoring set (`docs/README.md` "Scoring set"), a fifth of it
 held back for final scores. `just score-plans` scores a generator on it and three baselines to beat: change nothing, a
 random sideboard card, and what most similar decks do.
@@ -1130,7 +1130,7 @@ review arrives in M5.
 | M4 Silver Age      | SAGE and Living Legend format rules, copy limits and legality checks (an illegal hero's matchup is flagged)                                                                                                                                                       | SAGE and LL decks supported; archiving and season sit-outs arrived with M5 (#33) |
 | M5 Change handling | Outcome-based review for syncs with Apply and Ignore, breaks and fixes, archiving suggestions for Living Legend, bans and SAGE season sit-outs                                                                                             | Deck edits and meta shifts are cheap                                      |
 | M6 Suggestions     | Rule suggestions from patterns (including after import), turn-order suggestions                                                                                                                                                                                   | Plans get smarter over time                                               |
-| M7 Suggested plans | Groundwork for drafted plans and ideas (see Suggested sideboard plans): the decisions, opponent profiles, computed card roles, a crawl of public Fabrary decks, a set of real plans and a script that scores against them; the generator and its screens follow   | A measured baseline to build the generator against                        |
+| M7 Suggested plans | Groundwork for drafted plans and ideas (see Suggested sideboard plans): the decisions, opponent profiles, computed card roles, a collection of public Fabrary decks, a set of real plans and a script that scores against them; the generator and its screens follow   | A measured baseline to build the generator against                        |
 | v2                 | Meta data from fablazing to suggest sideboard inclusions, and opponent tags beyond those of the opponent profiles (see Suggested sideboard plans); fabtcg.com import                                                                                              |                                                                           |
 | Later              | Sharing with other players; a hosted web app (FastAPI or Django); live Fabrary sync and writing back to Fabrary if the developer agrees |                                                                           |
 

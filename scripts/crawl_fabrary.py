@@ -1,16 +1,18 @@
 """Collect public Fabrary decks with matchups for the private scoring set.
 
-    uv run python scripts/crawl_fabrary.py login
-    uv run python scripts/crawl_fabrary.py run [--limit 5] [--pace 60]
+    uv run python scripts/crawl_fabrary.py watch
+    uv run python scripts/crawl_fabrary.py status
+    uv run python scripts/crawl_fabrary.py finish
 
-``run`` drives the installed Chrome, one page at a time and slowly, through the
-public Classic Constructed decks with matchups that were updated since the last
-set release. It downloads each deck's decklist registration pdf, reads it and adds
-the decks worth keeping to the scoring set. Ctrl+C stops it; the next ``run`` goes
-on. ``login`` signs Chrome in once (signed out, Fabrary refuses deck pages),
-``finish`` adds the waiting smaller decks of rare heroes without crawling and
-``status`` counts what was found. What it keeps: ``docs/fabrary.md`` "Crawling
-public decks".
+``watch`` waits for the decklist registration pdfs that you export by hand in your
+own browser: it reads each one from the downloads folder, adds the decks worth
+keeping to the scoring set and deletes the file. Ctrl+C stops it. ``finish`` adds
+the waiting smaller decks of rare heroes and ``status`` counts what was found. How
+to use it and what it keeps: ``docs/fabrary.md`` "Collecting public decks".
+
+``run`` does the same without hands, with an automated Chrome that ``login`` signs
+in. Don't use it unless Fabrary agrees (owner decision): the login of its Chrome
+was ended soon after the first tries.
 
 Rules of this script (owner decisions): never disguise the automated browser,
 never call Fabrary's API or read the answers its pages get, open only paths that
@@ -22,6 +24,8 @@ Playwright can quote them, so they are not shown either.
 import argparse
 import contextlib
 import datetime as dt
+import hashlib
+import io
 import os
 import re
 import shutil
@@ -36,6 +40,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, Self, override
 
+import pdfplumber
+from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
+from platformdirs import user_downloads_path
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -490,6 +497,52 @@ class Collection:
             return Outcome.UNKNOWN_CARD
         return Outcome.STORED
 
+    def take(self, pdf: bytes, visit: str, author: str | None, updated: dt.date) -> str:
+        """Read a registration pdf, keep or drop its deck; return what to tell."""
+        outcome, details = Outcome.UNREADABLE, ""
+        read = None
+        try:
+            parsed = parse_exports(self._database, pdf=pdf)
+            read = read_exports(self._database, parsed, updated=updated, fmt=Format.CC)
+        except ImportFailedError as error:
+            unknown = [each for each in error.problems if _UNKNOWN_CARD in each]
+            if unknown:
+                outcome = Outcome.UNKNOWN_CARD
+            # Only lines of the card table: a matchup's problem quotes its name.
+            lines = [each for each in unknown if each.startswith("page ")]
+            details = "".join(f"\n  {line.partition(';')[0]}" for line in lines)
+        except ScoringImportError:
+            outcome = Outcome.FEW  # no matchup against a clear opponent
+        except ValueError:
+            pass  # a deck the scoring set's schema refuses
+        if read is not None:
+            opponents = changed_opponents(read.deck)
+            details = f" ({read.hero.name}, {opponents} opponent heroes)"
+            if read.deck.split.kind is not SplitKind.EXACT:
+                outcome = Outcome.NOT_EXACT
+            elif opponents < LOW_BAR:
+                outcome = Outcome.FEW
+            else:
+                deck = WaitingDeck(
+                    visit=visit,
+                    hero=read.hero,
+                    updated=read.updated,
+                    author_key=author,
+                    deck=read.deck,
+                )
+                return f"{OUTCOME_TEXTS[self.add(deck)]}{details}"
+        self.record(visit, outcome)
+        return f"{OUTCOME_TEXTS[outcome]}{details}"
+
+    def hero_counts(self) -> Counter[CardKey]:
+        """Count each hero's decks, the waiting ones too."""
+        kept = [
+            each.entry.hero
+            for each in self._set_decks()
+            if each.entry.format is Format.CC
+        ]
+        return Counter([*kept, *(deck.hero for deck in self.state.waiting)])
+
     def finish(self) -> int:
         """Give rare heroes their waiting decks, most opponents first.
 
@@ -661,50 +714,130 @@ class Crawl:
                 self._count_failure()
             return True
         author = author_key(f"fabrary-author:{deck.author}") if deck.author else None
-        self._read(pdf, visit, author, when.earliest)
+        result = self.collection.take(pdf, visit, author, when.earliest)
+        _say(f"Deck {self.opened}: {result}")
         return True
 
-    def _read(
-        self, pdf: bytes, visit: str, author: str | None, updated: dt.date
+
+# Pdfs exported by hand
+
+SHEET_HEADER = ("DECK REGISTRATION SHEET", "Full Name GEM ID", "Pronouns Date")
+"""How the text of a registration pdf starts when its personal fields are empty."""
+POLL_SECONDS = 1.0
+
+
+class Sheet(StrEnum):
+    """What a pdf in the downloads folder is."""
+
+    BLANK = "blank"
+    """A registration sheet with no name, id, date or event on it."""
+    FILLED = "filled"
+    """Someone's own sheet, for a tournament: never read or deleted."""
+    OTHER = "other"
+
+
+def sheet_kind(pdf: bytes) -> Sheet:
+    """Tell a registration sheet from other pdfs, by the top of its first page."""
+    try:
+        with pdfplumber.open(io.BytesIO(pdf)) as document:
+            page = document.pages[0]
+            lines = page.extract_text().splitlines()
+            labels = page.extract_words()
+            images = page.images
+    except PdfminerException, MalformedPDFException, IndexError, ValueError, TypeError:
+        return Sheet.OTHER
+    if lines[:1] != [SHEET_HEADER[0]]:
+        return Sheet.OTHER
+    ends = [word["bottom"] for word in labels if word["text"] == "Pronouns"]
+    blank = (
+        tuple(lines[:3]) == SHEET_HEADER
+        and len(lines) > len(SHEET_HEADER)
+        and lines[3].endswith("Event")
+        and bool(ends)
+        # Fabrary draws a name with unusual letters as an image.
+        and not any(image["top"] < ends[0] for image in images)
+    )
+    return Sheet.BLANK if blank else Sheet.FILLED
+
+
+class Watcher:
+    """Takes the registration pdfs that arrive in a folder.
+
+    Only files that appear while it runs, and of those only blank registration
+    sheets, are read into the set and deleted.
+    """
+
+    def __init__(
+        self, folder: Path, collection: Collection, database: CardDatabase, day: dt.date
     ) -> None:
-        """Read a pdf, keep or drop the deck and say so."""
-        outcome, details = Outcome.UNREADABLE, ""
-        read = None
+        """Leave the files alone that are already in ``folder``.
+
+        ``day`` is stored as the update date: the pdf has none.
+        """
+        self._folder = folder
+        self._collection = collection
+        self._database = database
+        self._day = day
+        self._sizes: dict[Path, int] = {}
+        self._done = set(self._pdfs())
+        self.count = 0
+
+    def _pdfs(self) -> list[Path]:
+        return [
+            file for file in self._folder.iterdir() if file.suffix.casefold() == ".pdf"
+        ]
+
+    def poll(self) -> None:
+        """Take each new pdf that has stopped growing."""
+        files = self._pdfs()
+        # A deleted file's name may come again ("registration.pdf").
+        self._done.intersection_update(files)
+        for file in files:
+            if file in self._done:
+                continue
+            try:
+                size = file.stat().st_size
+                if not size or self._sizes.get(file) != size:
+                    self._sizes[file] = size
+                    continue
+                pdf = file.read_bytes()
+            except OSError:
+                continue  # the browser still holds it
+            self._sizes.pop(file)
+            self._take(file, pdf)
+
+    def _take(self, file: Path, pdf: bytes) -> None:
+        kind = sheet_kind(pdf)
+        if kind is not Sheet.BLANK:
+            self._done.add(file)
+            if kind is Sheet.FILLED:
+                _say("A registration sheet with a field filled in: left alone")
+            return
+        self.count += 1
+        _say(f"Deck {self.count}: {self._read(pdf)}")
         try:
-            parsed = parse_exports(self.database, pdf=pdf)
-            read = read_exports(self.database, parsed, updated=updated, fmt=Format.CC)
-        except ImportFailedError as error:
-            unknown = [each for each in error.problems if _UNKNOWN_CARD in each]
-            if unknown:
-                outcome = Outcome.UNKNOWN_CARD
-            # Only lines of the card table: a matchup's problem quotes its name.
-            lines = [each for each in unknown if each.startswith("page ")]
-            details = "".join(f"\n  {line.partition(';')[0]}" for line in lines)
-        except ScoringImportError:
-            outcome = Outcome.FEW  # no matchup against a clear opponent
-        except ValueError:
-            pass  # a deck the scoring set's schema refuses
-        if read is not None:
-            opponents = changed_opponents(read.deck)
-            details = f" ({read.hero.name}, {opponents} opponent heroes)"
-            if read.deck.split.kind is not SplitKind.EXACT:
-                outcome = Outcome.NOT_EXACT
-            elif opponents < LOW_BAR:
-                outcome = Outcome.FEW
-            else:
-                outcome = self.collection.add(
-                    WaitingDeck(
-                        visit=visit,
-                        hero=read.hero,
-                        updated=read.updated,
-                        author_key=author,
-                        deck=read.deck,
-                    )
-                )
-                _say(f"Deck {self.opened}: {OUTCOME_TEXTS[outcome]}{details}")
-                return
-        self.collection.record(visit, outcome)
-        _say(f"Deck {self.opened}: {OUTCOME_TEXTS[outcome]}{details}")
+            file.unlink()
+        except OSError:
+            self._done.add(file)
+            _say("  its pdf can't be deleted: delete it yourself")
+
+    def _read(self, pdf: bytes) -> str:
+        """Read a blank sheet; return what to tell."""
+        text = hashlib.sha256(pdf).hexdigest()
+        with contextlib.suppress(ImportFailedError):
+            parsed = parse_exports(self._database, pdf=pdf)
+            if parsed.pdf is None or not parsed.pdf.matchups:
+                return "no matchups: export it again with Matchups ticked"
+            if parsed.format not in {None, Format.CC, Format.LL}:
+                return f"not a {LISTED_FORMAT} deck: not used"
+            # The file differs with every export, the content doesn't.
+            text = parsed.pdf.model_dump_json()
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        visit = author_key(f"fabrary-sheet:{digest}")
+        if self._collection.visited(visit):
+            outcome = self._collection.state.visits[visit].outcome
+            return f"seen before: {OUTCOME_TEXTS[outcome]}"
+        return self._collection.take(pdf, visit, None, self._day)
 
 
 # Chrome
@@ -907,8 +1040,16 @@ def _count(text: str) -> int:
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", maxsplit=1)[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("login", help="sign the crawl's Chrome in to Fabrary")
-    run = commands.add_parser("run", help="visit new decks (Ctrl+C stops)")
+    watch = commands.add_parser("watch", help="take the pdfs you export by hand")
+    watch.add_argument(
+        "--downloads",
+        type=Path,
+        help="where your browser saves files (default: your downloads folder)",
+    )
+    commands.add_parser("login", help="sign the automated Chrome in to Fabrary")
+    run = commands.add_parser(
+        "run", help="visit decks automatically: only if Fabrary agrees"
+    )
     run.add_argument(
         "--pace",
         type=_pace,
@@ -916,14 +1057,15 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
         help="seconds between two pages (default: %(default).0f)",
     )
     run.add_argument("--limit", type=_count, help="stop after this many decks")
-    run.add_argument(
-        "--since",
-        type=dt.date.fromisoformat,
-        help="only decks updated since this day (default: the last set release)",
-    )
+    for command in (watch, run):
+        command.add_argument(
+            "--since",
+            type=dt.date.fromisoformat,
+            help="only decks updated since this day (default: the last set release)",
+        )
     finish = commands.add_parser("finish", help="add waiting decks of rare heroes")
     status = commands.add_parser("status", help="count what was found")
-    for command in (run, finish, status):
+    for command in (watch, run, finish, status):
         command.add_argument(
             "--folder",
             type=Path,
@@ -940,17 +1082,60 @@ def _report(collection: Collection) -> None:
             _say(f"  {outcomes[outcome]} {OUTCOME_TEXTS[outcome]}")
 
 
-def _run(args: argparse.Namespace, database: CardDatabase, folder: Path) -> int:
-    since = args.since
-    if since is None:
-        file = DEFAULT_DATA_DIR / installed_version() / LEGALITY_FILE
-        today = dt.datetime.now(dt.UTC).date()
-        since = last_set_release(load_legality_data(file).release_dates, today)
-    collection = Collection(database, folder)
-    pacer = Pacer(args.pace)
+def _since(args: argparse.Namespace) -> dt.date:
+    if args.since is not None:
+        return args.since
+    file = DEFAULT_DATA_DIR / installed_version() / LEGALITY_FILE
+    today = dt.datetime.now(dt.UTC).date()
+    return last_set_release(load_legality_data(file).release_dates, today)
+
+
+def _stoppable(seconds: float) -> Pacer:
+    """Return a pacer that Ctrl+C stops."""
+    pacer = Pacer(seconds)
     for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), pacer.stop)
+    return pacer
+
+
+def _report_heroes(collection: Collection, database: CardDatabase) -> None:
+    """List the heroes by how many decks they have, those without any first."""
+    counts = collection.hero_counts()
+    names: defaultdict[int, list[str]] = defaultdict(list)
+    for key in sorted({*counts, *(card.key for card in database.heroes(Format.CC))}):
+        names[min(counts[key], ENOUGH_DECKS)].append(key.name)
+    for count, heroes in sorted(names.items()):
+        more = " or more" if count == ENOUGH_DECKS else ""
+        noun = "deck" if count == 1 else "decks"
+        _say(f"{count}{more} {noun}: {'; '.join(heroes)}")
+
+
+def _watch(args: argparse.Namespace, database: CardDatabase, folder: Path) -> int:
+    since = _since(args)
+    downloads = args.downloads or user_downloads_path()
+    collection = Collection(database, folder)
+    pacer = _stoppable(POLL_SECONDS)
+    watcher = Watcher(downloads, collection, database, since)
+    _report_heroes(collection, database)
+    _say(
+        f"\nExport decks updated since {since}, with Matchups ticked, no name filled in"
+    )
+    _say(f"Waiting for new registration pdfs in {downloads} (Ctrl+C stops)")
+    with contextlib.suppress(StopRequestedError):
+        while True:
+            pacer.wait()
+            watcher.poll()
+    _say("\nStopped")
+    _report_heroes(collection, database)
+    _report(collection)
+    return 0
+
+
+def _run(args: argparse.Namespace, database: CardDatabase, folder: Path) -> int:
+    since = _since(args)
+    collection = Collection(database, folder)
+    pacer = _stoppable(args.pace)
     _say(f"Decks updated since {since}, a page every {args.pace:.0f} seconds")
     code = 0
     with Browser(crawl_dir()) as browser:
@@ -985,6 +1170,8 @@ def main(argv: list[str] | None = None) -> int:
         folder = args.folder or paths.scoring_dir()
         if args.command == "run":
             return _run(args, database, folder)
+        if args.command == "watch":
+            return _watch(args, database, folder)
         collection = Collection(database, folder)
         if args.command == "finish":
             _say(f"{collection.finish()} waiting decks of rare heroes added")

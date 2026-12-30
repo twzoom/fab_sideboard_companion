@@ -7,6 +7,7 @@ import itertools
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -800,6 +801,236 @@ def test_the_crawl_keeps_the_sandbox_and_the_automation_flag(
     assert started["chromium_sandbox"] is True
     assert started["channel"] == "chrome"
     assert not {"args", "ignore_default_args", "user_agent"} & started.keys()
+
+
+# Pdfs exported by hand
+
+BLANK_SHEET = FIXTURES / "sage.pdf"
+"""Any blank sheet: the importer is replaced, so only its first page counts."""
+
+
+class _Export:
+    """What the importer makes of a pdf in the watch tests."""
+
+    def __init__(
+        self, name: str, *, matchups: int = 1, fmt: Format | None = None
+    ) -> None:
+        self.name = name
+        self.matchups = matchups
+        self.format = fmt
+
+    @property
+    def pdf(self) -> _Export:
+        return self
+
+    def model_dump_json(self) -> str:
+        return self.name
+
+
+@pytest.fixture
+def exports(monkeypatch: pytest.MonkeyPatch, results: Results) -> dict[bytes, _Export]:
+    """Replace the importer: what each pdf's last bytes read as."""
+    found: dict[bytes, _Export] = {}
+
+    def parse(_database: CardDatabase, pdf: bytes) -> _Export:
+        return found[pdf[-1:]]
+
+    def read(_database: CardDatabase, parsed: _Export, **_facts: object) -> ReadDeck:
+        result = results[parsed.name]
+        assert isinstance(result, ReadDeck)
+        return result
+
+    monkeypatch.setattr(script, "parse_exports", parse)
+    monkeypatch.setattr(script, "read_exports", read)
+    return found
+
+
+@pytest.fixture
+def downloads(tmp_path: Path) -> Path:
+    folder = tmp_path / "Downloads"
+    folder.mkdir()
+    return folder
+
+
+def _watcher(bench: _Bench, downloads: Path) -> script.Watcher:
+    collection = script.Collection(bench.database, bench.folder)
+    return script.Watcher(downloads, collection, bench.database, SINCE)
+
+
+@pytest.mark.parametrize("name", ["deck1.pdf", "cases/alpha01_standard_dots.pdf"])
+def test_blank_sheets(name: str) -> None:
+    assert script.sheet_kind((FIXTURES / name).read_bytes()) is script.Sheet.BLANK
+
+
+@pytest.mark.parametrize(
+    ("lines", "image_top", "kind"),
+    [
+        (["Full Name GEM ID", "Pronouns Date", "Hero Fai Event"], 200, "BLANK"),
+        (["Full Name Jane GEM ID", "Pronouns Date", "Hero Fai Event"], 200, "FILLED"),
+        (["Full Name GEM ID", "Jane", "Pronouns Date", "Hero Event"], 200, "FILLED"),
+        (["Full Name GEM ID 7", "Pronouns Date", "Hero Fai Event"], 200, "FILLED"),
+        (["Full Name GEM ID", "Pronouns she Date", "Hero Event"], 200, "FILLED"),
+        (["Full Name GEM ID", "Pronouns Date", "Hero Event Pro Tour"], 200, "FILLED"),
+        (["Full Name GEM ID", "Pronouns Date", "Hero Fai Event"], 60, "FILLED"),
+        (["Full Name GEM ID"], 200, "FILLED"),
+    ],
+)
+def test_filled_sheets(
+    monkeypatch: pytest.MonkeyPatch, lines: list[str], image_top: int, kind: str
+) -> None:
+    class Page:
+        images = ({"top": image_top},)
+
+        def extract_text(self) -> str:
+            return "\n".join(["DECK REGISTRATION SHEET", *lines])
+
+        def extract_words(self) -> list[dict[str, object]]:
+            return [{"text": "Pronouns", "bottom": 103}]
+
+    document = SimpleNamespace(pages=[Page()])
+    monkeypatch.setattr(
+        script.pdfplumber, "open", lambda _file: contextlib.nullcontext(document)
+    )
+    assert script.sheet_kind(b"") is script.Sheet[kind]
+
+
+def test_watch_takes_only_new_blank_sheets(
+    bench: _Bench,
+    exports: dict[bytes, _Export],
+    downloads: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sheet = BLANK_SHEET.read_bytes()
+    exports[b"1"] = _Export("Secret deck")
+    bench.results["Secret deck"] = read_deck(10)
+    old = downloads / "old.pdf"
+    old.write_bytes(sheet + b"1")
+    watcher = _watcher(bench, downloads)
+    others = {"invoice.pdf": b"%PDF-1.4 no sheet", "notes.txt": sheet + b"1"}
+    for name, content in others.items():
+        (downloads / name).write_bytes(content)
+    new = downloads / "Jane Doe - Secret deck.PDF"
+    new.write_bytes(sheet[:1000])
+    watcher.poll()
+    new.write_bytes(sheet + b"1")  # still growing at the first look
+    watcher.poll()
+    assert new.exists()
+    watcher.poll()
+    assert not new.exists()
+    assert old.exists()
+    assert all((downloads / name).exists() for name in others)
+    (kept,) = bench.decks()
+    assert kept.entry.updated == dt.date(2026, 12, 1)
+    assert kept.entry.author_key is None
+    out = capsys.readouterr().out
+    assert out == (
+        "Deck 1: added to the set (Dorinthea Ironsong, 10 opponent heroes)\n"
+    )
+    state = script.state_file(bench.folder).read_text(encoding="utf-8")
+    assert "Secret" not in state + out
+
+    monkeypatch.setattr(script, "sheet_kind", lambda _pdf: script.Sheet.FILLED)
+    mine = downloads / "mine.pdf"
+    mine.write_bytes(sheet + b"1")
+    for _ in range(4):
+        watcher.poll()
+    assert mine.exists()
+    assert capsys.readouterr().out.count("left alone") == 1
+
+
+def test_watch_answers(
+    bench: _Bench,
+    exports: dict[bytes, _Export],
+    downloads: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exports |= {
+        b"1": _Export("deck"),
+        b"2": _Export("deck"),  # the same deck, exported again
+        b"3": _Export("other", matchups=0),
+        b"4": _Export("silver", fmt=Format.SAGE),
+        b"5": _Export("legend", fmt=Format.LL),  # may be Classic Constructed
+    }
+    bench.results |= {"deck": read_deck(7), "legend": read_deck(3)}
+    watcher = _watcher(bench, downloads)
+    for number in b"12345":
+        file = downloads / "registration.pdf"  # the browser uses the name again
+        file.write_bytes(BLANK_SHEET.read_bytes() + bytes([number]))
+        watcher.poll()
+        watcher.poll()
+        assert not file.exists()
+    lines = capsys.readouterr().out.splitlines()
+    for line, words in zip(
+        lines,
+        (
+            "waiting: 5 to 9",
+            "seen before: waiting",
+            "export it again with Matchups ticked",
+            "not a Classic Constructed deck",
+            "fewer than 5",
+        ),
+        strict=True,
+    ):
+        assert words in line
+    assert not bench.folder.exists()
+
+
+def test_a_sheet_that_cannot_be_deleted_is_read_once(
+    bench: _Bench,
+    exports: dict[bytes, _Export],
+    downloads: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exports[b"1"] = _Export("deck")
+    bench.results["deck"] = read_deck(10)
+    watcher = _watcher(bench, downloads)
+    (downloads / "sheet.pdf").write_bytes(BLANK_SHEET.read_bytes() + b"1")
+
+    def locked(_file: Path) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    for _ in range(4):
+        watcher.poll()
+    assert watcher.count == 1
+    assert "delete it yourself" in capsys.readouterr().out
+
+
+def test_watch_command(
+    bench: _Bench,
+    exports: dict[bytes, _Export],
+    downloads: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exports[b"1"] = _Export("deck")
+    bench.results["deck"] = read_deck(10)
+    monkeypatch.setattr(script, "installed_version", lambda: VERSION)
+    monkeypatch.setattr(script.CardDatabase, "load", lambda _version: bench.database)
+    stops: list[Callable[[], None]] = []
+    monkeypatch.setattr(
+        script.signal, "signal", lambda _signal, stop: stops.append(stop)
+    )
+    naps = itertools.count(1)
+
+    def export_then_stop() -> None:
+        nap = next(naps)
+        if nap == 1:
+            (downloads / "a.pdf").write_bytes(BLANK_SHEET.read_bytes() + b"1")
+        elif nap == 10:
+            stops[0]()
+
+    bench.clock.on_sleep = export_then_stop
+    options = ["--downloads", str(downloads), "--since", "2026-09-25"]
+    assert script.main(["watch", *options]) == 0
+    before, _, after = capsys.readouterr().out.partition("Deck 1: added to the set")
+    assert "0 decks: " in before
+    assert "Dorinthea Ironsong" in before.partition("0 decks: ")[2]
+    assert "1 deck: Dorinthea Ironsong\n" in after
+    assert "Visited so far: 1 decks" in after
+    assert not list(downloads.iterdir())
 
 
 # The commands

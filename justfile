@@ -88,7 +88,7 @@ render-pdfs *args:
 score-plans *args:
     uv run python scripts/score_plans.py {{ args }}
 
-# Collect public Fabrary decks for the scoring set, slowly (login, run --limit N, finish, status).
+# Collect public Fabrary decks for the scoring set, from pdfs you export (watch, finish, status).
 crawl-fabrary *args:
     uv run python scripts/crawl_fabrary.py {{ args }}
 

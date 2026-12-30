@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
     from fab_sideboard_companion.domain.cards import Card
 
-_HIGHEST = 20
+HIGHEST_DEFENSE = 20
 """The highest defense a rule asks for; no card has more."""
 
 
@@ -71,7 +71,7 @@ class CardRole:
 
 
 def _defense(least: int) -> frozenset[str]:
-    return frozenset(f"defense:{value}" for value in range(least, _HIGHEST + 1))
+    return frozenset(f"defense:{value}" for value in range(least, HIGHEST_DEFENSE + 1))
 
 
 def _any_of(*tags: str) -> tuple[TagRule, ...]:
@@ -82,7 +82,6 @@ def _pitches(name: str) -> frozenset[CardKey]:
     return frozenset(CardKey(name, p) for p in (Pitch.RED, Pitch.YELLOW, Pitch.BLUE))
 
 
-_VIOLENT_GUSTO = CardKey("Violent Gusto", Pitch.RED)
 _IMPERIAL_WARHORN = CardKey("Imperial Warhorn", Pitch.RED)
 
 ROLES: tuple[CardRole, ...] = (
@@ -95,13 +94,18 @@ ROLES: tuple[CardRole, ...] = (
             TagRule(frozenset({"type:defense-reaction"}), one_of=_defense(3)),
             TagRule(frozenset({"type:block"})),
             TagRule(one_of=_defense(4), without=frozenset({"type:equipment"})),
+            # Their reminder text, which prevents damage, isn't in ``Card.text``.
+            TagRule(one_of=frozenset({"kw:ward", "kw:quell"})),
         ),
         phrases=(
-            "attacks that target you",
             "damage that would be dealt to you",
             "you would be dealt damage",
             "you would be dealt {p} damage",
-            "been attacked 2 or more times",
+            "you would be dealt exactly 1 damage",
+            "you would be dealt lethal damage",
+            "you or a Pirate you control would be dealt damage",
+            "a Shadow source would deal damage",
+            "prevent all damage target ally would deal",
         ),
         unless=("arcane damage",),
         cards=_pitches("Brush Off") | _pitches("Oasis Respite") | _pitches("Interlude"),
@@ -139,12 +143,14 @@ ROLES: tuple[CardRole, ...] = (
             "arcane damage target source would deal",
         ),
     ),
-    # Draws that cost no card; a card swapped for another is no advantage.
+    # Draws that cost no card; a card swapped for another is no advantage. The keys
+    # draw more than they cost, or make the opponent discard.
     CardRole(
         "card-advantage",
-        phrases=("draw a card", "draw 2 cards", "draw 3 cards"),
+        phrases=("draw a card", "draw 2 cards", "draw 3 cards", "draw X cards"),
         unless=(
             "then put",
+            "then pitch",
             "they draw",
             "they put",
             "each hero",
@@ -153,8 +159,22 @@ ROLES: tuple[CardRole, ...] = (
             "would draw",
             "discard",
             "a card from your hand",
+            "an Evo from your hand",
             "your arsenal on the bottom",
             "from your hand on",
+        ),
+        never=(
+            "as an additional cost to play this, put a card from your hand",
+            "as an additional cost to play this, discard a random card",
+            "as an additional cost to play this, banish your hand",
+            "as an additional cost to play this, destroy an ally you control",
+        ),
+        cards=frozenset(
+            {
+                CardKey("Bloodrush Bellow", Pitch.YELLOW),
+                CardKey("Cryptic Crossing", Pitch.YELLOW),
+                CardKey("The Weakest Link", Pitch.RED),
+            }
         ),
     ),
     CardRole(
@@ -163,13 +183,20 @@ ROLES: tuple[CardRole, ...] = (
             "they discard",
             "hero discards",
             "they banish ... from their hand",
-            "hero banishes a card from their hand",
+            "banishes a card from their hand",
             "look at their hand and banish",
             "choose a card in their hand",
             "a random card from the defending hero's hand",
             "they put ... from their hand",
             "puts a card from their hand on the bottom",
             "from their hand on top of their deck",
+            "choose a card. They put it on the bottom of their deck",
+            "reveal it. If you do, they put it on the bottom of their deck",
+            "reveal their hand and discard",
+            "reveal their hand. Banish a card",
+            "search their hand",
+            "choose a blue card. Add it to this chain link",
+            "then add it to this chain link as a defending card",
         ),
     ),
     CardRole(
@@ -181,6 +208,8 @@ ROLES: tuple[CardRole, ...] = (
             "destroy ... defending hero's arsenal",
             "banish ... in their arsenal",
             "banish ... from their arsenal",
+            "banishes a card from their arsenal",
+            "search their hand, deck, and arsenal",
             "choose a card in their arsenal",
             "put ... from their arsenal on the bottom",
             "puts ... from their arsenal on the bottom",
@@ -199,6 +228,11 @@ ROLES: tuple[CardRole, ...] = (
             "cards cost {r} more",
             "unless they pay",
             "unless the attacking hero pays",
+            "unless the defending hero pays",
+            "unless its controller pays",
+            "target hero may pay",
+            "target opponent may pay",
+            "they may pay",
         ),
     ),
     CardRole(
@@ -208,9 +242,14 @@ ROLES: tuple[CardRole, ...] = (
             "destroy ... equipment ... controlled by target hero",
             "destroy target frozen equipment",
             "destroy target defending equipment",
+            "destroy this and a defending equipment",
+            "destroy an equipment with a -1{d} counter",
             "each hero destroys an equipment",
-            "counter on an equipment the attacking hero controls",
+            "put a -1{d} counter on an equipment",
+            "puts a -1{d} counter on ... they have equipped",
+            "put a -1{d} counter on a head they have equipped",
             "counter on target equipment",
+            "abilities of target equipment can't be activated",
             "destroy a 1H weapon they control",
             "equipment they control lose",
         ),
@@ -224,8 +263,13 @@ ROLES: tuple[CardRole, ...] = (
             "destroy ... aura tokens",
             "destroy target aura",
             "destroy target red aura",
+            "destroy target yellow aura",
+            "destroy target blue aura",
             "destroy target frozen aura",
             "destroy an aura permanent",
+            "destroy an aura token",
+            "destroy an aura with cost",
+            "destroy a non-token aura they own",
             "destroys an aura",
             "destroys ... auras they control",
             "destroy X target auras",
@@ -233,20 +277,28 @@ ROLES: tuple[CardRole, ...] = (
             "steal an aura token",
             "gain control of an aura",
             "puts an aura they control",
+            "return target aura permanent",
+            "return all aura permanents they control",
         ),
-        cards=frozenset({_VIOLENT_GUSTO, _IMPERIAL_WARHORN}),
+        unless=("aura token you control",),
+        cards=frozenset({_IMPERIAL_WARHORN}),
     ),
     CardRole(
         "disrupt-items",
         phrases=(
             "destroy an item they control",
             "destroy target frozen item",
+            "destroy up to X items",
+            "destroy a random item",
+            "destroy this and up to 2 other items",
             "steal an item",
             "steal that many items",
             "gain control of an item",
             "gain control of target item",
             "chooses an item",
             "counters from an equipment, item",
+            "counters from target equipment, item",
+            "counters from target item token",
             "counters from up to X equipment, items",
         ),
         cards=frozenset({_IMPERIAL_WARHORN}),
@@ -257,26 +309,40 @@ ROLES: tuple[CardRole, ...] = (
             "destroy an ally they control",
             "destroy target ally",
             "destroy target frozen ally",
+            "destroy target angel ally",
+            "destroy that ally",
             "destroys an ally",
             "freeze target ally",
+            "freeze ... target ally",
+            "freeze ... target allies",
+            "freeze ... ally they control",
         ),
+        unless=("destroy that ally at the beginning",),
         cards=frozenset({_IMPERIAL_WARHORN}),
     ),
     CardRole(
         "disrupt-go-again",
-        phrases=("loses and can't gain go again", "lose and can't gain go again"),
+        phrases=(
+            "loses and can't gain go again",
+            "lose and can't gain go again",
+            "lose and can't get go again",
+            "your attacks can't gain go again",
+        ),
     ),
     CardRole(
         "disrupt-plays",
         phrases=(
             "they can't play",
+            "they can't pitch",
             "hero can't play",
             "opponents can't play",
             "each hero can't play",
             "named card can't be played",
+            "named card can't be pitched",
             "opponents can't attack",
             "negate target non-attack",
             "negate target instant",
+            "if target instant ... negate it",
         ),
     ),
     # Cards that need the opponent to do something. A role per
@@ -300,7 +366,14 @@ ROLES: tuple[CardRole, ...] = (
     ),
     CardRole(
         "punishes-reactions",
-        phrases=("the attacking hero has played or activated",),
+        phrases=(
+            "the attacking hero has played or activated",
+            "the attacking hero plays or activates a reaction",
+            "an opponent plays or activates an attack reaction",
+            "its controller has played or activated an attack reaction",
+            "the defending hero has played a defense reaction",
+            "a defense reaction is played or activated",
+        ),
     ),
 )
 """Every role, in the order the spec lists them."""

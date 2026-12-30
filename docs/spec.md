@@ -476,13 +476,13 @@ role tags you type. Only cards that can be sideboarded have them, and most cards
 
 | Role                      | Cards that                                                                                       |
 |---------------------------|--------------------------------------------------------------------------------------------------|
-| `defensive`               | block well (a defense reaction with 3 or more defense, any block card, any other card but equipment with 4 or more) or prevent damage |
+| `defensive`               | block well (a defense reaction with 3 or more defense, any block card, any other card but equipment with 4 or more) or prevent damage (ward and quell too) |
 | `evasive-damage`          | have or give dominate, overpower or intimidate, or limit how the opponent may block              |
 | `anti-arcane`             | answer arcane damage: arcane barrier, spellvoid and other prevention of it (not ward)            |
-| `card-advantage`          | draw cards for you without giving one up                                                         |
-| `disrupt-hand`            | take cards from the opponent's hand                                                              |
+| `card-advantage`          | draw you more cards than they cost: not a card that gives one up to draw one                     |
+| `disrupt-hand`            | take cards from the opponent's hand (discard, banish, put back, made to defend)                  |
 | `disrupt-arsenal`         | destroy, banish, freeze or remove a card in their arsenal                                        |
-| `disrupt-resources`       | make them pay more: Frostbite, extra costs, "unless they pay"                                    |
+| `disrupt-resources`       | make them pay more: Frostbite, extra costs, "unless they pay", "they may pay"                    |
 | `disrupt-equipment`       | destroy or weaken their equipment or weapons                                                     |
 | `disrupt-auras`           | remove or take their auras                                                                       |
 | `disrupt-items`           | remove, empty or take their items                                                                |
@@ -490,7 +490,7 @@ role tags you type. Only cards that can be sideboarded have them, and most cards
 | `disrupt-go-again`        | take away go again                                                                               |
 | `disrupt-plays`           | stop them from playing cards or attacking, or negate a card                                      |
 | `punishes-draws-two`      | need the opponent to draw two or more cards in a turn                                            |
-| `punishes-attacks-three`  | need several attacks in a turn (two are enough today)                                            |
+| `punishes-attacks-three`  | need the opponent to attack several times in a turn (two are enough today)                       |
 | `punishes-go-again`       | need an attack with go again                                                                     |
 | `punishes-pumped-attacks` | need an attack with more power than its base                                                     |
 | `punishes-reactions`      | need the opponent to play or activate a reaction                                                 |

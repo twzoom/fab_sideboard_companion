@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from fab_sideboard_companion.domain.card_roles import (
+    HIGHEST_DEFENSE,
     ROLES,
     TagRule,
     card_roles,
@@ -184,7 +185,10 @@ def test_every_entry_fits_the_card_data(pinned_card_db: CardDatabase) -> None:
             for phrase in role.never
             if not any(
                 has_phrase(card.text, (phrase,))
-                and any(rule.fits(tags[card.key]) for rule in role.rules)
+                and (
+                    has_phrase(card.text, role.phrases, role.unless)
+                    or any(rule.fits(tags[card.key]) for rule in role.rules)
+                )
                 for card in cards
             )
         ]
@@ -199,8 +203,11 @@ def test_card_keys_are_needed(pinned_card_db: CardDatabase) -> None:
             card = pinned_card_db.get(key)
             tags = inferred_tags(card)
             assert f"{CARD_ROLE}:{role.slug}" in tags, key
-            assert not has_phrase(card.text, role.phrases, role.unless), key
-            assert not any(rule.fits(tags) for rule in role.rules), key
+            without_key = not has_phrase(card.text, role.never) and (
+                has_phrase(card.text, role.phrases, role.unless)
+                or any(rule.fits(tags) for rule in role.rules)
+            )
+            assert not without_key, key
 
 
 @pytest.mark.slow
@@ -221,21 +228,50 @@ def test_no_card_has_a_role_and_its_opposite(pinned_card_db: CardDatabase) -> No
     assert not both
 
 
+KNOWN_CARDS: dict[CardKey, set[str]] = {
+    CardKey("Unmovable", Pitch.RED): {"defensive"},
+    CardKey("Steadfast", Pitch.RED): {"defensive"},
+    CardKey("Holo Shield", Pitch.RED): {"defensive"},  # ward
+    CardKey("Quelling Robe"): {"defensive", "anti-arcane"},
+    CardKey("Olde Leather Helm"): {"punishes-attacks-three"},
+    CardKey("Command and Conquer", Pitch.RED): {"evasive-damage", "disrupt-arsenal"},
+    CardKey("Unflinching Foothold"): set(),  # takes dominate away
+    CardKey("Tome of Fyendal", Pitch.YELLOW): {"card-advantage"},
+    CardKey("Bloodrush Bellow", Pitch.YELLOW): {"card-advantage"},  # 2 for 1
+    CardKey("Enlightened Strike", Pitch.RED): set(),  # 1 for 1
+    CardKey("Savage Feast", Pitch.RED): set(),
+    CardKey("Fabricate", Pitch.RED): set(),
+    CardKey("Rip Off the Top", Pitch.YELLOW): set(),
+    CardKey("Cryptic Crossing", Pitch.YELLOW): {"card-advantage", "disrupt-hand"},
+    CardKey("Battering Bolt", Pitch.RED): {"disrupt-hand"},
+    CardKey("Dimenxxional Vortex"): {"disrupt-arsenal"},
+    CardKey("Winter's Bite", Pitch.RED): {"disrupt-hand", "disrupt-resources"},
+    CardKey("Drill Shot", Pitch.RED): {"disrupt-equipment"},
+    CardKey("Cleansing Light", Pitch.YELLOW): {"disrupt-auras"},
+    CardKey("Cleansing Light", Pitch.BLUE): {"disrupt-auras"},
+    CardKey("Argh... Smash!", Pitch.YELLOW): {"disrupt-items"},
+    CardKey("Slay", Pitch.RED): {"disrupt-allies"},
+    CardKey("Hypothermia", Pitch.BLUE): {"disrupt-go-again"},
+    CardKey("Chains of Eminence", Pitch.RED): {"disrupt-plays"},
+    CardKey("Balance of Justice"): {"punishes-draws-two", "card-advantage"},
+    CardKey("Lair of the Spider", Pitch.RED): {"defensive", "punishes-go-again"},
+    CardKey("Den of the Spider", Pitch.RED): {"defensive", "punishes-pumped-attacks"},
+    CardKey("Leap Frog Gloves"): {"punishes-reactions"},
+}
+"""Reviewed cards, at least one per role: a dead-entry test can't see a miss."""
+
+
+def test_known_cards_cover_every_role() -> None:
+    covered = {role for found in KNOWN_CARDS.values() for role in found}
+    assert covered == {role.slug for role in ROLES}
+
+
 @pytest.mark.slow
-@pytest.mark.parametrize(
-    ("key", "expected"),
-    [
-        (CardKey("Unmovable", Pitch.RED), {"defensive"}),
-        (CardKey("Steadfast", Pitch.RED), {"defensive"}),
-        (CardKey("Enlightened Strike", Pitch.RED), {"card-advantage"}),
-        (
-            CardKey("Command and Conquer", Pitch.RED),
-            {"evasive-damage", "disrupt-arsenal"},
-        ),
-        (CardKey("Unflinching Foothold"), set()),
-    ],
-)
-def test_known_cards(
-    pinned_card_db: CardDatabase, key: CardKey, expected: set[str]
-) -> None:
-    assert roles(pinned_card_db.get(key)) == expected
+@pytest.mark.parametrize("key", KNOWN_CARDS, ids=str)
+def test_known_cards(pinned_card_db: CardDatabase, key: CardKey) -> None:
+    assert roles(pinned_card_db.get(key)) == KNOWN_CARDS[key]
+
+
+@pytest.mark.slow
+def test_no_defense_is_above_the_rules(pinned_card_db: CardDatabase) -> None:
+    assert max(card.defense or 0 for card in pinned_card_db) <= HIGHEST_DEFENSE

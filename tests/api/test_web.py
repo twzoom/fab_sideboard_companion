@@ -52,7 +52,7 @@ def test_unknown_api_calls_and_assets_are_errors(built: TestClient, path: str) -
 def test_a_wrong_method_is_still_refused(built: TestClient) -> None:
     answer = built.post("/api/decks")
     assert answer.status_code == 405
-    assert answer.headers["allow"] == "GET"
+    assert answer.headers["allow"] == "GET, HEAD"
 
 
 def test_files_outside_the_build_are_never_served(built: TestClient) -> None:

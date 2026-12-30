@@ -11,7 +11,7 @@ dependencies = [
     "pillow>=13.0.0",
     "platformdirs==4.14.9",
     "pydantic>=2.14.4",
-    "sqlmodel>=0.0.51",
+    "sqlmodel>=0.0.60",
     "tesserocr>=2.13.0",
 ]
 
@@ -22,7 +22,7 @@ pdf = [
 ]
 api = [
     "fab-sideboard-companion[pdf]",
-    "fastapi>=0.168.2",
+    "fastapi>=0.170.4",
     "uvicorn>=0.58.0",
 ]
 
@@ -38,18 +38,19 @@ default-groups = ["dev"]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.18.1",
-    "hypothesis>=6.177.1",
-    "playwright>=1.66.0",
-    "prek>=0.6.1",
+    "httpx2>=2.18.4",
+    "hypothesis>=6.179.0",
+    "playwright>=1.66.1",
+    "prek>=0.6.2",
     "pyrefly>=1.5.3",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.9.0",
-    "ruff>=0.17.7",
-    "syrupy>=7.0.4",
+    "ruff>=0.17.8",
+    "syrupy>=8.0.2",
     "typos>=1.53.0",
-    "unref>=0.7.4",
+    # 0.9 needs `unref check`, but py-check runs plain `unref`.
+    "unref>=0.8.0,<0.9",
 ]
 
 # Ruff Linter

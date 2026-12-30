@@ -66,7 +66,7 @@ def test_every_error_has_the_same_shape(
     assert answer.status_code == expected
     assert _error(answer.json())["code"] == code
     if expected == 405:
-        assert answer.headers["allow"] == "GET"
+        assert answer.headers["allow"] == "GET, HEAD"
 
 
 def test_unknown_error_hides_its_details(

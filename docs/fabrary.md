@@ -124,7 +124,8 @@ Owner decisions:
    `just crawl-fabrary finish` does the last step below when a crawl never gets to the end of the list.
 
 **What it visits:** public Classic Constructed decks with matchups, updated since the last set release (`--since DATE`
-for another day). The site shows only "last month" and the like, so the crawl takes the earliest day that can mean, and
+for another day). It opens `/decks`, `/decks/<id>` and `/login`: robots.txt allows every path to clients it doesn't name
+(checked; check it again before opening another path). The site shows only "last month" and the like, so the crawl takes the earliest day that can mean, and
 skips and counts the decks that may be older.
 
 **What it keeps:** decks with an exact split and plans that change a card against 10 or more different heroes. Decks with
@@ -134,7 +135,8 @@ after a card data update. Matchups whose name isn't clearly one opponent are lef
 every deck of the set.
 
 **What it remembers:** `scoring-set-crawl.json` beside the set, with a salted hash per visited deck (never an id) and the
-waiting decks. Delete it to start over. The terminal output names decks by a number.
+waiting decks. Delete it to start over. Keep a set of your own (`--folder`) outside a checkout: git doesn't ignore this
+file. A deck whose page fails in 2 runs is dropped. The terminal output names decks by a number.
 
 ## Test fixtures and privacy
 

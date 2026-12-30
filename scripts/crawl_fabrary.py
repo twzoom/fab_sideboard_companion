@@ -13,7 +13,8 @@ on. ``login`` signs Chrome in once (signed out, Fabrary refuses deck pages),
 public decks".
 
 Rules of this script (owner decisions): never disguise the automated browser,
-never call Fabrary's API or read the answers its pages get, and never show or
+never call Fabrary's API or read the answers its pages get, open only paths that
+robots.txt allows (check it before adding one), and never show or
 store a deck's link, id, name or author. Error texts of the importer and of
 Playwright can quote them, so they are not shown either.
 """
@@ -26,7 +27,7 @@ import signal
 import sys
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from html.parser import HTMLParser
 from pathlib import Path
@@ -84,11 +85,15 @@ LIST_URL = (
 )
 """Fabrary sorts it by update, newest first; ``update_bounds`` relies on it."""
 
+LISTED_FORMAT = "Classic Constructed"
+
 DEFAULT_PACE = 60.0
 MIN_PACE = 30.0
 """Seconds between two page openings; list pages count too."""
 MAX_FAILURES = 3
 """Pages in a row that may fail before the crawl stops."""
+DECK_FAILURES = 2
+"""Runs in which a deck's page may fail before the deck is dropped."""
 
 FULL_BAR = 10
 """Opponent heroes a deck needs to be kept."""
@@ -125,10 +130,12 @@ class ListedDeck:
     author: str = field(default="", repr=False)
     updated: str = ""
     """Fabrary's words for the last update, such as ``3 weeks ago``."""
+    is_wanted_format: bool = False
+    has_matchups: bool = False
 
 
 class _ListParser(HTMLParser):
-    """Read the deck links, author links and update texts of the list page.
+    """Read what the list page says about each deck.
 
     Trap: a deck's name can start with "Updated" too, so text in headings and
     links is never read.
@@ -141,15 +148,16 @@ class _ListParser(HTMLParser):
 
     @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "svg" and dict(attrs).get("aria-label") == "Has matchups":
+            self._change(has_matchups=True)
         if tag != "a":
             return
         self._in_link = True
         link = dict(attrs).get("href") or ""
         if match := re.fullmatch(rf"/decks/({_ULID})", link):
             self.decks.append(ListedDeck(match[1]))
-        elif self.decks and (match := re.fullmatch(r"/profiles/([\w-]+)", link)):
-            last = self.decks[-1]
-            self.decks[-1] = ListedDeck(last.deck_id, match[1], last.updated)
+        elif match := re.fullmatch(r"/profiles/([\w-]+)", link):
+            self._change(author=match[1])
 
     @override
     def handle_endtag(self, tag: str) -> None:
@@ -158,11 +166,17 @@ class _ListParser(HTMLParser):
 
     @override
     def handle_data(self, data: str) -> None:
-        if self._in_link or not self.decks:
+        if self._in_link:
             return
         if match := re.fullmatch(r"Updated (.+)", data.strip()):
-            last = self.decks[-1]
-            self.decks[-1] = ListedDeck(last.deck_id, last.author, match[1])
+            self._change(updated=match[1])
+        elif data.strip() == LISTED_FORMAT:
+            self._change(is_wanted_format=True)
+
+    def _change(self, **facts: str | bool) -> None:
+        """Add facts to the last deck; the page's head comes before any."""
+        if self.decks:
+            self.decks[-1] = replace(self.decks[-1], **facts)
 
 
 def read_list(html: str) -> tuple[ListedDeck, ...]:
@@ -280,15 +294,28 @@ def last_set_release(releases: Mapping[str, dt.date | None], today: dt.date) -> 
 
 
 class Outcome(StrEnum):
-    """What became of a visited deck, with its words for the user."""
+    """What became of a visited deck; the state file holds the values."""
 
-    STORED = "added to the set"
-    COPY = "the same as a deck of the set"
-    WAITING = f"waiting: {LOW_BAR} to {FULL_BAR - 1} opponent heroes"
-    FEW = f"dropped: fewer than {LOW_BAR} opponent heroes"
-    NOT_EXACT = "dropped: main and sideboard can't be told apart exactly"
-    UNKNOWN_CARD = "dropped: a card is not in the card data"
-    UNREADABLE = "dropped: the pdf can't be read"
+    STORED = "stored"
+    COPY = "copy"
+    WAITING = "waiting"
+    FEW = "few"
+    NOT_EXACT = "not-exact"
+    UNKNOWN_CARD = "unknown-card"
+    UNREADABLE = "unreadable"
+    FAILED = "failed"
+
+
+OUTCOME_TEXTS = {
+    Outcome.STORED: "added to the set",
+    Outcome.COPY: "the same as a deck of the set",
+    Outcome.WAITING: f"waiting: {LOW_BAR} to {FULL_BAR - 1} opponent heroes",
+    Outcome.FEW: f"dropped: fewer than {LOW_BAR} opponent heroes",
+    Outcome.NOT_EXACT: "dropped: main and sideboard can't be told apart exactly",
+    Outcome.UNKNOWN_CARD: "dropped: a card is not in the card data",
+    Outcome.UNREADABLE: "dropped: the pdf can't be read",
+    Outcome.FAILED: f"dropped: the page failed in {DECK_FAILURES} runs",
+}
 
 
 _STATE_CONFIG = ConfigDict(frozen=True, extra="forbid")
@@ -327,6 +354,8 @@ class State(BaseModel):
     version: Literal[1] = 1
     visits: dict[str, Visit] = Field(default_factory=dict)
     waiting: list[WaitingDeck] = Field(default_factory=list)
+    failures: dict[str, int] = Field(default_factory=dict)
+    """In how many runs a deck's page failed."""
 
 
 def state_file(folder: Path) -> Path:
@@ -403,6 +432,19 @@ class Collection:
         self.state.visits[visit] = Visit(outcome=outcome, card_data=card_data)
         self._save()
 
+    def failed_before(self, visit: str) -> bool:
+        """Whether a deck's page failed in an earlier run."""
+        return visit in self.state.failures
+
+    def record_failure(self, visit: str) -> None:
+        """Remember a deck whose page failed; drop it when it fails again."""
+        count = self.state.failures.pop(visit, 0) + 1
+        if count >= DECK_FAILURES:
+            self.record(visit, Outcome.FAILED)
+        else:
+            self.state.failures[visit] = count
+            self._save()
+
     def add(self, deck: WaitingDeck) -> Outcome:
         """Keep a deck: in the set, or waiting when it only passes the low bar."""
         self.state.visits[deck.visit] = Visit(outcome=Outcome.WAITING)
@@ -419,7 +461,12 @@ class Collection:
         ):
             outcome = self._add_to_set(deck)
         self.state.waiting.remove(deck)
-        self.record(deck.visit, outcome)
+        if outcome is Outcome.UNKNOWN_CARD:
+            # Without its card data version, so that the next run reads it anew.
+            self.state.visits[deck.visit] = Visit(outcome=outcome)
+            self._save()
+        else:
+            self.record(deck.visit, outcome)
         return outcome
 
     def _add_to_set(self, deck: WaitingDeck) -> Outcome:
@@ -524,6 +571,8 @@ class Crawl:
     unclear: set[str] = field(default_factory=set)
     """Decks (hashes) whose update may be before ``since``."""
     _failures: int = 0
+    _failed: list[str] = field(default_factory=list)
+    """Decks that failed since the last page that worked."""
 
     def run(self) -> bool:
         """Visit the new decks; return whether the list was read to its end.
@@ -535,10 +584,10 @@ class Crawl:
         """
         page = 1
         while True:
-            html = self._open(lambda number=page: self.site.list_page(number))
-            if html is None:
-                continue  # the same page again; _open gives up at some point
-            decks = read_list(html)
+            decks = self._open(lambda number=page: self._list(number))
+            if decks is None:
+                self._count_failure()
+                continue  # the same page again
             bounds = update_bounds(decks, self.now())
             if not any(bounds):
                 msg = "The deck list looks different: no deck with an update date."
@@ -550,6 +599,19 @@ class Crawl:
                     return False
             page += 1
 
+    def _list(self, number: int) -> tuple[ListedDeck, ...]:
+        """Read a list page; other decks mean that the filters don't apply (yet)."""
+        decks = read_list(self.site.list_page(number))
+        if not all(deck.is_wanted_format and deck.has_matchups for deck in decks):
+            raise PageFailedError
+        return decks
+
+    def _count_failure(self) -> None:
+        self._failures += 1
+        if self._failures >= MAX_FAILURES:
+            msg = f"{MAX_FAILURES} pages in a row failed; try again later."
+            raise CrawlError(msg)
+
     def _open[T](self, load: Callable[[], T]) -> T | None:
         """Open a page after the pause; ``None`` when it failed."""
         self.pacer.wait()
@@ -558,12 +620,12 @@ class Crawl:
         except PageFailedError:
             if self.pacer.stopped:  # Ctrl+C reaches Chrome too
                 raise StopRequestedError from None
-            self._failures += 1
-            if self._failures >= MAX_FAILURES:
-                msg = f"{MAX_FAILURES} pages in a row failed; try again later."
-                raise CrawlError(msg) from None
             return None
         self._failures = 0
+        # Only now: while nothing loads, the failures are not the decks' fault.
+        for visit in self._failed:
+            self.collection.record_failure(visit)
+        self._failed.clear()
         return result
 
     def _visit(self, deck: ListedDeck, when: UpdateBounds | None) -> bool:
@@ -580,7 +642,11 @@ class Crawl:
         self.opened += 1
         pdf = self._open(lambda: self.site.registration_pdf(deck.deck_id))
         if pdf is None:
-            _say(f"Deck {self.opened}: the page failed; the next run tries it again")
+            _say(f"Deck {self.opened}: the page failed")
+            self._failed.append(visit)
+            # A deck that always fails must not stop every run at the same place.
+            if not self.collection.failed_before(visit):
+                self._count_failure()
             return True
         author = author_key(f"fabrary-author:{deck.author}") if deck.author else None
         self._read(pdf, visit, author, when.earliest)
@@ -623,10 +689,10 @@ class Crawl:
                         deck=read.deck,
                     )
                 )
-                _say(f"Deck {self.opened}: {outcome}{details}")
+                _say(f"Deck {self.opened}: {OUTCOME_TEXTS[outcome]}{details}")
                 return
         self.collection.record(visit, outcome)
-        _say(f"Deck {self.opened}: {outcome}{details}")
+        _say(f"Deck {self.opened}: {OUTCOME_TEXTS[outcome]}{details}")
 
 
 # Chrome
@@ -686,10 +752,11 @@ class Browser:
         self._empty_downloads()
 
     def _empty_downloads(self) -> None:
-        """Delete the downloads, those of a killed run too."""
+        """Delete the downloads, those of a killed run or a slow export too."""
         self._downloads.mkdir(parents=True, exist_ok=True)
         for file in self._downloads.iterdir():
-            file.unlink()
+            with contextlib.suppress(OSError):  # Chrome still writes it: next time
+                file.unlink()
 
     def _page(self) -> Page:
         if self._context is None:
@@ -754,6 +821,7 @@ class Browser:
     def registration_pdf(self, deck_id: str) -> bytes:
         """Export a deck's registration pdf with empty personal fields (``Site``)."""
         actions = "main button[aria-label='Deck actions']"
+        self._empty_downloads()  # an export that came after its timeout
         try:
             page = self._goto(f"{SITE}/decks/{deck_id}", actions)
             page.locator(actions).first.click()
@@ -827,7 +895,7 @@ def _report(collection: Collection) -> None:
     _say(f"Visited so far: {outcomes.total()} decks")
     for outcome in Outcome:
         if outcomes[outcome]:
-            _say(f"  {outcomes[outcome]} {outcome}")
+            _say(f"  {outcomes[outcome]} {OUTCOME_TEXTS[outcome]}")
 
 
 def _run(args: argparse.Namespace, database: CardDatabase, folder: Path) -> int:

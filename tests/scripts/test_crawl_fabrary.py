@@ -1,5 +1,6 @@
 """Tests for the crawl of public Fabrary decks: a fake site, never the real one."""
 
+import contextlib
 import datetime as dt
 import importlib.util
 import itertools
@@ -67,11 +68,12 @@ def deck_id(number: int, created: dt.date = dt.date(2025, 1, 1)) -> str:
     return f"{letters}{number:016d}"
 
 
-def listed(*decks: tuple[str, str]) -> str:
+def listed(*decks: tuple[str, str], fmt: str = "Classic Constructed") -> str:
     """Build a list page of deck ids and update words."""
     return "".join(
         f'<div><a href="/decks/{each}"><h3>Secret name</h3></a>'
         f'<a href="/profiles/{AUTHOR}">Jane Doe</a>'
+        f'<svg role="img" aria-label="Has matchups"></svg><div>{fmt}</div>'
         f"<span>Updated {words}</span></div>"
         for each, words in decks
     )
@@ -240,6 +242,7 @@ def test_list_snapshot() -> None:
     assert words[:2] == ["2 hours ago"] * 2  # the second deck's name has "Updated"
     assert words[-1] == "yesterday"
     assert all(script.update_bounds(decks, NOW))
+    assert all(deck.is_wanted_format and deck.has_matchups for deck in decks)
 
 
 def test_list_snapshot_is_redacted() -> None:
@@ -484,6 +487,53 @@ def test_failed_pages(bench: _Bench) -> None:
     assert site.opened == ["page 1"] * 3
 
 
+def test_decks_that_always_fail_block_no_run(bench: _Bench) -> None:
+    site = bench.site(*[10] * 12)
+    site.failing = {deck_id(0), deck_id(2), deck_id(4)}
+    assert not bench.crawl(site, limit=6).run()
+    site.opened.clear()
+    run = bench.crawl(site)
+    assert run.run()
+    assert len(bench.decks()) == 9
+    outcomes = [visit.outcome for visit in run.collection.state.visits.values()]
+    assert outcomes.count(script.Outcome.FAILED) == 3
+    site.opened.clear()
+    assert bench.crawl(site).run()
+    assert site.opened == ["page 1"]
+
+
+def test_an_outage_drops_no_deck(bench: _Bench) -> None:
+    site = bench.site(10, 10, 10, 10)
+    site.failing = {deck_id(number) for number in range(4)}
+    for _ in range(3):
+        run = bench.crawl(site)
+        with pytest.raises(script.CrawlError, match="3 pages in a row"):
+            run.run()
+        assert not run.collection.state.visits
+    site.failing = set()
+    assert bench.crawl(site).run()
+    assert len(bench.decks()) == 4
+
+
+@pytest.mark.parametrize("missing", ["format", "matchups"])
+def test_a_list_without_the_filters_is_read_again(bench: _Bench, missing: str) -> None:
+    site = bench.site(10)
+    wanted = site.pages[0]
+    site.pages = (
+        listed((deck_id(5), "2 days ago"), fmt="Living Legend")
+        if missing == "format"
+        else wanted.replace("Has matchups", "Has a guide"),
+    )
+
+    def apply_the_filters() -> None:
+        if len(site.opened) == 2:
+            site.pages = (wanted,)
+
+    site.on_open = apply_the_filters
+    assert bench.crawl(site).run()
+    assert site.opened == ["page 1", "page 1", deck_id(0)]
+
+
 def test_a_changed_list_stops_the_crawl(bench: _Bench) -> None:
     site = _FakeSite(listed((deck_id(1), "in spring")))
     with pytest.raises(script.CrawlError, match="looks different"):
@@ -537,6 +587,7 @@ def test_a_waiting_deck_with_a_renamed_card(bench: _Bench) -> None:
     assert collection.finish() == 0
     (visit,) = collection.state.visits.values()
     assert visit.outcome is script.Outcome.UNKNOWN_CARD
+    assert not collection.visited(next(iter(collection.state.visits)))
 
 
 def test_damaged_state(bench: _Bench) -> None:
@@ -668,15 +719,60 @@ def test_refused_and_signed_out_pages(page: _FakePage, browser: script.Browser) 
     assert not page.actions
 
 
-def test_leftover_downloads_are_deleted(tmp_path: Path) -> None:
-    left = tmp_path / "downloads" / "left-by-a-killed-run"
+def test_late_and_leftover_downloads_are_deleted(
+    browser: script.Browser, tmp_path: Path
+) -> None:
+    left = tmp_path / "downloads" / "came-after-the-timeout"
     left.parent.mkdir()
     left.write_bytes(b"%PDF-")
-    script.Browser(tmp_path)._empty_downloads()
+    browser.registration_pdf(PLACEHOLDER)
     assert not left.exists()
 
 
 # The commands
+
+
+@pytest.fixture
+def run_main(
+    bench: _Bench, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[_FakeSite, list[str]], int]:
+    """Return ``main(["run", ...])`` on a fake site."""
+    monkeypatch.setattr(script, "installed_version", lambda: VERSION)
+    monkeypatch.setattr(script.CardDatabase, "load", lambda _version: bench.database)
+    monkeypatch.setattr(script.signal, "signal", lambda *_args: None)
+
+    def run(site: _FakeSite, options: list[str]) -> int:
+        browser = contextlib.nullcontext(site)
+        monkeypatch.setattr(script, "Browser", lambda _folder: browser)
+        return script.main(["run", "--since", "2026-09-25", *options])
+
+    return run
+
+
+def test_run_command(
+    bench: _Bench,
+    run_main: Callable[[_FakeSite, list[str]], int],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    site = bench.site(6, 7)
+    today = dt.datetime.now(dt.UTC).date()
+    made = deck_id(50, today)
+    site.pages = (listed((deck_id(0), "2 hours ago"), (deck_id(1), "2 hours ago")),)
+    site.pages += (listed((deck_id(60), "9 years ago")),)
+    assert run_main(site, ["--limit", "1"]) == 0
+    assert "The limit is reached" in capsys.readouterr().out
+    assert not bench.folder.exists()  # the waiting deck waits for the list's end
+    assert run_main(site, []) == 0
+    assert "2 waiting decks of rare heroes added" in capsys.readouterr().out
+    assert len(bench.decks()) == 2
+    site.failing = {"page 1"}
+    assert run_main(site, []) == 1
+    assert "3 pages in a row failed" in capsys.readouterr().err
+    unclear = "20 years ago"
+    site.failing = set()
+    site.pages = (listed((made, "just then"), (deck_id(61), unclear)),)
+    assert run_main(site, []) == 0
+    assert "1 skipped: maybe not updated since" in capsys.readouterr().out
 
 
 def test_status_and_finish_need_no_browser(

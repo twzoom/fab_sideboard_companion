@@ -729,6 +729,57 @@ def test_late_and_leftover_downloads_are_deleted(
     assert not left.exists()
 
 
+def test_login_opens_an_ordinary_chrome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chrome = tmp_path / "Google" / "Chrome" / "Application" / "chrome.exe"
+    chrome.parent.mkdir(parents=True)
+    chrome.touch()
+    for name in ("PROGRAMFILES", "PROGRAMFILES(X86)"):
+        monkeypatch.setenv(name, str(tmp_path))
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        script.subprocess, "run", lambda command, **_options: commands.append(command)
+    )
+    script.login(tmp_path)
+    ((program, *options),) = commands
+    assert program == str(chrome)
+    assert f"--user-data-dir={script.profile_dir(tmp_path)}" in options
+    assert options[-1] == "https://fabrary.net/login"
+    assert not [each for each in options if "sandbox" in each or "remote" in each]
+
+
+def test_the_crawl_keeps_the_sandbox_and_the_automation_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: dict[str, object] = {}
+
+    class Playwright:
+        chromium = property(lambda self: self)
+
+        def start(self) -> Playwright:
+            return self
+
+        def stop(self) -> None:
+            pass
+
+        def close(self) -> None:
+            pass
+
+        def launch_persistent_context(
+            self, _profile: Path, **options: object
+        ) -> Playwright:
+            started.update(options)
+            return self
+
+    monkeypatch.setattr(script, "sync_playwright", Playwright)
+    with script.Browser(tmp_path):
+        pass
+    assert started["chromium_sandbox"] is True
+    assert started["channel"] == "chrome"
+    assert not {"args", "ignore_default_args", "user_agent"} & started.keys()
+
+
 # The commands
 
 

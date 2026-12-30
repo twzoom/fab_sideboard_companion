@@ -22,8 +22,11 @@ Playwright can quote them, so they are not shown either.
 import argparse
 import contextlib
 import datetime as dt
+import os
 import re
+import shutil
 import signal
+import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
@@ -703,6 +706,53 @@ def crawl_dir() -> Path:
     return paths.scoring_salt_file().with_name("fabrary-crawl")
 
 
+def profile_dir(folder: Path) -> Path:
+    """Return Chrome's profile in the crawl's folder."""
+    return folder / "chrome"
+
+
+def find_chrome() -> str:
+    """Return the installed Chrome's program.
+
+    Raises:
+        CrawlError: there is none in the usual places.
+
+    """
+    folders = (
+        os.environ.get(name)
+        for name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")
+    )
+    places = [
+        Path(folder, "Google", "Chrome", "Application", "chrome.exe")
+        for folder in folders
+        if folder
+    ]
+    places.append(Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
+    found = next((str(place) for place in places if place.is_file()), None)
+    found = found or shutil.which("google-chrome")
+    if found is None:
+        msg = "Google Chrome is not installed."
+        raise CrawlError(msg)
+    return found
+
+
+def login(folder: Path) -> None:
+    """Show Fabrary's login page in Chrome until the user closes the window.
+
+    The user signs in by hand in an ordinary Chrome, with the crawl's profile:
+    the sign-in doesn't work in a browser that a program drives.
+
+    Raises:
+        CrawlError: Chrome is not installed.
+
+    """
+    profile = profile_dir(folder)
+    profile.mkdir(parents=True, exist_ok=True)
+    options = ("--no-first-run", "--no-default-browser-check")
+    command = [find_chrome(), f"--user-data-dir={profile}", *options, f"{SITE}/login"]
+    subprocess.run(command, check=False, stderr=subprocess.DEVNULL)
+
+
 class Browser:
     """Fabrary in the installed Chrome, with a profile of its own.
 
@@ -712,7 +762,7 @@ class Browser:
 
     def __init__(self, folder: Path) -> None:
         """Keep the profile and the short-lived downloads in ``folder``."""
-        self._profile = folder / "chrome"
+        self._profile = profile_dir(folder)
         self._downloads = folder / "downloads"
         self._playwright: Playwright | None = None
         self._context: BrowserContext | None = None
@@ -732,6 +782,7 @@ class Browser:
                 self._profile,
                 channel="chrome",
                 headless=False,
+                chromium_sandbox=True,  # Playwright turns it off by default
                 downloads_path=self._downloads,
                 handle_sigint=False,
             )
@@ -790,24 +841,6 @@ class Browser:
         if failed.count():
             raise PageFailedError
         return page
-
-    def login(self) -> None:
-        """Show Fabrary's login page and wait until the user has signed in.
-
-        Raises:
-            CrawlError: Chrome was closed before that.
-
-        """
-        try:
-            page = self._page()
-            page.goto(f"{SITE}/login", wait_until="domcontentloaded")
-            link = page.get_by_role("link", name="Log in", exact=True)
-            link.wait_for()
-            link.wait_for(state="detached", timeout=0)
-            page.wait_for_timeout(3000)  # let the page save the login
-        except PlaywrightError:
-            msg = "Chrome was closed, or Fabrary did not load, before the sign-in."
-            raise CrawlError(msg) from None
 
     def list_page(self, number: int) -> str:
         """Open a page of the deck list (``Site``)."""
@@ -935,9 +968,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse(argv)
     try:
         if args.command == "login":
-            with Browser(crawl_dir()) as browser:
-                browser.login()
-            _say("Signed in")
+            _say("Sign in to Fabrary in the new window, then close that window")
+            login(crawl_dir())
+            _say("Closed; `run --limit 1` shows whether the sign-in worked")
             return 0
         database = CardDatabase.load(installed_version())
         folder = args.folder or paths.scoring_dir()

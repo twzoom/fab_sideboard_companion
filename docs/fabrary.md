@@ -115,9 +115,10 @@ Owner decisions:
 
 **Running it** (Chrome must be installed; the computer has to stay awake):
 
-1. Once: `just crawl-fabrary login`. A Chrome window with a profile of its own opens; sign in to Fabrary there. It closes
-   by itself. Signed out, Fabrary refuses deck pages. The profile is `fabrary-crawl` in the user data folder and holds the
-   login: delete the folder to sign out for good.
+1. Once: `just crawl-fabrary login`. An ordinary Chrome window with a profile of its own opens; sign in to Fabrary there,
+   then close the window. Signed out, Fabrary refuses deck pages. Signing out of Fabrary in another browser may end this
+   login too: sign in again. The profile is in `fabrary-crawl` in the user data folder and holds the login: delete that
+   folder to remove it.
 2. `just crawl-fabrary run`, for a try with `--limit 5`. It opens a page a minute (`--pace SECONDS`, 30 at least), so 500
    decks take a night. Ctrl+C stops it; the same command goes on and skips the decks it visited.
 3. `just crawl-fabrary status` counts the visited decks by outcome, those dropped for their split included.

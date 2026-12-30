@@ -28,6 +28,7 @@ from fab_sideboard_companion.cards.keywords import (
 )
 from fab_sideboard_companion.cards.legality import CardFacts, combine, decide
 from fab_sideboard_companion.cards.schema import CardDataError
+from fab_sideboard_companion.cards.text import plain_text
 from fab_sideboard_companion.cards.tokens import TokenNames, token_slug, token_ways
 from fab_sideboard_companion.domain.cards import (
     CLASSES,
@@ -325,6 +326,7 @@ def map_face(
         hybrid_supertypes=map_hybrid(key.name, face.typebox),
         essence=map_essence(keywords),
         named_heroes=map_named_heroes(face, monikers),
+        text=plain_text(face.textbox),
         tokens_made=made,
         tokens_used=used,
         legendary="legendary" in keywords,
@@ -355,7 +357,13 @@ def card_facts(raw: RawCard) -> CardFacts:
 
 
 def _put(cards: dict[CardKey, Card], card: Card, what: str) -> None:
-    if cards.setdefault(card.key, card) != card:
+    """Add ``card``; an entry with its key must be the same card.
+
+    Entries that differ only in ``text`` keep the first: a wording fixed on one
+    of two card ids must not stop the card data from loading.
+    """
+    kept = cards.setdefault(card.key, card)
+    if kept != card and kept != card.model_copy(update={"text": kept.text}):
         msg = f"{card.key}: conflicting {what} in the card data"
         raise CardDataError(msg)
 
@@ -369,7 +377,7 @@ def map_cards(
     """Map raw vault cards to ``Card``s keyed (and deduplicated) by ``CardKey``.
 
     Two card ids with the same name + pitch (the vault lists ``Olé`` blue
-    twice) merge when they map to the same card. Back faces: see the module
+    twice) merge when they map to the same card, wording aside. Back faces: see the module
     docstring; the back faces with one key must be the same face.
 
     Raises:

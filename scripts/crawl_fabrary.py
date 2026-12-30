@@ -152,7 +152,7 @@ class _ListParser(HTMLParser):
     @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "svg" and dict(attrs).get("aria-label") == "Has matchups":
-            self._change(has_matchups=True)
+            self._change(lambda deck: replace(deck, has_matchups=True))
         if tag != "a":
             return
         self._in_link = True
@@ -160,7 +160,8 @@ class _ListParser(HTMLParser):
         if match := re.fullmatch(rf"/decks/({_ULID})", link):
             self.decks.append(ListedDeck(match[1]))
         elif match := re.fullmatch(r"/profiles/([\w-]+)", link):
-            self._change(author=match[1])
+            author = match[1]
+            self._change(lambda deck: replace(deck, author=author))
 
     @override
     def handle_endtag(self, tag: str) -> None:
@@ -172,14 +173,15 @@ class _ListParser(HTMLParser):
         if self._in_link:
             return
         if match := re.fullmatch(r"Updated (.+)", data.strip()):
-            self._change(updated=match[1])
+            words = match[1]
+            self._change(lambda deck: replace(deck, updated=words))
         elif data.strip() == LISTED_FORMAT:
-            self._change(is_wanted_format=True)
+            self._change(lambda deck: replace(deck, is_wanted_format=True))
 
-    def _change(self, **facts: str | bool) -> None:
-        """Add facts to the last deck; the page's head comes before any."""
+    def _change(self, change: Callable[[ListedDeck], ListedDeck]) -> None:
+        """Add a fact to the last deck; the page's head comes before any."""
         if self.decks:
-            self.decks[-1] = replace(self.decks[-1], **facts)
+            self.decks[-1] = change(self.decks[-1])
 
 
 def read_list(html: str) -> tuple[ListedDeck, ...]:
@@ -576,6 +578,8 @@ class Crawl:
     _failures: int = 0
     _failed: list[str] = field(default_factory=list)
     """Decks that failed since the last page that worked."""
+    _tried: set[str] = field(default_factory=set)
+    """Decks that failed in this run: a moving list can show one twice."""
 
     def run(self) -> bool:
         """Visit the new decks; return whether the list was read to its end.
@@ -612,6 +616,10 @@ class Crawl:
     def _count_failure(self) -> None:
         self._failures += 1
         if self._failures >= MAX_FAILURES:
+            # Known in the next run, so that it gets past them; dropped only there.
+            for visit in self._failed:
+                if not self.collection.failed_before(visit):
+                    self.collection.record_failure(visit)
             msg = f"{MAX_FAILURES} pages in a row failed; try again later."
             raise CrawlError(msg)
 
@@ -635,7 +643,7 @@ class Crawl:
         """Visit a deck that is new; return ``False`` when the limit is reached."""
         # The same salted hash as for authors; the prefixes keep them apart.
         visit = author_key(f"fabrary-deck:{deck.deck_id}")
-        if self.collection.visited(visit):
+        if visit in self._tried or self.collection.visited(visit):
             return True
         if when is None or when.earliest < self.since:
             self.unclear.add(visit)
@@ -647,6 +655,7 @@ class Crawl:
         if pdf is None:
             _say(f"Deck {self.opened}: the page failed")
             self._failed.append(visit)
+            self._tried.add(visit)
             # A deck that always fails must not stop every run at the same place.
             if not self.collection.failed_before(visit):
                 self._count_failure()

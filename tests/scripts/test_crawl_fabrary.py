@@ -503,8 +503,8 @@ def test_decks_that_always_fail_block_no_run(bench: _Bench) -> None:
 
 
 def test_an_outage_drops_no_deck(bench: _Bench) -> None:
-    site = bench.site(10, 10, 10, 10)
-    site.failing = {deck_id(number) for number in range(4)}
+    site = bench.site(*[10] * 12)
+    site.failing = {deck_id(number) for number in range(12)}
     for _ in range(3):
         run = bench.crawl(site)
         with pytest.raises(script.CrawlError, match="3 pages in a row"):
@@ -512,7 +512,29 @@ def test_an_outage_drops_no_deck(bench: _Bench) -> None:
         assert not run.collection.state.visits
     site.failing = set()
     assert bench.crawl(site).run()
-    assert len(bench.decks()) == 4
+    assert len(bench.decks()) == 12
+
+
+def test_neighbors_that_always_fail_block_one_run_only(bench: _Bench) -> None:
+    site = bench.site(*[10] * 5)
+    site.failing = {deck_id(number) for number in range(3)}
+    with pytest.raises(script.CrawlError, match="3 pages in a row"):
+        bench.crawl(site).run()
+    assert bench.crawl(site).run()
+    assert len(bench.decks()) == 2
+
+
+def test_a_failed_deck_listed_twice_fails_once(bench: _Bench) -> None:
+    site = bench.site(10, 10)
+    site.failing = {deck_id(0)}
+    site.pages = (
+        listed((deck_id(0), "2 days ago"), (deck_id(1), "2 days ago")),
+        *site.pages,
+    )
+    run = bench.crawl(site)
+    assert run.run()
+    assert site.opened.count(deck_id(0)) == 1
+    assert len(run.collection.state.visits) == 1
 
 
 @pytest.mark.parametrize("missing", ["format", "matchups"])

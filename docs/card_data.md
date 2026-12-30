@@ -71,6 +71,11 @@ that the code relies on:
   transform into) and which it otherwise mentions is read from its sentences (`cards/tokens.py`); the phrasings found
   are checked by a slow test against the card data, so a new phrasing fails it after a fetch.
 
+- `Card.text` is the textbox as plain text (`cards/text.py`): no reminder text or bold marks, one line per paragraph.
+  The card roles (`domain/card_roles.py`) match phrases in it. A slow test fails when a phrase is on no card any more,
+  so a fetch with new wording can need a review of that table. Two card ids of one card may differ in wording: the
+  first one's is kept.
+
 Names are looked up exactly, else loosely (case, accents, quotes, hyphens, spaces) when exactly one card matches
 (owner decision).
 
